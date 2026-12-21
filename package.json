@@ -37,7 +37,6 @@
     "zustand": "^5.1.0"
   },
   "overrides": {
-    "dompurify": "^3.5.2",
-    "plist": "^5.0.1"
+    "dompurify": "^3.5.2"
   }
 }
