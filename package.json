@@ -12,7 +12,8 @@
     "build": "electron-vite build",
     "typecheck": "tsc -p tsconfig.json",
     "test": "electron-vite build && vitest run",
-    "package:mac": "node scripts/package-mac.mjs"
+    "package:mac": "node scripts/package-mac.mjs",
+    "postinstall": "node node_modules/electron/install.js"
   },
   "dependencies": {
     "@vscode/ripgrep": "^1.18.0"
