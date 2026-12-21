@@ -1,0 +1,43 @@
+{
+  "name": "aide",
+  "productName": "AIDE",
+  "version": "0.1.0",
+  "description": "A quiet desktop IDE for watching and learning what your coding agent does.",
+  "private": true,
+  "type": "module",
+  "main": "out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "start": "electron-vite build && electron .",
+    "build": "electron-vite build",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "electron-vite build && vitest run",
+    "package:mac": "node scripts/package-mac.mjs"
+  },
+  "dependencies": {
+    "@vscode/ripgrep": "^1.18.0"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "electron": "^45.8.2",
+    "electron-vite": "^6.0.0",
+    "monaco-editor": "^0.58.0",
+    "playwright-core": "^1.66.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "shiki": "^4.7.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2",
+    "zustand": "^5.1.0"
+  },
+  "overrides": {
+    "dompurify": "^3.5.2",
+    "plist": "^5.0.1"
+  }
+}

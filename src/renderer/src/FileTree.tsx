@@ -1,0 +1,147 @@
+import { useEffect, useMemo, useRef, type CSSProperties, type KeyboardEvent } from 'react';
+import { closeInTree, collapseTree, keepTab, openFile, openInTree, toggleInTree } from './actions';
+import { focusEditor } from './documents';
+import { Icon } from './icons';
+import { useStore } from './store';
+import { parentOf } from './text';
+import { flattenTree, type TreeRow } from './tree';
+import { useVirtual } from './useVirtual';
+
+const ROW = 26;
+
+export function FileTree() {
+  const folders = useStore((state) => state.folders);
+  const open = useStore((state) => state.open);
+  const cursor = useStore((state) => state.cursor);
+  const active = useStore((state) => state.active);
+  const rows = useMemo(() => flattenTree(folders, open), [folders, open]);
+  const at = useMemo(() => rows.findIndex((row) => row.path === cursor), [rows, cursor]);
+  const { ref, onScroll, first, last, height, scrollToRow } = useVirtual(rows.length, ROW);
+
+  const visible = at !== -1;
+  useEffect(() => {
+    if (visible) scrollToRow(at);
+    // Only follow the cursor when it moves, not when folders above it open or close.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cursor, visible]);
+
+  const typed = useRef({ text: '', at: 0 });
+  const moveTo = (index: number) => {
+    const row = rows[Math.min(Math.max(index, 0), rows.length - 1)];
+    if (row) useStore.setState({ cursor: row.path });
+  };
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    const row = rows[at];
+    const page = Math.max(1, Math.floor((ref.current?.clientHeight ?? 0) / ROW) - 1);
+    const handlers: Record<string, () => void> = {
+      ArrowDown: () => moveTo(at + 1),
+      ArrowUp: () => moveTo(at === -1 ? 0 : at - 1),
+      PageDown: () => moveTo(at + page),
+      PageUp: () => moveTo(at - page),
+      Home: () => moveTo(0),
+      End: () => moveTo(rows.length - 1),
+      ArrowRight: () => {
+        if (row?.dir && !row.open) void openInTree(row.path);
+        else if (row?.open) moveTo(at + 1);
+      },
+      ArrowLeft: () => {
+        if (row?.open) closeInTree(row.path);
+        else if (row && parentOf(row.path)) useStore.setState({ cursor: parentOf(row.path) });
+      },
+      ' ': () => row && activate(row, true),
+      Enter: () => {
+        if (!row) return;
+        activate(row, false);
+        if (!row.dir) requestAnimationFrame(focusEditor);
+      },
+    };
+    const handler = handlers[event.key];
+    if (handler) {
+      event.preventDefault();
+      handler();
+    } else if (event.key.length === 1) {
+      // Typing a few letters jumps to the next row that starts with them.
+      const now = Date.now();
+      const text = (now - typed.current.at < 700 ? typed.current.text : '') + event.key.toLowerCase();
+      typed.current = { text, at: now };
+      const from = text.length > 1 ? at : at + 1;
+      const match = rows.findIndex((_, i) => rows[(from + i) % rows.length]!.name.toLowerCase().startsWith(text));
+      if (match !== -1) moveTo((from + match) % rows.length);
+    }
+  };
+
+  return (
+    <div className="tree-area">
+      {open.size > 0 && (
+        <button className="icon-button collapse" aria-label="Close all folders" title="Close all folders" onClick={collapseTree}>
+          <Icon name="collapse" />
+        </button>
+      )}
+      <div
+        ref={ref}
+        className="scroller tree"
+        role="tree"
+        aria-label="Files"
+        tabIndex={0}
+        aria-activedescendant={visible ? `row-${at}` : undefined}
+        onScroll={onScroll}
+        onKeyDown={onKeyDown}
+      >
+        <div className="rows" style={{ height }}>
+          {rows.slice(first, last).map((row, offset) => (
+            <Row
+              key={row.path}
+              row={row}
+              index={first + offset}
+              active={row.path === active}
+              cursor={row.path === cursor}
+            />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function activate(row: TreeRow, preview: boolean): void {
+  useStore.setState({ cursor: row.path });
+  if (row.note) return;
+  if (row.dir) toggleInTree(row.path);
+  else void openFile(row.path, { preview });
+}
+
+function Row({ row, index, active, cursor }: { row: TreeRow; index: number; active: boolean; cursor: boolean }) {
+  return (
+    <div
+      id={`row-${index}`}
+      role="treeitem"
+      aria-level={row.depth + 1}
+      aria-selected={active}
+      aria-expanded={row.dir ? row.open : undefined}
+      className="tree-row"
+      data-active={active || undefined}
+      data-cursor={cursor || undefined}
+      data-ignored={row.ignored || undefined}
+      data-note={row.note || undefined}
+      style={{ top: index * ROW, height: ROW, '--depth': row.depth } as CSSProperties}
+      title={row.note ? undefined : row.path}
+      onClick={() => activate(row, true)}
+      onDoubleClick={() => !row.dir && !row.note && keepTab(row.path)}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        if (row.note) return;
+        useStore.setState({ cursor: row.path });
+        window.aide.showMenu(row.path, row.dir);
+      }}
+    >
+      {row.dir && (
+        <span className="twist" data-open={row.open || undefined}>
+          <Icon name="chevron" />
+        </span>
+      )}
+      <span className="tree-name">{row.name}</span>
+    </div>
+  );
+}

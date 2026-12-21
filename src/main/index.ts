@@ -1,0 +1,280 @@
+import { statSync } from 'node:fs';
+import { readFile, realpath, stat } from 'node:fs/promises';
+import { extname, join, resolve } from 'node:path';
+import {
+  app,
+  BrowserWindow,
+  clipboard,
+  dialog,
+  ipcMain,
+  Menu,
+  nativeTheme,
+  protocol,
+  shell,
+  type IpcMainEvent,
+  type IpcMainInvokeEvent,
+} from 'electron';
+import type { ProjectInfo, SearchOptions } from '@shared/api';
+import { buildMenu } from './menu';
+import { describeProject, resolveInside } from './paths';
+import { IMAGE_TYPES, Project } from './project';
+import { listFiles, Searcher } from './ripgrep';
+import { saveSettings, settings } from './settings';
+
+const RENDERER = join(import.meta.dirname, '../renderer');
+const DEV_URL = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL'];
+
+const CONTENT_SECURITY_POLICY = [
+  "default-src 'none'",
+  "script-src 'self' 'wasm-unsafe-eval'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: aide-file:",
+  "font-src 'self' data:",
+  "connect-src 'self' data:",
+  "worker-src 'self'",
+].join('; ');
+
+const MIME: Record<string, string> = {
+  '.html': 'text/html',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+  '.svg': 'image/svg+xml',
+  '.wasm': 'application/wasm',
+};
+
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'aide', privileges: { standard: true, secure: true, supportFetchAPI: true } },
+  { scheme: 'aide-file', privileges: { standard: true, secure: true } },
+]);
+
+/** What each window has open, by its web contents id. */
+const sessions = new Map<number, { project: Project; searcher: Searcher }>();
+/** Folders passed on the command line or dropped on the dock icon, waiting for a window. */
+const queued = new Map<number, string>();
+let nextProjectId = 1;
+
+function sessionOf(event: IpcMainEvent | IpcMainInvokeEvent) {
+  const session = sessions.get(event.sender.id);
+  if (!session) throw new Error('No project is open');
+  return session;
+}
+
+function closeSession(id: number): void {
+  const session = sessions.get(id);
+  session?.searcher.cancel();
+  session?.project.close();
+  sessions.delete(id);
+}
+
+async function openProject(window: BrowserWindow, path: string): Promise<ProjectInfo | null> {
+  let root: string;
+  try {
+    root = await realpath(path);
+    if (!(await stat(root)).isDirectory()) return null;
+  } catch {
+    return null;
+  }
+  const contents = window.webContents;
+  closeSession(contents.id);
+  const send = (channel: string, payload: unknown) => {
+    if (!contents.isDestroyed()) contents.send(channel, payload);
+  };
+  const project = new Project(`p${nextProjectId++}`, root, (paths) => send('changed', paths));
+  sessions.set(contents.id, { project, searcher: new Searcher(root, (batch) => send('search', batch)) });
+  saveSettings({
+    recents: [root, ...settings().recents.filter((recent) => recent !== root)].slice(0, 12),
+    lastProject: root,
+  });
+  window.setTitle(project.info.name);
+  if (process.platform === 'darwin') window.setRepresentedFilename(root);
+  return project.info;
+}
+
+const listRecents = () =>
+  settings()
+    .recents.filter((root) => {
+      try {
+        return statSync(root).isDirectory();
+      } catch {
+        return false;
+      }
+    })
+    .map((root) => describeProject(root));
+
+function createWindow(folder?: string): void {
+  const others = BrowserWindow.getAllWindows().length;
+  const saved = settings().bounds;
+  const window = new BrowserWindow({
+    width: saved?.width ?? 1280,
+    height: saved?.height ?? 820,
+    ...(saved && others === 0 ? { x: saved.x, y: saved.y } : {}),
+    minWidth: 640,
+    minHeight: 400,
+    show: false,
+    title: 'AIDE',
+    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
+    trafficLightPosition: { x: 14, y: 14 },
+    autoHideMenuBar: true,
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#17191c' : '#ffffff',
+    webPreferences: {
+      preload: join(import.meta.dirname, '../preload/index.cjs'),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      spellcheck: false,
+    },
+  });
+  const contents = window.webContents;
+  const { id } = contents;
+  if (folder) queued.set(id, folder);
+
+  window.once('ready-to-show', () => window.show());
+  window.on('close', () => saveSettings({ bounds: window.getNormalBounds() }));
+  window.on('closed', () => closeSession(id));
+
+  // The window only ever shows our own page. Links found in code open in the browser.
+  contents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  contents.on('will-navigate', (event) => event.preventDefault());
+  contents.on('context-menu', (_event, params) => {
+    if (params.selectionText.trim() || params.isEditable) {
+      Menu.buildFromTemplate([
+        { role: 'copy' },
+        ...(params.isEditable ? [{ role: 'paste' } as const] : []),
+      ]).popup({ window });
+    }
+  });
+
+  void window.loadURL(DEV_URL ?? 'aide://app/index.html');
+}
+
+const isFolder = (path: string) => {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+};
+
+function registerIpc(): void {
+  const windowOf = (event: IpcMainEvent | IpcMainInvokeEvent) => {
+    const window = BrowserWindow.fromWebContents(event.sender);
+    if (!window) throw new Error('The window is gone');
+    return window;
+  };
+
+  ipcMain.handle('initial-project', (event) => {
+    // Reloading the page must bring back the same project.
+    const open = sessions.get(event.sender.id);
+    if (open) return open.project.info;
+    const folder = queued.get(event.sender.id);
+    queued.delete(event.sender.id);
+    return folder ? openProject(windowOf(event), folder) : null;
+  });
+  ipcMain.handle('pick-folder', async (event) => {
+    const window = windowOf(event);
+    const { filePaths } = await dialog.showOpenDialog(window, {
+      properties: ['openDirectory'],
+      buttonLabel: 'Open',
+      message: 'Choose a project folder',
+    });
+    return filePaths[0] ? openProject(window, filePaths[0]) : null;
+  });
+  ipcMain.handle('open-folder', (event, path: string) => openProject(windowOf(event), path));
+  ipcMain.handle('close-project', (event) => {
+    closeSession(event.sender.id);
+    saveSettings({ lastProject: null });
+    windowOf(event).setTitle('AIDE');
+  });
+  ipcMain.handle('recents', listRecents);
+  ipcMain.handle('forget-recent', (_event, root: string) => {
+    saveSettings({ recents: settings().recents.filter((recent) => recent !== root) });
+    return listRecents();
+  });
+  ipcMain.handle('list', (event, dir: string) => sessionOf(event).project.list(dir));
+  ipcMain.handle('read', (event, path: string) => sessionOf(event).project.read(path));
+  ipcMain.handle('file-index', (event) => listFiles(sessionOf(event).project.root));
+  ipcMain.on('search', (event, id: number, options: SearchOptions) => sessionOf(event).searcher.start(id, options));
+  ipcMain.on('cancel-search', (event) => sessions.get(event.sender.id)?.searcher.cancel());
+  ipcMain.on('close-window', (event) => windowOf(event).close());
+  ipcMain.on('show-menu', (event, path: string, dir: boolean) => {
+    const absolute = resolveInside(sessionOf(event).project.root, path);
+    Menu.buildFromTemplate([
+      {
+        label: process.platform === 'darwin' ? 'Reveal in Finder' : 'Show in Folder',
+        click: () => (dir ? void shell.openPath(absolute) : shell.showItemInFolder(absolute)),
+      },
+      { type: 'separator' },
+      { label: 'Copy Path', click: () => clipboard.writeText(absolute) },
+      { label: 'Copy Relative Path', click: () => clipboard.writeText(path) },
+    ]).popup({ window: windowOf(event) });
+  });
+}
+
+function registerProtocols(): void {
+  const notFound = () => new Response('Not found', { status: 404 });
+
+  protocol.handle('aide', async (request) => {
+    try {
+      const file = resolveInside(RENDERER, '.' + decodeURIComponent(new URL(request.url).pathname));
+      return new Response(new Uint8Array(await readFile(file)), {
+        headers: {
+          'content-type': MIME[extname(file)] ?? 'application/octet-stream',
+          'content-security-policy': CONTENT_SECURITY_POLICY,
+        },
+      });
+    } catch {
+      return notFound();
+    }
+  });
+
+  protocol.handle('aide-file', async (request) => {
+    try {
+      const url = new URL(request.url);
+      const session = [...sessions.values()].find(({ project }) => project.id === url.hostname);
+      const type = IMAGE_TYPES[extname(url.pathname).toLowerCase()];
+      if (!session || !type) return notFound();
+      const file = resolveInside(session.project.root, '.' + decodeURIComponent(url.pathname));
+      return new Response(new Uint8Array(await readFile(file)), { headers: { 'content-type': type } });
+    } catch {
+      return notFound();
+    }
+  });
+}
+
+/** Folders dropped on the dock icon before the app is ready. */
+const early: string[] = [];
+app.on('open-file', (event, path) => {
+  event.preventDefault();
+  if (!isFolder(path)) return;
+  if (app.isReady()) createWindow(path);
+  else early.push(path);
+});
+
+void app.whenReady().then(() => {
+  nativeTheme.themeSource = settings().appearance;
+  registerProtocols();
+  registerIpc();
+  buildMenu(() => createWindow());
+
+  const requested = process.argv
+    .slice(app.isPackaged ? 1 : 2)
+    .filter((argument) => !argument.startsWith('-'))
+    .map((argument) => resolve(argument))
+    .filter(isFolder);
+  const folders = [...early, ...requested];
+  if (folders.length > 0) folders.forEach((folder) => createWindow(folder));
+  else createWindow(settings().lastProject ?? undefined);
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow(settings().lastProject ?? undefined);
+  });
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});

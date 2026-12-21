@@ -1,0 +1,126 @@
+import { useEffect, useState, type DragEvent } from 'react';
+import { openFolder, runCommand } from './actions';
+import { CodePane } from './CodePane';
+import { FileTree } from './FileTree';
+import { Icon } from './icons';
+import { keys } from './keys';
+import { FilePicker, ProjectPicker } from './Picker';
+import { SearchPanel } from './SearchPanel';
+import { useStore } from './store';
+import { Welcome } from './Welcome';
+
+export function App() {
+  const started = useStore((state) => state.started);
+  const project = useStore((state) => state.project);
+  const picker = useStore((state) => state.picker);
+  const drop = useFolderDrop();
+
+  return (
+    <div className="app" data-dropping={drop.active || undefined} {...drop.handlers}>
+      {project ? <Workspace /> : started ? <Welcome /> : null}
+      {(picker === 'files' || picker === 'line') && <FilePicker key={picker} start={picker === 'line' ? ':' : ''} />}
+      {picker === 'projects' && <ProjectPicker />}
+    </div>
+  );
+}
+
+function Workspace() {
+  const project = useStore((state) => state.project)!;
+  const sidebar = useStore((state) => state.sidebar);
+  const sidebarOpen = useStore((state) => state.sidebarOpen);
+  const width = useStore((state) => state.sidebarWidth);
+
+  return (
+    <div className="workspace" data-sidebar={sidebarOpen ? 'open' : 'closed'}>
+      {sidebarOpen && (
+        <aside className="sidebar" style={{ width }}>
+          <div className="sidebar-top drag">
+            <button
+              className="icon-button"
+              aria-label="Files"
+              title={`Files  ${keys('E', true)}`}
+              aria-pressed={sidebar === 'files'}
+              onClick={() => useStore.setState({ sidebar: 'files' })}
+            >
+              <Icon name="files" />
+            </button>
+            <button
+              className="icon-button"
+              aria-label="Search project"
+              title={`Search project  ${keys('F', true)}`}
+              aria-pressed={sidebar === 'search'}
+              onClick={() => runCommand('search')}
+            >
+              <Icon name="search" />
+            </button>
+          </div>
+          <button
+            className="project-name"
+            title={`${project.root}\nSwitch project`}
+            onClick={() => useStore.setState({ picker: 'projects' })}
+          >
+            <span>{project.name}</span>
+            <Icon name="chevron" />
+          </button>
+          {sidebar === 'files' ? <FileTree /> : <SearchPanel />}
+          <SidebarEdge width={width} />
+        </aside>
+      )}
+      <CodePane />
+    </div>
+  );
+}
+
+const clampWidth = (width: number) => Math.min(Math.max(width, 180), Math.max(180, window.innerWidth * 0.6));
+
+function SidebarEdge({ width }: { width: number }) {
+  return (
+    <div
+      className="sidebar-edge"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Sidebar width"
+      aria-valuenow={width}
+      tabIndex={0}
+      onKeyDown={(event) => {
+        const by = event.key === 'ArrowLeft' ? -16 : event.key === 'ArrowRight' ? 16 : 0;
+        if (by) useStore.setState({ sidebarWidth: clampWidth(width + by) });
+      }}
+      onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
+      onPointerMove={(event) => {
+        if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+          useStore.setState({ sidebarWidth: clampWidth(event.clientX) });
+        }
+      }}
+    />
+  );
+}
+
+function useFolderDrop() {
+  const [active, setActive] = useState(false);
+  useEffect(() => {
+    const end = () => setActive(false);
+    window.addEventListener('dragend', end);
+    return () => window.removeEventListener('dragend', end);
+  }, []);
+  const hasFiles = (event: DragEvent) => event.dataTransfer.types.includes('Files');
+  return {
+    active,
+    handlers: {
+      onDragOver: (event: DragEvent) => {
+        if (!hasFiles(event)) return;
+        event.preventDefault();
+        setActive(true);
+      },
+      onDragLeave: (event: DragEvent) => {
+        if (!event.relatedTarget) setActive(false);
+      },
+      onDrop: (event: DragEvent) => {
+        event.preventDefault();
+        setActive(false);
+        const file = event.dataTransfer.files[0];
+        if (file) void openFolder(window.aide.pathOfDroppedFile(file));
+      },
+    },
+  };
+}

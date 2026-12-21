@@ -1,0 +1,33 @@
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
+import type { AideApi } from '@shared/api';
+
+function subscribe<T>(channel: string) {
+  return (listener: (payload: T) => void) => {
+    const handler = (_event: unknown, payload: T) => listener(payload);
+    ipcRenderer.on(channel, handler);
+    return () => void ipcRenderer.off(channel, handler);
+  };
+}
+
+const api: AideApi = {
+  platform: process.platform,
+  initialProject: () => ipcRenderer.invoke('initial-project'),
+  pickFolder: () => ipcRenderer.invoke('pick-folder'),
+  openFolder: (path) => ipcRenderer.invoke('open-folder', path),
+  closeProject: () => ipcRenderer.invoke('close-project'),
+  recents: () => ipcRenderer.invoke('recents'),
+  forgetRecent: (root) => ipcRenderer.invoke('forget-recent', root),
+  list: (dir) => ipcRenderer.invoke('list', dir),
+  read: (path) => ipcRenderer.invoke('read', path),
+  fileIndex: () => ipcRenderer.invoke('file-index'),
+  search: (id, options) => ipcRenderer.send('search', id, options),
+  cancelSearch: () => ipcRenderer.send('cancel-search'),
+  showMenu: (path, dir) => ipcRenderer.send('show-menu', path, dir),
+  closeWindow: () => ipcRenderer.send('close-window'),
+  pathOfDroppedFile: (file) => webUtils.getPathForFile(file),
+  onChanged: subscribe('changed'),
+  onSearch: subscribe('search'),
+  onCommand: subscribe('command'),
+};
+
+contextBridge.exposeInMainWorld('aide', api);

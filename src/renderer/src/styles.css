@@ -1,0 +1,763 @@
+/*
+  Quiet paper and ink. The one bright color is highlighter yellow, and it always means "look here":
+  the open file, a search match, or code that just changed.
+*/
+:root {
+  color-scheme: light dark;
+  --paper: light-dark(#ffffff, #17191c);
+  --side: light-dark(#f5f6f7, #1d2024);
+  --raised: light-dark(#ffffff, #212428);
+  --hover: light-dark(#ebedf0, #282c31);
+  --line: light-dark(#e4e7ea, #2a2e33);
+  --ink: light-dark(#1c2024, #e1e4e8);
+  --ink-2: light-dark(#525b64, #a9b1b9);
+  --ink-3: light-dark(#666f78, #8a939c);
+  --marker: light-dark(#ffd23f, #d9b32f);
+  --marker-soft: light-dark(#ffe98f, #4a4223);
+  --focus: light-dark(#1f4fbf, #8fb2ff);
+  --code: 'JetBrains Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
+  --top: 44px;
+
+  font: 13px/1.4 -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Inter', system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+}
+
+* {
+  box-sizing: border-box;
+}
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+body {
+  overflow: hidden;
+  user-select: none;
+  cursor: default;
+}
+button,
+input {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+button {
+  text-align: left;
+  -webkit-app-region: no-drag;
+}
+ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+p,
+h1,
+h2,
+figure {
+  margin: 0;
+}
+kbd {
+  font: inherit;
+  color: var(--ink-3);
+}
+mark {
+  color: inherit;
+  background: var(--marker-soft);
+  border-radius: 2px;
+}
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+  border-radius: 5px;
+}
+.icon {
+  display: block;
+  flex: none;
+}
+.drag {
+  -webkit-app-region: drag;
+}
+
+.app {
+  height: 100%;
+}
+.app[data-dropping]::after {
+  content: 'Drop a folder to open it';
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  font-size: 17px;
+  background: color-mix(in srgb, var(--paper) 88%, transparent);
+  outline: 3px solid var(--marker);
+  outline-offset: -3px;
+}
+.workspace {
+  display: flex;
+  height: 100%;
+}
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  color: var(--ink-3);
+}
+.icon-button:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+.icon-button[aria-pressed='true'] {
+  color: var(--ink);
+}
+
+/* Sidebar */
+
+.sidebar {
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--side);
+}
+.sidebar-top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  height: var(--top);
+  padding: 0 8px;
+}
+.sidebar-edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: -3px;
+  width: 6px;
+  z-index: 2;
+  cursor: col-resize;
+  touch-action: none;
+}
+.sidebar-edge:hover {
+  background: linear-gradient(to right, transparent 2px, var(--line) 2px 4px, transparent 4px);
+}
+.project-name {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: calc(100% - 44px);
+  align-self: flex-start;
+  margin: 0 8px 6px;
+  padding: 3px 4px 3px 8px;
+  border-radius: 6px;
+  font-weight: 600;
+}
+.project-name:hover {
+  background: var(--hover);
+}
+.project-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.project-name .icon {
+  transform: rotate(90deg) scale(0.8);
+  color: var(--ink-3);
+}
+
+.scroller {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+}
+.scroller:focus-visible {
+  outline: none;
+}
+.scroller::-webkit-scrollbar,
+.picker ul::-webkit-scrollbar {
+  width: 10px;
+}
+.scroller::-webkit-scrollbar-thumb,
+.picker ul::-webkit-scrollbar-thumb {
+  background: transparent;
+  border: 3px solid transparent;
+  border-radius: 5px;
+  background-clip: padding-box;
+}
+.scroller:hover::-webkit-scrollbar-thumb,
+.picker ul:hover::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--ink) 22%, transparent);
+}
+.rows {
+  position: relative;
+}
+
+.tree-area {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.collapse {
+  position: absolute;
+  top: var(--top);
+  right: 8px;
+  opacity: 0;
+}
+.sidebar:hover .collapse,
+.collapse:focus-visible {
+  opacity: 1;
+}
+.tree {
+  padding-bottom: 12px;
+}
+.tree-row {
+  --indent: 14px;
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  padding-left: calc(var(--depth) * var(--indent) + 24px);
+  padding-right: 8px;
+  border-radius: 6px;
+}
+/* One hairline per open folder above this row, drawn only while the pointer is in the sidebar. */
+.sidebar:hover .tree-row::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 13px;
+  width: calc(var(--depth) * var(--indent));
+  background: repeating-linear-gradient(to right, var(--line) 0 1px, transparent 1px var(--indent));
+}
+/* The open file's row is a clean strip of highlighter. */
+.sidebar .tree-row[data-active]::before {
+  content: none;
+}
+.twist {
+  position: absolute;
+  margin-left: -20px;
+  color: var(--ink-3);
+}
+.twist .icon {
+  transition: transform 90ms ease-out;
+}
+.twist[data-open] .icon {
+  transform: rotate(90deg);
+}
+.tree-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tree-row:hover {
+  background: var(--hover);
+}
+.tree-row[data-ignored] {
+  color: var(--ink-3);
+}
+.tree-row[data-note] {
+  color: var(--ink-3);
+  font-style: italic;
+  background: none;
+}
+.tree-row[data-active] {
+  color: var(--ink);
+  background: var(--marker-soft);
+}
+.tree:focus-visible .tree-row[data-cursor] {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+/* Search */
+
+.search {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.search-box {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 2px 12px 0;
+  padding: 0 3px 0 9px;
+  height: 30px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+.search-box:focus-within {
+  border-color: var(--focus);
+}
+.search-box input {
+  flex: 1;
+  min-width: 0;
+  outline: none;
+}
+input::placeholder {
+  color: var(--ink-3);
+}
+.toggle {
+  min-width: 24px;
+  height: 22px;
+  border-radius: 5px;
+  text-align: center;
+  font: 11px var(--code);
+  color: var(--ink-3);
+}
+.toggle:hover {
+  background: var(--hover);
+}
+.toggle[aria-pressed='true'] {
+  color: var(--ink);
+  background: var(--marker-soft);
+}
+.search-status {
+  flex: none;
+  min-height: 34px;
+  padding: 8px 14px;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.result-file,
+.result-match {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  white-space: nowrap;
+  border-radius: 6px;
+}
+.result-file {
+  gap: 7px;
+  padding: 0 8px 0 24px;
+}
+.result-file:hover,
+.result-match:hover {
+  background: var(--hover);
+}
+.result-name {
+  flex: none;
+  max-width: 70%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+.result-folder {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.result-count {
+  color: var(--ink-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.result-match {
+  padding: 0 8px 0 24px;
+  color: var(--ink-2);
+  font: 12px var(--code);
+  font-variant-ligatures: none;
+}
+.result-match .marked {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+.result-match mark {
+  color: var(--ink);
+}
+.result-match[data-active] {
+  color: var(--ink);
+  background: var(--hover);
+}
+
+/* Code */
+
+.code-pane {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+}
+.tab-strip {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: var(--top);
+  padding: 0 6px;
+}
+:root[data-platform='darwin'] [data-sidebar='closed'] .tab-strip {
+  padding-left: 82px;
+}
+.tabs {
+  display: flex;
+  height: 100%;
+  min-width: 0;
+  overflow: auto hidden;
+  scrollbar-width: none;
+}
+.tab {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  color: var(--ink-3);
+  -webkit-app-region: no-drag;
+}
+.tab-label {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  height: 28px;
+  line-height: 28px;
+  padding: 0 22px 0 14px;
+  max-width: 280px;
+  white-space: nowrap;
+}
+.tab-label span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tab-label small {
+  font-size: 11px;
+  color: var(--ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tab:hover,
+.tab[data-active] {
+  color: var(--ink);
+}
+.tab[data-preview] .tab-label span {
+  font-style: italic;
+}
+.tab[data-missing] .tab-label span {
+  text-decoration: line-through;
+}
+.tab[data-active]::after {
+  content: '';
+  position: absolute;
+  left: 14px;
+  right: 22px;
+  bottom: 7px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--marker);
+}
+.tab-close {
+  position: absolute;
+  right: 3px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  color: var(--ink-3);
+  opacity: 0;
+}
+.tab-close .icon {
+  width: 13px;
+  height: 13px;
+}
+.tab:hover .tab-close,
+.tab-close:focus-visible {
+  opacity: 1;
+}
+.tab-close:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+
+.path-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  height: 26px;
+  padding: 0 20px;
+  font-size: 12px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  user-select: text;
+}
+.path-folder::after {
+  content: '/';
+  margin: 0 5px;
+  opacity: 0.55;
+}
+.path-file {
+  color: var(--ink-2);
+}
+.facts {
+  white-space: pre;
+  font-variant-numeric: tabular-nums;
+}
+.cut {
+  padding: 1px 7px;
+  border-radius: 4px;
+  color: var(--ink);
+  background: var(--marker-soft);
+}
+.stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.editor {
+  position: absolute;
+  inset: 0;
+}
+.editor[hidden] {
+  display: block;
+  visibility: hidden;
+}
+.target-mark {
+  background: var(--marker-soft);
+  border-radius: 2px;
+}
+.just-changed {
+  background: var(--marker-soft);
+  animation: settle 6s ease-in forwards;
+}
+@keyframes settle {
+  0%,
+  40% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.nothing-open,
+.no-preview {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 14px;
+  padding: 0 24px 60px;
+  color: var(--ink-3);
+}
+.nothing-open li button {
+  display: flex;
+  justify-content: space-between;
+  gap: 32px;
+  width: 220px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  color: var(--ink-2);
+}
+.nothing-open li button:hover {
+  color: var(--ink);
+  background: var(--side);
+}
+.image-preview {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 32px;
+}
+.image-preview img {
+  max-width: 100%;
+  min-height: 0;
+  object-fit: contain;
+  /* A faint checkerboard, so see-through parts of an image can be told apart from white. */
+  background: repeating-conic-gradient(var(--side) 0 25%, var(--paper) 0 50%) 0 0 / 16px 16px;
+}
+.image-preview figcaption {
+  flex: none;
+  color: var(--ink-3);
+  font-size: 12px;
+  white-space: pre;
+}
+
+/* Go to file, switch project */
+
+.picker {
+  width: min(600px, calc(100vw - 48px));
+  max-height: min(440px, 70vh);
+  margin: 12vh auto auto;
+  padding: 0;
+  overflow: hidden;
+  color: var(--ink);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  box-shadow: 0 16px 48px rgb(0 0 0 / 0.2);
+}
+.picker[open] {
+  display: flex;
+  flex-direction: column;
+}
+.picker::backdrop {
+  background: light-dark(rgb(28 32 36 / 0.08), rgb(0 0 0 / 0.35));
+}
+.picker input {
+  flex: none;
+  height: 46px;
+  padding: 0 18px;
+  font-size: 15px;
+  outline: none;
+  border-bottom: 1px solid var(--line);
+}
+.picker ul {
+  overflow: hidden auto;
+  padding: 6px;
+}
+.picker li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+.picker li[aria-selected='true'] {
+  background: var(--hover);
+}
+.pick-label {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pick-detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.picker-empty {
+  padding: 16px 18px;
+  color: var(--ink-3);
+}
+
+/* Welcome */
+
+.welcome {
+  height: 100%;
+  overflow: auto;
+}
+.welcome-drag {
+  position: fixed;
+  inset: 0 0 auto;
+  height: var(--top);
+}
+.welcome-body {
+  width: min(400px, calc(100vw - 48px));
+  margin: 0 auto;
+  padding: 20vh 0 48px;
+}
+.welcome h1 {
+  font-size: 34px;
+  line-height: 1.2;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.swipe {
+  padding: 0 0.18em;
+  margin-left: -0.18em;
+  background: linear-gradient(transparent 58%, var(--marker) 58% 92%, transparent 92%);
+}
+:root .welcome p {
+  margin: 10px 0 22px;
+  color: var(--ink-2);
+  font-size: 15px;
+}
+.primary {
+  display: inline-flex;
+  gap: 14px;
+  padding: 8px 16px;
+  border-radius: 8px;
+  font-weight: 500;
+  color: var(--paper);
+  background: var(--ink);
+}
+.primary kbd {
+  color: inherit;
+  opacity: 0.7;
+}
+.primary:focus-visible {
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+.welcome h2 {
+  margin: 40px 0 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-3);
+}
+.welcome li {
+  display: flex;
+  align-items: center;
+  margin: 0 -10px;
+  border-radius: 7px;
+}
+.welcome li:hover {
+  background: var(--side);
+}
+.recent {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 7px 10px;
+  white-space: nowrap;
+}
+.recent small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.welcome li .icon-button {
+  opacity: 0;
+  margin-right: 4px;
+}
+.welcome li:hover .icon-button,
+.welcome li .icon-button:focus-visible {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .twist .icon {
+    transition: none;
+  }
+}
