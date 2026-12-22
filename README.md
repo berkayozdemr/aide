@@ -55,10 +55,14 @@ the hooks do nothing. **File > Disconnect Claude Code** takes them out again.
 | `claudeSettings.ts` | Adds and removes the hooks |
 | `hookServer.ts` | Listens on the socket |
 | `follower.ts` | Turns events into steps, holds the ones that change files |
+| `transcript.ts` | Finds the note for a step in Claude Code's log of the conversation |
 | `steps.ts` | Works out the file after an edit, and holds the text that asks for small steps |
 | `ask.ts` | Sends a question to a copy of the conversation, which can only read files |
 
 - Next approves the edit on screen, so Claude Code doesn't ask again. Your own deny and ask rules still apply.
+- Newer Claude models send a note of more than a sentence or two as a [progress update](https://platform.claude.com/docs/en/build-with-claude/thinking), which hooks don't report. AIDE then reads it from the conversation's log.
+- A change without a note is sent back with a request for one. AIDE never asks twice in a row, so a change can't get stuck.
+- With "Pause at each change" off, nothing is held or sent back, but Claude Code is still asked for small steps with a reason.
 - A change of more than 60 lines is sent back once per file and prompt, with a request for smaller steps.
 - It works with Claude Code in a terminal and in the Claude desktop app. Questions also need the `claude` command, installed and signed in, because the desktop app keeps its own copy to itself.
 - Shell commands that seem to write files are held too. Next lets them go on to Claude Code's own permission check.

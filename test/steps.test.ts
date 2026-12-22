@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { withHooks, withoutHooks } from '../src/main/claudeSettings';
 import { inOrder, insideProject } from '../src/main/follower';
 import { countChanges, describeTool, previewEdit, writesFiles } from '../src/main/steps';
+import { noteBefore } from '../src/main/transcript';
 import { headline, readNote } from '../src/renderer/src/note';
 
 describe('Claude Code settings', () => {
@@ -66,6 +67,30 @@ describe('notes', () => {
     expect(readNote('What: Adds a total.\nWhy: The checkout needs it.\nMore.')).toEqual({ what: 'Adds a total.', why: 'The checkout needs it.\nMore.', rest: '' });
     expect(readNote('First this.\n\n**What:** Adds `x`.\n- **Why**: Because.')).toEqual({ what: 'Adds `x`.', why: 'Because.', rest: 'First this.' });
     expect(readNote('Whatever: no label')).toEqual({ what: '', why: '', rest: 'Whatever: no label' });
+  });
+  it('reads both labels on one line', () => {
+    expect(readNote('What: Adds a total. **Why:** The checkout needs it.')).toEqual({ what: 'Adds a total.', why: 'The checkout needs it.', rest: '' });
+  });
+  it('finds the note for a step in the log', () => {
+    const line = (type: string, ...content: object[]) => JSON.stringify({ type, message: { content } });
+    const text = (value: string) => ({ type: 'text', text: value });
+    const thinking = (value: string) => ({ type: 'thinking', thinking: value });
+    const step = (id: string) => ({ type: 'tool_use', id });
+    const log = [
+      'cut off"}',
+      line('user', text('Build a cart')),
+      line('assistant', text('What: a')),
+      line('assistant', step('1')),
+      line('user', { type: 'tool_result' }),
+      line('assistant', thinking('')),
+      line('assistant', thinking('Adds b.')),
+      '{"type":"attachment"}',
+      line('assistant', step('2')),
+      line('assistant', step('3')),
+      line('assistant', thinking('Private.'), text('What: d'), step('4')),
+      line('user', { type: 'tool_result' }),
+    ].join('\n');
+    expect(['1', '2', '3', '4', '5'].map((id) => noteBefore(log, id))).toEqual(['What: a', 'Adds b.', '', 'What: d', null]);
   });
   it('makes a title from the first sentence', () => {
     expect(headline('Changes `cart.ts` to add a total. It uses reduce.')).toEqual({ title: 'Changes cart.ts to add a total', more: 'It uses reduce.' });

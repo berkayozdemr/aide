@@ -9,12 +9,14 @@ export interface Note {
   rest: string;
 }
 
+/** Both labels can also share a line. */
+const NEXT_LABEL = /(?<=[.!?。])\s+(?=[*_]*(?:what|why)[*_]*\s*:)/gi;
 const LABEL = /^[\s>*_#-]*(what|why)[*_]*\s*:[*_]*\s*/i;
 
 export function readNote(text: string): Note {
   const note: Note = { what: '', why: '', rest: '' };
   let into: keyof Note = 'rest';
-  for (const line of text.split('\n')) {
+  for (const line of text.replace(NEXT_LABEL, '\n').split('\n')) {
     const label = LABEL.exec(line);
     if (label) into = label[1]!.toLowerCase() as 'what' | 'why';
     const words = label ? line.slice(label[0].length) : line;

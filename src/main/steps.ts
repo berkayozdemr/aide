@@ -111,14 +111,22 @@ export function countChanges(before: string, after: string): { added: number; re
 /** More changed lines than this is hard to take in at once. */
 export const MOST_LINES_PER_STEP = 60;
 
-/** Told to the agent with each prompt, while someone follows along. */
-export const HOW_TO_WORK = `The user is following this session in AIDE, an app that shows each change before it is made and waits until they have read it. They want to learn from every step. While they follow along:
+const NOTE = `What: one short sentence on what this piece does.
+Why: one short sentence on why it is needed now.`;
+
+/** Told to the agent with each prompt. Someone who follows along without pauses also wants to know why. */
+export const howToWork = (pausing: boolean) => `The user is following this session in AIDE, an app that shows each change ${pausing ? 'before it is made and waits until they have read it' : 'as it is made'}. They want to learn from every step. While they follow along:
 - File changes are made with the Edit and Write tools. Changes made through shell commands can't be shown before they happen.
 - Each change is one small step: a single function, component or block, about 40 lines at most. A new file starts with its smallest useful piece and grows through later edits.
-- Right before each change comes a short note in this form, in plain words and in the user's language, keeping the two labels in English:
-What: one sentence on what this piece does.
-Why: one sentence on why it is needed now. A concept that may be new to a learner is explained in a few words.
-- The user presses Next in AIDE to let a change go ahead, so there is no need to ask for confirmation in the conversation.`;
+- Right before each change, also when several follow each other, comes a note in this form. It is in plain words a learner knows and in the user's language, with the two labels in English:
+${NOTE}
+- The note is these two sentences and nothing else, because a longer one reaches the user shortened and reworded.${
+  pausing ? '\n- The user presses Next in AIDE to let a change go ahead, so there is no need to ask for confirmation in the conversation.' : ''
+}`;
 
 export const askForSmaller = (lines: number) =>
   `AIDE held this change back because it touches ${lines} lines at once, and the user reads every change before it is made. Split it into steps of one function, component or block each, about 40 lines at most, starting with the smallest piece that makes sense by itself. Say What and Why before each one. If it can't sensibly be split, send the same change again and it will be shown as it is.`;
+
+/** Sent back with a change that came without a note. */
+export const ASK_FOR_NOTE = `AIDE held this change back because no note came with it, and the user reads what each change does and why before it is made. Write the note as ordinary text in your reply, in the user's language with the two labels in English, and then send the same change again:
+${NOTE}`;

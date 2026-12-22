@@ -35,9 +35,13 @@ function report(event: string, fields: object = {}, cwd = project) {
   return { reply, waiting: () => !settled, interrupt: () => process.kill(-child.pid!, 'SIGKILL') };
 }
 const say = (text: string) => report('MessageDisplay', { message_id: `m${++calls}`, index: 0, final: true, delta: text }).reply;
-const use = (tool_name: string, tool_input: object, cwd?: string) => report('PreToolUse', { tool_name, tool_input, tool_use_id: `tool-${++calls}` }, cwd);
+const use = (tool_name: string, tool_input: object, cwd?: string, more?: object) =>
+  report('PreToolUse', { tool_name, tool_input, tool_use_id: `tool-${++calls}`, ...more }, cwd);
 const finish = () => report('PostToolUse', { tool_use_id: `tool-${calls}` }).reply;
-const edit = (from: string, to: string) => use('Edit', { file_path: join(project, 'cart.ts'), old_string: from, new_string: to });
+const edit = (from: string, to: string, more?: object) =>
+  use('Edit', { file_path: join(project, 'cart.ts'), old_string: from, new_string: to }, undefined, more);
+
+const logged = (...blocks: object[]) => `${JSON.stringify({ type: 'assistant', message: { content: blocks } })}\n`;
 
 const eventually = (check: () => Promise<unknown>) => expect.poll(check, { timeout: 4000 });
 const next = () => page.getByRole('button', { name: /^Next/ });
@@ -45,6 +49,8 @@ const showAll = () => page.locator('.cloud').getByRole('button', { name: /^Show 
 const code = () => typedText(page.locator('.step-code[data-ready] .modified .view-lines').last());
 const status = () => page.locator('.path-bar .facts').textContent();
 const title = () => page.locator('.cloud h3').textContent();
+/** The list of steps is closed, but it is there. */
+const titles = () => page.locator('.step-name').allTextContents();
 const row = (name: string) => page.locator('.tree-row').filter({ has: page.getByText(name, { exact: true }) });
 /** Next shows up when the change is typed, and does nothing for a moment after that. */
 const skipTyping = async () => {
@@ -122,6 +128,44 @@ it('holds a change, shows what and why, and lets it go on Next', async () => {
   expect((await step.reply).hookSpecificOutput?.permissionDecision).toBe('allow');
   await finish();
   await eventually(status).toBe('Written');
+});
+
+it('finds a note that Claude Code only wrote in its log', async () => {
+  const log = join(box, 'log.jsonl');
+  const note = 'Counts the items, because the badge shows that number.';
+  const step = edit('  add() {}\n', '  add() {}\n  size() {}\n', { tool_use_id: 'in-log', transcript_path: log });
+  // The log can be a little behind.
+  await page.waitForTimeout(150);
+  writeFileSync(log, logged({ type: 'thinking', thinking: note }, { type: 'tool_use', id: 'in-log' }));
+  await eventually(() => page.locator('.cloud-body').textContent()).toContain(note);
+  // The next step must not get this note too.
+  await say(note);
+  await pressNext();
+  expect((await step.reply).hookSpecificOutput?.permissionDecision).toBe('allow');
+});
+
+it('keeps the note of a helper apart from what the agent says', async () => {
+  mkdirSync(join(box, 'log/subagents'), { recursive: true });
+  writeFileSync(join(box, 'log/subagents/agent-h1.jsonl'), logged({ type: 'text', text: 'What: Helps.\nWhy: It is asked to.' }, { type: 'tool_use', id: 'helped' }));
+  await say('What: Waits.\nWhy: A helper is at work.');
+  const step = edit('  add() {}\n', '  add() {}\n  help() {}\n', { tool_use_id: 'helped', agent_id: 'h1', transcript_path: join(box, 'log.jsonl') });
+  await eventually(title).toBe('Helps');
+  await pressNext();
+  await step.reply;
+  await use('Task', { description: 'help' }).reply;
+  await eventually(titles).toContain('Waits');
+});
+
+it('asks for a note when a change has none, but not twice in a row', async () => {
+  const before = await titles();
+  const { hookSpecificOutput: first } = await edit('  add() {}\n', '  add() {}\n  quiet() {}\n').reply;
+  expect(first?.permissionDecision).toBe('deny');
+  expect(first?.permissionDecisionReason).toContain('Why:');
+  expect(await titles()).toEqual(before);
+  const again = edit('  add() {}\n', '  add() {}\n  quiet() {}\n');
+  await eventually(() => page.locator('.cloud-body').textContent()).toContain('didn’t say why');
+  await pressNext();
+  expect((await again.reply).hookSpecificOutput?.permissionDecision).toBe('allow');
 });
 
 it('shows a new file in the left panel before it exists', async () => {
@@ -339,6 +383,10 @@ it('goes back to the open file when someone picks one', async () => {
   expect(await step.reply).toEqual({});
   expect(await edit('  add() {}\n', '  add() {}\n  free() {}\n').reply).toEqual({});
   await eventually(() => page.locator('.step[data-shown]').textContent()).toContain('cart.ts');
+  // The reasons are still wanted.
+  const { hookSpecificOutput: told } = await report('UserPromptSubmit', { prompt: 'Add a total' }).reply;
+  expect(told?.additionalContext).toContain('Why:');
+  expect(told?.additionalContext).not.toContain('Next');
 });
 
 it('types every change in turn when the agent does not wait', async () => {
