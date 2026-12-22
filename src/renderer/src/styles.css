@@ -726,12 +726,19 @@ input::placeholder {
   font-size: 0;
   letter-spacing: 0;
 }
+/* It jumps from letter to letter, like the caret in any editor. */
 .typing-caret {
+  min-width: 2px;
+  white-space: pre;
+  color: var(--ink);
+}
+.typing-caret > div {
+  position: absolute;
+  left: -1px;
   width: 2px;
-  margin-left: -1px;
+  height: 100%;
   border-radius: 1px;
   background: var(--ink);
-  transition: left 35ms linear;
 }
 /* Old code looks like the rest of the file until the typing gets to it. */
 .step-code .line-delete,

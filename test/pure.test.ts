@@ -7,7 +7,7 @@ import { rankFiles } from '../src/renderer/src/fuzzy';
 import { knownLanguages, languageOf } from '../src/renderer/src/languages';
 import { toRanges } from '../src/renderer/src/Marked';
 import { readingMs } from '../src/renderer/src/reading';
-import { strokesFor, type Stretch } from '../src/renderer/src/rhythm';
+import { strokesFor, type Place, type Stretch } from '../src/renderer/src/rhythm';
 import { canFit, fits, placeFor, sideFor, startFor, type Spot } from '../src/renderer/src/placing';
 import { ancestorsOf, changedSpan, formatSize, movedLine, newLetters, tabHints } from '../src/renderer/src/text';
 import { flattenTree, withComing, type Folder } from '../src/renderer/src/tree';
@@ -261,22 +261,82 @@ describe('languages', () => {
 });
 
 describe('typing', () => {
-  const lines = (...texts: string[]): Stretch[] => texts.map((text, i) => ({ line: i + 1, from: 1, to: text.length + 1, text, arrives: i === 0 }));
-  it('lands every letter once, in order', () => {
-    const strokes = strokesFor(lines('ab', '  c'));
-    expect(strokes.map(({ stretch, column }) => [stretch, column])).toEqual([[0, 1], [0, 1], [0, 2], [0, 3], [1, 3], [1, 4]]);
-    const times = strokes.map(({ at }) => at);
+  const lines = (...texts: string[]): Stretch[] =>
+    texts.map((text, i) => ({ line: i + 1, from: 1, to: text.length + 1, text, marks: text.replace(/[^()[\]{}'"]/g, ' '), whole: true, arrives: i === 0 }));
+  /** What is on screen after each key, with | for the caret. */
+  const screens = (...texts: string[]) => {
+    const all = lines(...texts);
+    return strokesFor(all).map(({ stretch, column, ahead, below }) => {
+      const letters = (places: Place[]) => places.map((place) => texts[place.line - 1]![place.column - 1]).join('');
+      const rest = texts.slice(stretch + 1).flatMap((text, i) => {
+        const there = below.filter(({ line }) => line === stretch + i + 2).toSorted((a, b) => a.column - b.column);
+        return there.length > 0 ? [/^ */.exec(text)![0] + letters(there)] : [];
+      });
+      return [...texts.slice(0, stretch), `${texts[stretch]!.slice(0, column - 1)}|${letters(ahead)}`, ...rest].join('\n');
+    });
+  };
+  const seconds = (count: number) => strokesFor(lines(...Array.from({ length: count }, () => 'const total = price * quantity;'))).at(-1)!.at / 1000;
+
+  it('lands every letter by itself, in order', () => {
+    expect(screens('ab', '  c')).toEqual(['|', '|', 'a|', 'ab|', 'ab\n  |', 'ab\n  c|']);
+    const times = strokesFor(lines('const one = 1;', 'const two = 2;')).map(({ at }) => at);
     expect(times).toEqual(times.toSorted((a, b) => a - b));
+    // The caret arrives and looks, then come 14 letters, Enter and 14 more.
+    expect(times).toHaveLength(31);
   });
-  it('types small changes at a human pace and never takes long for big ones', () => {
-    const seconds = (count: number) => strokesFor(lines(...Array.from({ length: count }, () => 'const total = price * quantity;'))).at(-1)!.at / 1000;
-    expect(seconds(1)).toBeGreaterThan(0.8);
-    expect(seconds(1)).toBeLessThan(2);
-    expect(seconds(4)).toBeGreaterThan(seconds(1) * 2);
-    expect(seconds(1000)).toBeLessThanOrEqual(20);
+  it('opens brackets and quotes as a pair, and fills them in', () => {
+    expect(screens("f(['a'])").slice(2)).toEqual(['f|', 'f(|)', 'f([|])', "f(['|'])", "f(['a|'])", "f(['a'|])", "f(['a']|)", "f(['a'])|"]);
+    // A string inside another one, as in `${of(`it`)}`.
+    expect(screens("'('')'").slice(2)).toEqual(["'|'", "'(|)'", "'('|')'", "'(''|)'", "'('')|'", "'('')'|"]);
+    // Without its other half in the new code, a bracket is just a letter.
+    expect(screens('a) (b').slice(2)).toEqual(['a|', 'a)|', 'a) |', 'a) (|', 'a) (b|']);
+  });
+  it('makes room for a block with Enter, and goes on after it', () => {
+    const seen = screens('  on(() => {', '    go();', '', '    end();', '  }, [a]);', 'z');
+    expect(seen).toContain('  on(() => {|})');
+    expect(seen).toContain('  on(() => {\n    |\n  })');
+    expect(seen).toContain('  on(() => {\n    go();\n|\n  })');
+    expect(seen).toContain('  on(() => {\n    go();\n\n    end();|\n  })');
+    expect(seen).toContain('  on(() => {\n    go();\n\n    end();\n  }|)');
+    expect(seen).toContain('  on(() => {\n    go();\n\n    end();\n  }, [|])');
+    expect(seen).not.toContain('  on(() => {\n    go();\n\n    end();\n  |})');
+  });
+  it('keeps the closing bracket with the caret when the lines go on inside', () => {
+    const seen = screens('f(a,', '  b)');
+    expect(seen).toContain('f(a,|)');
+    expect(seen).toContain('f(a,\n  |)');
+    expect(seen.at(-1)).toBe('f(a,\n  b)|');
+  });
+  it('starts at the end of the line before, where Enter makes room', () => {
+    const [line] = lines('new');
+    const after = { line: 0, column: 9 };
+    const strokes = strokesFor([{ ...line!, after }]);
+    expect(strokes[0]).toMatchObject({ caret: after, column: 0 });
+    expect(strokes[1]).toMatchObject({ caret: { line: 1, column: 1 }, column: 1 });
+  });
+  it('types like a fast coder, with an uneven rhythm', () => {
+    const text = 'const total = price * quantity;';
+    const times = strokesFor(lines(...Array.from({ length: 4 }, () => text))).map(({ at }) => at);
+    const gaps = times.slice(3).map((at, i) => at - times[i + 2]!).toSorted((a, b) => a - b);
+    // Every letter gets a frame of its own, and the slow keys take several times as long as the quick ones.
+    expect(gaps[0]).toBeGreaterThan(16);
+    expect(gaps[Math.floor(gaps.length * 0.9)]! / gaps[Math.floor(gaps.length * 0.1)]!).toBeGreaterThan(3);
+    const pace = (4 * text.length) / (times.at(-1)! / 1000);
+    expect(pace).toBeGreaterThan(10);
+    expect(pace).toBeLessThan(20);
+  });
+  it('picks up speed in a long change, but starts at the same pace', () => {
+    expect(seconds(4)).toBeGreaterThan(seconds(1) * 3);
+    expect(seconds(60)).toBeLessThan(45);
+    expect(seconds(1000)).toBeLessThan(45);
+    const [short, long] = [4, 400].map((count) => strokesFor(lines(...Array.from({ length: count }, () => 'a line'))));
+    expect(long!.slice(0, 20)).toEqual(short!.slice(0, 20));
+    // Once it is up to speed it stays there, so the end doesn't rush by.
+    const lineAt = (share: number) => long!.findLast(({ at }) => at <= long!.at(-1)!.at * share)!.stretch;
+    expect((400 - lineAt(0.8)) / (lineAt(0.8) - lineAt(0.6))).toBeCloseTo(1, 0);
   });
   it('has nothing to type for a change that only removes code', () => {
-    expect(strokesFor([{ line: 3, from: 9, to: 9, text: '', arrives: true }]).every(({ column }) => column === 9)).toBe(true);
+    expect(strokesFor([{ line: 3, from: 9, to: 9, text: '', marks: '', whole: false, arrives: true }]).every(({ column }) => column === 9)).toBe(true);
     expect(strokesFor([])).toEqual([]);
   });
   it('finds the new letters in a line', () => {

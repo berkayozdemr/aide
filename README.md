@@ -119,13 +119,14 @@ the pace of someone typing, so the colors are right from the first letter. Stopp
 
 | File in `src/renderer/src` | What it does |
 | --- | --- |
-| `rhythm.ts` | Decides when each letter lands: about 30 a second, and faster for long changes, so none takes over 20 seconds |
-| `typist.ts` | Hides what isn't typed yet, moves the caret and counts the line numbers up |
+| `rhythm.ts` | Decides when each key is pressed: about 15 a second in an uneven rhythm. After 12 seconds it picks up speed, so no change takes over 45 |
+| `typist.ts` | Hides what isn't typed yet, moves the caret and counts the line numbers up. Finds the brackets and quotes that belong together, but not in comments or strings |
 | `stepEditor.ts` | Shows a step with its new and removed lines, and keeps the caret in sight |
 | `motion.ts` | Page changes, slides, scrolling and names that fly in. `cloud.ts` moves the cloud, and `styles.css` has the rest |
 
 - Next only approves a change that is on screen in full. Holding the keys down doesn't count as a second press.
-- In a fast-forward, changes are typed one after another, three times as fast, and faster still when Claude Code gets ahead.
+- Brackets and quotes open as a pair and get filled in, as in most editors. Enter between two brackets moves the closing one to its own line, and the caret passes it when the block is done.
+- In a fast-forward, changes are typed one after another, five times as fast, and faster still when Claude Code gets ahead.
 - A change another program makes to the open file is typed too, if you can see that place.
 - With "Reduce motion" on in the system settings, nothing is typed and nothing moves.
 

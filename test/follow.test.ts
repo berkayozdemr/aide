@@ -29,6 +29,8 @@ function report(event: string, fields: object = {}, cwd = project) {
   const child = spawn('sh', ['-c', hook], { detached: true, env: { ...process.env, HOME: box, http_proxy: 'http://127.0.0.1:9' } });
   let output = '';
   child.stdout.on('data', (chunk) => (output += chunk));
+  // Without AIDE, the hook ends before it has read this.
+  child.stdin.on('error', () => {});
   child.stdin.end(input);
   let settled = false;
   const reply = new Promise<Reply>((done) => child.on('close', () => ((settled = true), done(output ? JSON.parse(output) : {}))));
@@ -308,6 +310,8 @@ it('types a change letter by letter, and only lets it go when all of it is there
   const seen = new Set<string>();
   while (seen.size < 5) seen.add(/^ {2}rem.*$/m.exec(await code())?.[0] ?? '');
   for (const line of seen) expect('  remove(item: string): void {}'.startsWith(line)).toBe(true);
+  // An opening bracket brings its closing one along, right after the caret.
+  await eventually(() => page.locator('.typing-caret').textContent()).toBe(')');
   // The first press puts the rest on screen. Holding the keys down must not approve it, however slowly they repeat.
   await pressKeys();
   for (let repeat = 0; repeat < 3; repeat++) {
@@ -319,6 +323,27 @@ it('types a change letter by letter, and only lets it go when all of it is there
   expect(step.waiting()).toBe(true);
   await pressKeys();
   expect((await step.reply).hookSpecificOutput?.permissionDecision).toBe('allow');
+});
+
+it('closes brackets and quotes ahead of the caret, but not those in text', async () => {
+  const step = edit('  add() {}\n', "  add() {}\n  name = `(${of(\"it's\", [1])} ${`b`}(`; // (c\n");
+  await page.locator('.typing-caret').waitFor();
+  const seen = await page.evaluate(
+    () =>
+      new Promise<string[]>((done) => {
+        const seen: string[] = [];
+        const look = () => {
+          const caret = document.querySelector('.typing-caret');
+          if (!caret) return done(seen);
+          if (seen.at(-1) !== caret.textContent) seen.push(caret.textContent!);
+          requestAnimationFrame(look);
+        };
+        look();
+      }),
+  );
+  expect(seen).toEqual(['', '`', '}`', ')}`', '")}`', ')}`', '])}`', ')}`', '}`', '`', '}`', '`}`', '}`', '`', '']);
+  await pressNext();
+  await step.reply;
 });
 
 it('types only the new part of a line, and can type it again', async () => {
