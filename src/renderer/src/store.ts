@@ -61,14 +61,25 @@ export interface State {
   /** Why connecting failed. */
   connectError: string | null;
   follow: FollowState;
-  stepsOpen: boolean;
+  /** Shows the list of all steps next to the code. */
+  listOpen: boolean;
+  /** Someone closed the invitation to connect Claude Code. The list of steps still has it. */
+  inviteClosed: boolean;
+  /** Claude Code was connected a moment ago, and there is no step to show yet. */
+  justConnected: boolean;
   /** The step on screen. Its change covers the open file until someone picks a file. */
   step: {
     id: string;
     text: StepText | null;
     /** True until all of the change is on screen. */
     typing: boolean;
+    /** The agent moved on to another file with it, so the file's name comes first. */
+    arrives: boolean;
   } | null;
+  /** The new file that the agent is about to make. It has a place in the tree before it exists. */
+  coming: string | null;
+  /** The prompt whose closing words someone has seen, so they don't come up again. */
+  endingSeen: string | null;
   /** The lines selected in that change. */
   selected: Question['lines'] | null;
   asked: Asked[];
@@ -77,6 +88,8 @@ export interface State {
 export const emptyFollow = {
   follow: { pausing: true, turns: [] } as FollowState,
   step: null,
+  coming: null,
+  endingSeen: null,
   selected: null,
   asked: [],
 };
@@ -97,7 +110,8 @@ interface Preferences {
   sidebarWidth: number;
   fontSize: number;
   wrap: boolean;
-  stepsOpen: boolean;
+  listOpen: boolean;
+  inviteClosed: boolean;
 }
 
 function load<T>(key: string, fallback: T): T {
@@ -108,7 +122,14 @@ function load<T>(key: string, fallback: T): T {
   }
 }
 
-const preferences = load<Preferences>('preferences', { sidebarOpen: true, sidebarWidth: 264, fontSize: 13, wrap: false, stepsOpen: true });
+const preferences = load<Preferences>('preferences', {
+  sidebarOpen: true,
+  sidebarWidth: 264,
+  fontSize: 13,
+  wrap: false,
+  listOpen: false,
+  inviteClosed: false,
+});
 
 export const useStore = create<State>()(() => ({
   started: false,
@@ -126,6 +147,7 @@ export const useStore = create<State>()(() => ({
   search: emptySearch,
   connected: null,
   connectError: null,
+  justConnected: false,
   ...emptyFollow,
   ...preferences,
 }));
@@ -143,8 +165,9 @@ let saveTimer: ReturnType<typeof setTimeout> | undefined;
 useStore.subscribe((state) => {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    const { sidebarOpen, sidebarWidth, fontSize, wrap, stepsOpen, project, tabs, active, open } = state;
-    localStorage.setItem('preferences', JSON.stringify({ sidebarOpen, sidebarWidth, fontSize, wrap, stepsOpen } satisfies Preferences));
+    const { sidebarOpen, sidebarWidth, fontSize, wrap, listOpen, inviteClosed, project, tabs, active, open } = state;
+    const preferences: Preferences = { sidebarOpen, sidebarWidth, fontSize, wrap, listOpen, inviteClosed };
+    localStorage.setItem('preferences', JSON.stringify(preferences));
     if (project) {
       const remembered: Remembered = { tabs: tabs.map((tab) => tab.path), active, open: [...open].slice(0, 500) };
       localStorage.setItem(rememberedKey(project.root), JSON.stringify(remembered));

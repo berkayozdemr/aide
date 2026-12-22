@@ -1,11 +1,13 @@
+import type { Turn } from '@shared/follow';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { closeInTree, collapseTree, openFile, openInTree, toggleInTree } from './actions';
 import { focusEditor } from './documents';
+import { showComing } from './follow';
 import { Icon, KindIcon } from './icons';
 import { MOVE_MS } from './motion';
 import { useStore } from './store';
 import { parentOf } from './text';
-import { flattenTree, type TreeRow } from './tree';
+import { flattenTree, withComing, type TreeRow } from './tree';
 import { useVirtual } from './useVirtual';
 
 const ROW = 26;
@@ -15,7 +17,10 @@ export function FileTree() {
   const open = useStore((state) => state.open);
   const cursor = useStore((state) => state.cursor);
   const active = useStore((state) => state.step?.text?.path ?? state.active);
-  const rows = useMemo(() => flattenTree(folders, open), [folders, open]);
+  const coming = useStore((state) => state.coming);
+  const rows = useMemo(() => flattenTree(...withComing(folders, open, coming)), [folders, open, coming]);
+  const made = useStore((state) => createdIn(state.follow.turns.at(-1)));
+  const created = useMemo(() => new Set(made.split('\0')), [made]);
   const at = useMemo(() => rows.findIndex((row) => row.path === cursor), [rows, cursor]);
   const marked = useMemo(() => rows.findIndex((row) => row.path === active), [rows, active]);
   const { ref, onScroll, first, last, height, scrollToRow } = useVirtual(rows.length, ROW);
@@ -108,6 +113,7 @@ export function FileTree() {
               row={row}
               index={first + offset}
               active={row.path === active}
+              created={created.has(row.path)}
               cursor={row.path === cursor}
             />
           ))}
@@ -117,14 +123,22 @@ export function FileTree() {
   );
 }
 
+/** The files that the agent made for the last prompt, or is about to make. One text, so that the tree only draws again when it changes. */
+const createdIn = (turn: Turn | undefined): string =>
+  (turn?.steps ?? [])
+    .filter((step) => step.created && (step.status === 'waiting' || step.status === 'running' || step.status === 'done'))
+    .map((step) => step.path)
+    .join('\0');
+
 function activate(row: TreeRow, preview: boolean): void {
   useStore.setState({ cursor: row.path });
   if (row.note) return;
+  if (row.coming) return row.dir ? undefined : showComing(row.path);
   if (row.dir) toggleInTree(row.path);
   else void openFile(row.path, { preview });
 }
 
-function Row({ row, index, active, cursor }: { row: TreeRow; index: number; active: boolean; cursor: boolean }) {
+function Row({ row, index, active, cursor, created }: { row: TreeRow; index: number; active: boolean; cursor: boolean; created: boolean }) {
   return (
     <div
       id={`row-${index}`}
@@ -137,13 +151,14 @@ function Row({ row, index, active, cursor }: { row: TreeRow; index: number; acti
       data-cursor={cursor || undefined}
       data-ignored={row.ignored || undefined}
       data-note={row.note || undefined}
+      data-coming={row.coming || undefined}
       style={{ top: index * ROW, height: ROW, '--depth': row.depth } as CSSProperties}
       title={row.note ? undefined : row.path}
       onClick={() => activate(row, true)}
-      onDoubleClick={() => !row.dir && !row.note && void openFile(row.path)}
+      onDoubleClick={() => !row.dir && !row.note && !row.coming && void openFile(row.path)}
       onContextMenu={(event) => {
         event.preventDefault();
-        if (row.note) return;
+        if (row.note || row.coming) return;
         useStore.setState({ cursor: row.path });
         window.aide.showMenu(row.path, row.dir);
       }}
@@ -155,6 +170,7 @@ function Row({ row, index, active, cursor }: { row: TreeRow; index: number; acti
       )}
       {!row.note && <KindIcon path={row.path} folder={row.dir ? (row.open ? 'open' : 'closed') : undefined} />}
       <span className="tree-name">{row.name}</span>
+      {created && <span className="new-tag">New</span>}
     </div>
   );
 }

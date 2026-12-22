@@ -3,6 +3,7 @@ import { existsSync, watch, type FSWatcher } from 'node:fs';
 import { open, readdir, stat } from 'node:fs/promises';
 import { dirname, extname, join } from 'node:path';
 import type { ChangedPaths, Entry, FileContent, ProjectInfo } from '@shared/api';
+import { sortEntries } from '@shared/entries';
 import { decodeText } from './decode';
 import { describeProject, resolveInside, toPosix } from './paths';
 
@@ -21,11 +22,6 @@ export const IMAGE_TYPES: Record<string, string> = {
 export const MAX_TEXT_BYTES = 20 * 1024 * 1024;
 
 const HIDDEN = new Set(['.git', '.DS_Store']);
-const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
-
-export function sortEntries(entries: Entry[]): Entry[] {
-  return entries.sort((a, b) => (a.dir === b.dir ? collator.compare(a.name, b.name) : a.dir ? -1 : 1));
-}
 
 /** One open folder: lists it, reads from it and reports what changes in it. */
 export class Project {

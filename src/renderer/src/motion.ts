@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useLayoutEffect, useRef, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 
 /** Movement that CSS can't do alone. Everything here stands still for people who asked their computer for less motion. */
@@ -27,6 +27,43 @@ export function slideIn(element: Element, from: number): void {
   element.animate([{ opacity: 0, translate }, { opacity: 1, translate: '0 0' }], { duration: MOVE_MS, easing: SMOOTH });
 }
 
+/** Moves something from where it was to where it is now. */
+export function glideFrom(element: Element, before: DOMRect): void {
+  const { left, top } = element.getBoundingClientRect();
+  const [x, y] = [before.left - left, before.top - top];
+  if (calm() || Math.hypot(x, y) < 2) return;
+  element.animate([{ translate: `${x}px ${y}px` }, { translate: '0 0' }], { duration: 340, easing: SMOOTH });
+}
+
+/** How long a name takes to show up large and fly to its place. */
+export const ARRIVE_MS = 1050;
+
+/** Shows something large in the middle of a place, and then lets it fly to where it belongs. Returns a function that ends it early. */
+export function flyIn(element: HTMLElement, place: Element): () => void {
+  if (calm()) return () => {};
+  const [to, from] = [element.getBoundingClientRect(), place.getBoundingClientRect()];
+  const size = Math.min(2.4, (from.width - 48) / to.width);
+  const x = from.left + from.width / 2 - (to.left + to.width / 2);
+  const y = from.top + from.height * 0.4 - (to.top + to.height / 2);
+  const translate = `${x}px ${y}px`;
+  element.dataset['flying'] = '';
+  const flight = element.animate(
+    [
+      { offset: 0, opacity: 0, translate, scale: size * 0.9, easing: SMOOTH },
+      { offset: 0.2, opacity: 1, translate, scale: size },
+      { offset: 0.6, opacity: 1, translate, scale: size, easing: SMOOTH },
+      { offset: 1, opacity: 1, translate: '0 0', scale: 1 },
+    ],
+    { duration: ARRIVE_MS },
+  );
+  const land = () => {
+    delete element.dataset['flying'];
+    flight.cancel();
+  };
+  flight.onfinish = land;
+  return land;
+}
+
 /** Lets the children marked with `data-glide` move to their new places when the list changes, instead of jumping there. */
 export function useGlide(list: RefObject<HTMLElement | null>, items: unknown): void {
   const places = useRef(new Map<string, number>());
@@ -43,17 +80,6 @@ export function useGlide(list: RefObject<HTMLElement | null>, items: unknown): v
       element.animate([start, { opacity: 1, translate: '0 0' }], { duration: MOVE_MS, easing: SMOOTH });
     }
   }, [list, items]);
-}
-
-/** Stays true a little longer than `shown`, so something can fold up before it is taken away. */
-export function useLinger(shown: boolean, duration: number): boolean {
-  const [lingers, setLingers] = useState(shown);
-  useEffect(() => {
-    if (shown) return setLingers(true);
-    const timer = setTimeout(() => setLingers(false), duration);
-    return () => clearTimeout(timer);
-  }, [shown, duration]);
-  return shown || lingers;
 }
 
 /** Runs `step` with a number that eases from 0 to 1. Returns a function that stops it. */

@@ -161,16 +161,19 @@ export function collapseTree(): void {
   set({ open: new Set() });
 }
 
-/** Opens the folders above a file, so its row can be seen. */
-export async function revealInTree(path: string): Promise<void> {
+/** Opens the folders above a file, so its row can be seen. `fresh` also reads the ones that are open, for a file that was just made. */
+export async function revealInTree(path: string, fresh = false): Promise<void> {
   const mine = generation;
-  const closed = ancestorsOf(path).filter((dir) => !get().open.has(dir));
-  const listed = await Promise.all(closed.map(async (dir) => [dir, await readFolder(dir)] as const));
+  // By the time the folders are read, someone can be somewhere else.
+  if (!fresh) set({ cursor: path });
+  const folders = ['', ...ancestorsOf(path)].filter((dir) => fresh || (dir !== '' && !get().open.has(dir)));
+  const listed = await Promise.all(folders.map(async (dir) => [dir, await readFolder(dir)] as const));
   if (mine !== generation) return;
+  // The folders of a new file may not be there yet.
+  const found = listed.filter(([, folder]) => Array.isArray(folder));
   set((state) => ({
-    folders: new Map([...state.folders, ...listed]),
-    open: new Set([...state.open, ...closed]),
-    cursor: path,
+    folders: new Map([...state.folders, ...found]),
+    open: new Set([...state.open, ...found.flatMap(([dir]) => (dir === '' ? [] : [dir]))]),
   }));
 }
 
@@ -251,9 +254,12 @@ export function closeTab(path: string): void {
 }
 
 function stepTab(by: number): void {
-  const { tabs, active } = get();
+  const { tabs, active, step } = get();
   if (tabs.length < 2) return;
-  const index = tabs.findIndex((tab) => tab.path === active);
+  const at = (path: string | null) => tabs.findIndex((tab) => tab.path === path);
+  // Counts from the tab that is marked, which is the one of the step on screen when it has one.
+  const covering = at(step?.text?.path ?? null);
+  const index = covering === -1 ? at(active) : covering;
   selectTab(tabs[(index + by + tabs.length) % tabs.length]!.path);
 }
 
@@ -393,7 +399,7 @@ export function runCommand(command: Command): void {
     case 'toggle-sidebar':
       return set({ sidebarOpen: !sidebarOpen });
     case 'toggle-steps':
-      return set({ stepsOpen: !get().stepsOpen });
+      return set({ listOpen: !get().listOpen });
     case 'next-step':
       return goOn();
     case 'disconnect':

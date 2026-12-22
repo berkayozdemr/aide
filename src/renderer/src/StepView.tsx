@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { StepStatus, StepText } from '@shared/follow';
-import { Path } from './CodePane';
+import { FileTitle } from './FileTitle';
 import { allSteps, backlog, codeShown, finishTyping, typeAgain } from './follow';
 import { Icon } from './icons';
 import { openStepEditor, type StepEditor } from './stepEditor';
@@ -25,6 +25,7 @@ export function StepView({ change }: { change: StepText }) {
   const container = useRef<HTMLDivElement>(null);
   const editor = useRef<StepEditor>(undefined);
   const created = step?.created ?? false;
+  const arrives = useStore((state) => state.step?.arrives ?? false);
 
   useLayoutEffect(() => {
     const opened = openStepEditor(container.current!, change, {
@@ -36,9 +37,9 @@ export function StepView({ change }: { change: StepText }) {
     return () => opened.leave();
   }, [change, created]);
   useEffect(() => {
-    if (typing) editor.current?.play(() => 1 + backlog(), finishTyping);
+    if (typing) editor.current?.play({ speed: () => 1 + backlog(), arrives, onDone: finishTyping });
     else editor.current?.showAll();
-  }, [typing, change, created]);
+  }, [typing, arrives, change, created]);
   useEffect(() => editor.current?.updateOptions(), [fontSize]);
 
   return <div ref={container} className="step-layers" />;
@@ -48,12 +49,13 @@ export function StepView({ change }: { change: StepText }) {
 export function StepBar({ change }: { change: StepText }) {
   const step = useShownStep();
   const typing = useStore((state) => state.step?.typing ?? false);
-  const fact = step ? (step.created && step.status === 'waiting' ? 'New file, not created yet' : FACTS[step.status]) : '';
+  const arrives = useStore((state) => state.step?.arrives ?? false);
+  const fact = step ? (step.created && step.status === 'waiting' ? 'Not created yet' : FACTS[step.status]) : '';
   const label = typing ? 'Show it all' : 'Type it again';
   return (
     <div className="path-bar">
-      <Path key={change.path} path={change.path} />
-      <span className="facts" data-waiting={step?.status === 'waiting' || undefined}>
+      <FileTitle key={change.path} path={change.path} created={step?.created} arrives={arrives && typing} />
+      <span className="facts">
         {change.partial ? `Only the changed part   ${fact}` : fact}
       </span>
       <button className="icon-button" aria-label={label} title={label} onClick={typing ? finishTyping : typeAgain}>

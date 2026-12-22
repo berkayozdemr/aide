@@ -1,3 +1,5 @@
+import type { Step } from '@shared/follow';
+
 /** Reads the "What: … Why: …" note the agent writes before a step. */
 
 export interface Note {
@@ -27,4 +29,16 @@ export function readNote(text: string): Note {
 export function headline(text: string): { title: string; more: string } {
   const [first] = /^.+?(?:[.!?。](?=\s|$)|$)/m.exec(text) ?? [''];
   return { title: first.replace(/\*\*|`/g, '').replace(/[.。]$/, ''), more: text.slice(first.length).trim() };
+}
+
+/**
+ * What a step is called, and the rest of what the agent said it does. The name of a command says what it is for, but the
+ * name of a changed file says little, so there the words come first, with or without the labels.
+ */
+export function describe(step: Step): { title: string; more: string; why: string } {
+  const { what, why, rest } = readNote(step.note);
+  const said = headline(what || (step.kind === 'edit' ? rest : ''));
+  if (said.title) return { ...said, why };
+  const title = step.kind === 'edit' ? `${step.created ? 'Creates' : 'Changes'} ${step.label}` : step.label;
+  return { title, more: what || rest, why };
 }

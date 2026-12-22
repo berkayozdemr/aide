@@ -1,0 +1,269 @@
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import type { Step, Turn } from '@shared/follow';
+import { attachCloud, dragCloud, restCloud } from './cloud';
+import { ask, cancelQuestion, closeStep, endingSeen, goOn, setConnected, waitingStep } from './follow';
+import { Icon, KindIcon } from './icons';
+import { keys } from './keys';
+import { ARRIVE_MS, calm } from './motion';
+import { describe } from './note';
+import { Prose } from './Prose';
+import { useStore, type Asked } from './store';
+import { StatusMark } from './StatusMark';
+
+/** The cloud over the code. It says what the step on screen does and why, and holds Next. cloud.ts decides where it floats. */
+export function StepCloud() {
+  const connected = useStore((state) => state.connected);
+  const invites = useStore((state) => !state.inviteClosed && !state.listOpen);
+  const justConnected = useStore((state) => state.justConnected);
+  const turn = useStore((state) => state.follow.turns.find((one) => one.steps.some((step) => step.id === state.step?.id)));
+  const last = useStore((state) => state.follow.turns.at(-1));
+  const waiting = useStore((state) => waitingStep(state.follow));
+  const shown = useStore((state) => state.step?.id);
+  const seen = useStore((state) => state.endingSeen);
+
+  const step = turn?.steps.find((one) => one.id === shown);
+  if (step) return <Cloud label="Step"><StepNote key={step.id} step={step} turn={turn!} /><StepFoot waiting={waiting} step={step} /></Cloud>;
+  if (waiting) return <Cloud label="Waiting step"><Elsewhere step={waiting} /><StepFoot waiting={waiting} /></Cloud>;
+  if (last?.state === 'working') return <Cloud key="small" label="Claude Code" small><Working /></Cloud>;
+  if (last?.closing && last.id !== seen) return <Cloud key="ending" label="Claude Code"><Answer turn={last} /></Cloud>;
+  if (connected === false && invites) return <Cloud label="Connect Claude Code"><Connect onClose={() => useStore.setState({ inviteClosed: true })} /></Cloud>;
+  if (connected && justConnected && !last) return <Cloud label="Claude Code"><Ready onClose={() => useStore.setState({ justConnected: false })} /></Cloud>;
+  return null;
+}
+
+function Cloud({ label, small, children }: { label: string; small?: boolean; children: ReactNode }) {
+  const box = useRef<HTMLElement>(null);
+  const id = useStore((state) => state.step?.id);
+  const hasCode = useStore((state) => !!state.step?.text);
+  const arrives = useStore((state) => !!state.step?.arrives && state.step.typing);
+
+  useLayoutEffect(() => attachCloud(box.current!), []);
+  useLayoutEffect(() => {
+    if (!hasCode) restCloud();
+  }, [id, hasCode, label]);
+  // The name of a new file has the screen to itself for a moment.
+  useLayoutEffect(() => {
+    if (!arrives || calm()) return;
+    const wait = box.current!.animate([{ opacity: 0 }, { opacity: 0, offset: 0.75 }, { opacity: 1 }], ARRIVE_MS);
+    return () => wait.cancel();
+  }, [id, arrives]);
+
+  return (
+    <section ref={box} className="cloud" aria-label={label} data-small={small || undefined}>
+      <span className="puff" />
+      <span className="puff" />
+      {children}
+    </section>
+  );
+}
+
+const Close = ({ label, onClick }: { label: string; onClick: () => void }) => (
+  <button className="icon-button cloud-close" aria-label={label} title={label} onClick={onClick}>
+    <Icon name="close" />
+  </button>
+);
+
+/* Before the first step */
+
+export function Connect({ onClose }: { onClose?: () => void }) {
+  const error = useStore((state) => state.connectError);
+  return (
+    <div className="cloud-page">
+      {onClose && <Close label="Not now" onClick={onClose} />}
+      <p>See each change before Claude Code makes it, with a short note on what it does and why.</p>
+      <button className="primary" onClick={() => void setConnected(true)}>
+        Connect Claude Code
+      </button>
+      <small>
+        This adds AIDE to your Claude Code settings, for all your projects. It only does something while AIDE has the project open. To
+        undo it, choose File, then Disconnect Claude Code.
+      </small>
+      {error && <p role="alert">{error}</p>}
+    </div>
+  );
+}
+
+export function Ready({ onClose }: { onClose?: () => void }) {
+  const project = useStore((state) => state.project)!;
+  return (
+    <div className="cloud-page">
+      {onClose && <Close label="Close" onClick={onClose} />}
+      <p>
+        Connected. Give Claude Code a prompt in <strong>{project.name}</strong>, and its steps show up here.
+      </p>
+      <small>If a session was already open and nothing shows up, start a new one.</small>
+    </div>
+  );
+}
+
+/* A step */
+
+function Working() {
+  // It may be waiting itself, for an answer that someone has to give in Claude Code.
+  const doing = useStore((state) => state.follow.turns.at(-1)?.steps.findLast((one) => one.asks && one.status === 'running')?.label);
+  return (
+    <p className="working" data-busy="">
+      {doing ?? 'Claude Code is working…'}
+    </p>
+  );
+}
+
+/** The line at the top, which is also what you drag the cloud by. */
+function CloudTop({ step, children }: { step: Step; children: ReactNode }) {
+  return (
+    <header
+      className="cloud-top"
+      onPointerDown={(event) => {
+        if (event.button === 0 && !(event.target as Element).closest('button')) dragCloud(event.currentTarget, event);
+      }}
+    >
+      <StatusMark status={step.status} />
+      {children}
+      {step.path && (
+        <span className="cloud-file" title={step.path}>
+          <KindIcon path={step.path} />
+          <span>{step.label}</span>
+          {!!step.added && <small>+{step.added}</small>}
+          {!!step.removed && <small>−{step.removed}</small>}
+        </span>
+      )}
+    </header>
+  );
+}
+
+function StepNote({ step, turn }: { step: Step; turn: Turn }) {
+  const asked = useStore((state) => state.asked);
+  const typing = useStore((state) => state.step?.typing);
+  const { title, more, why } = describe(step);
+  const silent = step.kind !== 'other' && !step.note.trim();
+  const steps = turn.steps.filter((one) => one.kind !== 'look');
+  // Once the agent is done, its last change is where someone still is.
+  const later = steps.slice(steps.indexOf(step) + 1);
+  const over = turn.state !== 'working' && !typing && !later.some((one) => one.kind === 'edit');
+  return (
+    <>
+      <CloudTop step={step}>
+        <span className="cloud-count">Step {steps.indexOf(step) + 1}</span>
+      </CloudTop>
+      {step.status !== 'waiting' && <Close label="Close this step" onClick={closeStep} />}
+      <div className="cloud-body">
+        <h3>{title}</h3>
+        {step.status === 'sent-back' && <p className="step-aside">Too much at once. AIDE asked for smaller steps.</p>}
+        {step.command && <pre>{step.command}</pre>}
+        {more && <Prose text={more} />}
+        {why && (
+          <section>
+            <h4>Why</h4>
+            <Prose text={why} />
+          </section>
+        )}
+        {silent && <p className="step-aside">Claude Code didn’t say why. You can ask below.</p>}
+        {asked
+          .filter((one) => one.stepId === step.id)
+          .map((one) => (
+            <QuestionView key={one.id} asked={one} />
+          ))}
+        {over && <Ending turn={turn} />}
+      </div>
+    </>
+  );
+}
+
+const endingOf = (turn: Turn) => (turn.state === 'done' ? 'Claude Code is done' : 'Claude Code stopped');
+
+function Ending({ turn }: { turn: Turn }) {
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => {
+    box.current?.scrollIntoView({ block: 'nearest' });
+    endingSeen(turn.id);
+  }, [turn.id]);
+  return (
+    <section className="cloud-part" ref={box}>
+      <h4>{endingOf(turn)}</h4>
+      {turn.closing && <Prose text={turn.closing} />}
+    </section>
+  );
+}
+
+/** What the agent said at the end, when there is no step on screen to add it to. */
+function Answer({ turn }: { turn: Turn }) {
+  return (
+    <>
+      <Close label="Close" onClick={() => endingSeen(turn.id)} />
+      <div className="cloud-body">
+        <h3>{endingOf(turn)}</h3>
+        <Prose text={turn.closing} />
+      </div>
+    </>
+  );
+}
+
+/** Someone looks at something else while the agent waits. */
+function Elsewhere({ step }: { step: Step }) {
+  return (
+    <>
+      <CloudTop step={step}>
+        <span className="cloud-count">Waiting for you</span>
+      </CloudTop>
+      <div className="cloud-body">
+        <h3>{describe(step).title}</h3>
+      </div>
+    </>
+  );
+}
+
+const linesOf = ({ from, to }: { from: number; to: number }) => (from === to ? `line ${from}` : `lines ${from}–${to}`);
+
+function QuestionView({ asked }: { asked: Asked }) {
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => {
+    box.current?.scrollIntoView({ block: 'nearest' });
+  }, [asked.answer, asked.done]);
+  return (
+    <section className="cloud-part question" ref={box}>
+      <h4>
+        <span>{asked.text}</span>
+        {!asked.done && (
+          <button className="icon-button" aria-label="Stop asking" title="Stop asking" onClick={() => cancelQuestion(asked.id)}>
+            <Icon name="close" />
+          </button>
+        )}
+      </h4>
+      {asked.lines && <p className="step-aside">About {linesOf(asked.lines)}</p>}
+      {asked.answer ? <Prose text={asked.answer} /> : !asked.done && <p className="working" data-busy="">Asking a copy of this conversation…</p>}
+      {asked.error && <p role="alert">{asked.error}</p>}
+    </section>
+  );
+}
+
+function StepFoot({ waiting, step }: { waiting: Step | undefined; step?: Step }) {
+  const typing = useStore((state) => state.step?.typing);
+  const working = useStore((state) => state.follow.turns.at(-1)?.state === 'working');
+  const selected = useStore((state) => state.selected);
+  const [draft, setDraft] = useState('');
+  const here = !!waiting && waiting.id === step?.id;
+  const label = selected ? `Ask about ${linesOf(selected)}` : 'Ask about this step';
+
+  return (
+    <footer className="cloud-foot">
+      {step && (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            ask(draft);
+            setDraft('');
+          }}
+        >
+          <input id="step-question" type="text" value={draft} placeholder={label} aria-label={label} onChange={(event) => setDraft(event.target.value)} />
+        </form>
+      )}
+      {waiting && (
+        <button className="primary next" onClick={goOn} onKeyDown={(event) => event.repeat && event.preventDefault()}>
+          {!here ? 'Go to the waiting step' : typing ? 'Show it all' : 'Next'} <kbd>{keys('↵')}</kbd>
+        </button>
+      )}
+      {here && <small>To change it, press Esc in Claude Code and tell it there.</small>}
+      {!waiting && working && <Working />}
+    </footer>
+  );
+}
