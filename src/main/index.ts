@@ -14,7 +14,7 @@ import {
   type IpcMainEvent,
   type IpcMainInvokeEvent,
 } from 'electron';
-import type { ProjectInfo, SearchOptions } from '@shared/api';
+import type { ProjectInfo, ProjectSettings, SearchOptions } from '@shared/api';
 import type { Question } from '@shared/follow';
 import { Asker, writePrompt } from './ask';
 import { isConnected, setConnected, socketPath } from './claudeSettings';
@@ -24,7 +24,7 @@ import { buildMenu } from './menu';
 import { describeProject, resolveInside } from './paths';
 import { IMAGE_TYPES, Project } from './project';
 import { listFiles, Searcher } from './ripgrep';
-import { saveSettings, settings } from './settings';
+import { forgetProject, projectSettings, saveProjectSettings, saveSettings, settings } from './settings';
 
 const RENDERER = join(import.meta.dirname, '../renderer');
 const DEV_URL = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL'];
@@ -93,8 +93,8 @@ async function openProject(window: BrowserWindow, path: string): Promise<Project
     root,
     () => send('follow', follower.state),
     () => {
-      // Bounces the dock icon once, for someone who is looking at another app.
-      if (!window.isDestroyed() && !window.isFocused()) window.flashFrame(true);
+      // Bounces the dock icon once, for someone who is looking at another app. With a countdown it doesn't need them.
+      if (!window.isDestroyed() && !window.isFocused() && !projectSettings(root).countdown) window.flashFrame(true);
     },
   );
   sessions.set(contents.id, {
@@ -216,9 +216,11 @@ function registerIpc(): void {
   });
   ipcMain.handle('recents', listRecents);
   ipcMain.handle('forget-recent', (_event, root: string) => {
-    saveSettings({ recents: settings().recents.filter((recent) => recent !== root) });
+    forgetProject(root);
     return listRecents();
   });
+  ipcMain.handle('project-settings', (event) => projectSettings(sessionOf(event).project.root));
+  ipcMain.on('change-project-settings', (event, change: ProjectSettings) => saveProjectSettings(sessionOf(event).project.root, change));
   ipcMain.handle('list', (event, dir: string) => sessionOf(event).project.list(dir));
   ipcMain.handle('read', (event, path: string) => sessionOf(event).project.read(path));
   ipcMain.handle('file-index', (event) => listFiles(sessionOf(event).project.root));
@@ -228,7 +230,8 @@ function registerIpc(): void {
   ipcMain.handle('is-connected', () => isConnected());
   ipcMain.handle('set-connected', (_event, on: boolean) => setConnected(on));
   ipcMain.handle('step-text', (event, id: string) => sessionOf(event).follower.text(id));
-  ipcMain.on('next-step', (event, id: string) => sessionOf(event).follower.next(id));
+  ipcMain.on('next-step', (event, id: string, read: boolean) => sessionOf(event).follower.next(id, read));
+  ipcMain.on('call-back', (event) => windowOf(event).flashFrame(true));
   ipcMain.on('fast-forward', (event, turn: string, on: boolean) => sessionOf(event).follower.fastForward(turn, on));
   ipcMain.on('ask', (event, question: Question) => {
     const { follower, asker } = sessionOf(event);

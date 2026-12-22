@@ -78,6 +78,8 @@ export function buildMenu(newWindow: () => void): void {
           command('Next Step', 'next-step', 'CmdOrCtrl+Enter'),
           command('Fast-Forward This Step', 'forward-step', 'CmdOrCtrl+Shift+Enter'),
           command('Fast-Forward the Whole Request', 'forward-request', 'CmdOrCtrl+Alt+Enter'),
+          command('Turn Countdown On or Off', 'toggle-countdown'),
+          command('Stop the Countdown', 'stay', 'CmdOrCtrl+.'),
           separator,
           command('Go to File…', 'quick-open', 'CmdOrCtrl+P'),
           command('Go to Line…', 'go-to-line', 'Ctrl+G'),

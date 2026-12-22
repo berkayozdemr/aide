@@ -6,6 +6,7 @@ import { fileKind, folderKind } from '../src/renderer/src/fileKinds';
 import { rankFiles } from '../src/renderer/src/fuzzy';
 import { knownLanguages, languageOf } from '../src/renderer/src/languages';
 import { toRanges } from '../src/renderer/src/Marked';
+import { readingMs } from '../src/renderer/src/reading';
 import { strokesFor, type Stretch } from '../src/renderer/src/rhythm';
 import { canFit, fits, placeFor, sideFor, startFor, type Spot } from '../src/renderer/src/placing';
 import { ancestorsOf, changedSpan, formatSize, movedLine, newLetters, tabHints } from '../src/renderer/src/text';
@@ -288,5 +289,17 @@ describe('typing', () => {
     expect(typed('aa', 'aaa')).toBe('a');
     expect(typed('old', 'new')).toBe('new');
     expect(typed('gone', '')).toBe('');
+  });
+});
+
+describe('the countdown', () => {
+  it('gives more time for more to read, within reason', () => {
+    const note = 'What: Adds a total.\nWhy: The checkout shows what everything costs together.';
+    const seconds = (more: object) => readingMs({ note, added: 4, ...more }) / 1000;
+    expect(seconds({})).toBeGreaterThan(8);
+    expect(seconds({})).toBeLessThan(12);
+    expect(seconds({ note: note.repeat(4) })).toBeGreaterThan(20);
+    expect(seconds({ note: '', added: 0 })).toBe(6);
+    expect(seconds({ added: 5000 })).toBe(90);
   });
 });

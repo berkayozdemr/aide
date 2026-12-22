@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { StepStatus, StepText } from '@shared/follow';
 import { FileTitle } from './FileTitle';
-import { allSteps, codeShown, finishTyping, pace, typeAgain } from './follow';
+import { allSteps, codeShown, finishTyping, pace, stay, typeAgain } from './follow';
 import { Icon } from './icons';
 import { openStepEditor, type StepEditor } from './stepEditor';
 import { useStore } from './store';
@@ -31,7 +31,10 @@ export function StepView({ change }: { change: StepText }) {
     const opened = openStepEditor(container.current!, change, {
       created,
       onShown: codeShown,
-      onSelect: (selected) => useStore.setState({ selected }),
+      onSelect: (selected) => {
+        useStore.setState({ selected });
+        if (selected) stay();
+      },
     });
     editor.current = opened;
     return () => opened.leave();

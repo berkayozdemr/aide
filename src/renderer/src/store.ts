@@ -1,4 +1,4 @@
-import type { Entry, ProjectInfo, SearchMatch } from '@shared/api';
+import type { Entry, ProjectInfo, ProjectSettings, SearchMatch } from '@shared/api';
 import type { FollowState, Question, StepText } from '@shared/follow';
 import { create } from 'zustand';
 import type { Target } from './documents';
@@ -40,6 +40,7 @@ export interface State {
   started: boolean;
   project: ProjectInfo | null;
   recents: ProjectInfo[];
+  projectSettings: ProjectSettings;
   folders: ReadonlyMap<string, Folder>;
   open: ReadonlySet<string>;
   /** The row the keyboard is on. */
@@ -80,6 +81,8 @@ export interface State {
   coming: string | null;
   /** The prompt that ended last, until the next one starts. Once its closing words were on screen, they don't come up by themselves again. */
   ended: { turn: string; seen: boolean } | null;
+  /** The step that someone wants to stay at, so it doesn't go ahead by itself. */
+  stay: string | null;
   /** The lines selected in that change. */
   selected: Question['lines'] | null;
   asked: Asked[];
@@ -90,6 +93,7 @@ export const emptyFollow = {
   step: null,
   coming: null,
   ended: null,
+  stay: null,
   selected: null,
   asked: [],
 };
@@ -135,6 +139,7 @@ export const useStore = create<State>()(() => ({
   started: false,
   project: null,
   recents: [],
+  projectSettings: {},
   folders: new Map<string, Entry[]>(),
   open: new Set<string>(),
   cursor: null,

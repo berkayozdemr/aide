@@ -1,4 +1,4 @@
-import type { ChangedPaths, Command, FileContent, ProjectInfo, SearchBatch } from '@shared/api';
+import type { ChangedPaths, Command, FileContent, ProjectInfo, ProjectSettings, SearchBatch } from '@shared/api';
 import {
   dropAllDocuments,
   dropDocument,
@@ -8,7 +8,7 @@ import {
   type Target,
 } from './documents';
 import { markIndexStale, refreshIndex, resetIndex } from './fileIndex';
-import { forgetSteps, forwardRequest, forwardStep, goOn, leaveStep, loadFollow, setConnected } from './follow';
+import { forgetSteps, forwardRequest, forwardStep, goOn, leaveStep, loadFollow, setConnected, stay } from './follow';
 import { changePage } from './motion';
 import { emptyFollow, emptySearch, recall, useStore, type FileInfo, type SearchState } from './store';
 import { ancestorsOf, parentOf } from './text';
@@ -58,7 +58,15 @@ export async function forgetRecent(root: string): Promise<void> {
   set({ recents: await aide.forgetRecent(root) });
 }
 
+export function changeProjectSettings(change: ProjectSettings): void {
+  set({ projectSettings: { ...get().projectSettings, ...change } });
+  aide.changeProjectSettings(change);
+}
+
+export const toggleCountdown = () => changeProjectSettings({ countdown: !get().projectSettings.countdown });
+
 const blank = {
+  projectSettings: {},
   folders: new Map<string, Folder>(),
   open: new Set<string>(),
   cursor: null,
@@ -83,9 +91,9 @@ async function enterProject(project: ProjectInfo): Promise<void> {
   };
   if (get().started) await changePage(enter);
   else enter();
-  const root = await readFolder('');
+  const [root, projectSettings] = await Promise.all([readFolder(''), aide.projectSettings()]);
   if (mine !== generation) return;
-  set({ folders: new Map([['', root]]) });
+  set({ folders: new Map([['', root]]), projectSettings });
   void aide.recents().then((recents) => set({ recents }));
   void refreshIndex();
   void loadFollow();
@@ -406,6 +414,10 @@ export function runCommand(command: Command): void {
       return forwardStep();
     case 'forward-request':
       return forwardRequest();
+    case 'stay':
+      return stay();
+    case 'toggle-countdown':
+      return toggleCountdown();
     case 'disconnect':
       return void setConnected(false);
     case 'toggle-wrap':

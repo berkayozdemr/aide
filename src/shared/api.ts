@@ -9,6 +9,12 @@ export interface ProjectInfo {
   location: string;
 }
 
+/** What someone chose for one project. A field that isn't there was never chosen. */
+export interface ProjectSettings {
+  /** Each step goes ahead by itself after some time to read it. */
+  countdown?: boolean;
+}
+
 export interface Entry {
   name: string;
   dir: boolean;
@@ -77,6 +83,8 @@ export type Command =
   | 'next-step'
   | 'forward-step'
   | 'forward-request'
+  | 'stay'
+  | 'toggle-countdown'
   | 'disconnect';
 
 export interface AideApi {
@@ -87,6 +95,8 @@ export interface AideApi {
   closeProject(): Promise<void>;
   recents(): Promise<ProjectInfo[]>;
   forgetRecent(root: string): Promise<ProjectInfo[]>;
+  projectSettings(): Promise<ProjectSettings>;
+  changeProjectSettings(change: ProjectSettings): void;
   list(dir: string): Promise<Entry[]>;
   read(path: string): Promise<FileContent>;
   /** Every file that is not git-ignored, joined with "\0". */
@@ -101,8 +111,10 @@ export interface AideApi {
   /** Adds AIDE to Claude Code's settings, or takes it out. Returns what went wrong, if anything did. */
   setConnected(on: boolean): Promise<string | null>;
   stepText(id: string): Promise<StepText | null>;
-  /** Lets a waiting step go ahead. */
-  nextStep(id: string): void;
+  /** Lets a waiting step go ahead. `read` means that someone said so, and not that its time was up. */
+  nextStep(id: string, read: boolean): void;
+  /** Bounces the icon in the dock once. */
+  callBack(): void;
   /** Lets all changes of a request go ahead without waiting, or makes them wait again. */
   fastForward(turn: string, on: boolean): void;
   ask(question: Question): void;
