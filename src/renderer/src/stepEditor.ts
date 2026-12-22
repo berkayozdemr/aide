@@ -166,8 +166,8 @@ export function openStepEditor(container: HTMLElement, change: StepText, { creat
     if (typing && caretLine) keepUp(caretLine);
   };
   const resized = code.onDidLayoutChange(refit);
-  // Old lines wrap again a moment after the rest does.
-  const grown = code.onDidContentSizeChange(({ contentHeightChanged }) => contentHeightChanged && !typing && refit());
+  // Old lines wrap again a moment after the rest does. The editor puts its scroll position back right after telling, so this waits for that.
+  const grown = code.onDidContentSizeChange(({ contentHeightChanged }) => contentHeightChanged && !typing && queueMicrotask(() => gone || refit()));
   const scrolled = code.onDidScrollChange(({ scrollTopChanged }) => ready && !gone && scrollTopChanged && place());
 
   const picked = code.onDidChangeCursorSelection(({ selection }) => {
@@ -259,27 +259,24 @@ function toChange(change: monaco.editor.ILineChange): Change {
 const topOf = (code: monaco.editor.ICodeEditor, line: number) =>
   line > 1 ? code.getBottomForLineNumber(line - 1) : code.getTopForLineNumber(1, true);
 
-/** Letters as wide as two others, as in Chinese, Japanese and Korean. An emoji already counts as two. */
-const WIDE = /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6]/g;
-
 /** Where a line ends, with the old lines that are drawn below it. The editor can tell, but its types leave that out. */
 const bottomOf = (code: monaco.editor.ICodeEditor & { getBottomForLineNumber(line: number, withOldLines?: boolean): number }, line: number) =>
   code.getBottomForLineNumber(line, true);
 
 function spotOf(editor: monaco.editor.IStandaloneDiffEditor, changes: Change[], cloudHeight: number): Spot {
   const code = editor.getModifiedEditor();
-  const [text, old] = [code.getModel()!, editor.getOriginalEditor().getModel()!];
+  const old = editor.getOriginalEditor();
+  const text = code.getModel()!;
   const { contentLeft, contentWidth } = code.getLayoutInfo();
-  const { typicalHalfwidthCharacterWidth: letter, typicalFullwidthCharacterWidth: wide } = code.getOption(monaco.editor.EditorOption.fontInfo);
-  /** There are only two widths of letters, so there is no need to measure lines that aren't on screen. */
-  const endOf = (model: monaco.editor.ITextModel, from: number, to: number) => {
+  const letter = code.getOption(monaco.editor.EditorOption.fontInfo).typicalHalfwidthCharacterWidth;
+  /** Every letter takes one column or two, so there is no need to measure lines that aren't on screen. */
+  const endOf = (side: monaco.editor.ICodeEditor, from: number, to: number) => {
+    const model = side.getModel()!;
     let longest = 0;
     for (let line = Math.max(1, from); line <= Math.min(to, model.getLineCount()); line++) {
-      const text = model.getLineContent(line);
-      const tabs = text.split('\t').length - 1;
-      longest = Math.max(longest, (text.length + 1 + tabs * (model.getOptions().tabSize - 1)) * letter + (text.match(WIDE)?.length ?? 0) * (wide - letter));
+      longest = Math.max(longest, side.getVisibleColumnFromPosition({ lineNumber: line, column: model.getLineMaxColumn(line) }));
     }
-    return contentLeft + Math.min(contentWidth, longest);
+    return contentLeft + Math.min(contentWidth, longest * letter);
   };
   const [first, last] = [changes[0]!, changes.at(-1)!];
   const top = topOf(code, first.from);
@@ -293,15 +290,15 @@ function spotOf(editor: monaco.editor.IStandaloneDiffEditor, changes: Change[], 
   const removed = (editor.getLineChanges() ?? [])
     .filter((change) => change.originalEndLineNumber > 0)
     .map((change) => endOf(old, change.originalStartLineNumber, change.originalEndLineNumber));
-  const right = Math.max(...changes.map(({ from, to }) => endOf(text, from, to)), ...removed);
+  const right = Math.max(...changes.map(({ from, to }) => endOf(code, from, to)), ...removed);
   const rows = Math.ceil(cloudHeight / code.getOption(monaco.editor.EditorOption.lineHeight));
   const after = Math.max(last.to + 1, last.from);
   return {
     height: bottom - top,
     left: contentLeft,
     right,
-    around: Math.max(right, endOf(text, first.from - 2, first.from + rows)),
-    under: endOf(text, after, after + 1),
+    around: Math.max(right, endOf(code, first.from - 2, first.from + rows)),
+    under: endOf(code, after, after + 1),
   };
 }
 
