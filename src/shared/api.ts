@@ -83,6 +83,7 @@ export type Command =
   | 'text-smaller'
   | 'text-reset'
   | 'toggle-steps'
+  | 'toggle-hex'
   | 'next-step'
   | 'forward-step'
   | 'forward-request'

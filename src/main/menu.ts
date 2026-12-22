@@ -57,6 +57,7 @@ export function buildMenu(newWindow: () => void): void {
           command('Files', 'show-files', 'CmdOrCtrl+Shift+E'),
           command('Show or Hide Sidebar', 'toggle-sidebar', 'CmdOrCtrl+B'),
           command('Show or Hide Steps', 'toggle-steps', 'CmdOrCtrl+J'),
+          command('Show or Hide Hex the Wizard', 'toggle-hex'),
           command('Wrap Long Lines', 'toggle-wrap', 'Alt+Z'),
           separator,
           command('Explanations…', 'explanations', 'CmdOrCtrl+,'),

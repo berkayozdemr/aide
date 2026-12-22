@@ -5,7 +5,8 @@ agent app; AIDE is the screen next to it.
 
 It opens a project of any size and shows it. With Claude Code connected, it also shows each change before it is
 made. The code is typed out letter by letter, the way a person would write it. A cloud next to it says what it does and
-why, and Claude Code waits until you press Next there. When you have seen enough, fast-forward one step or the rest of
+why, and Claude Code waits until you press Next there. Hex, a small wizard with a text cursor on his staff, stands in the
+cloud and shows at a glance what is going on. When you have seen enough, fast-forward one step or the rest of
 the request, or turn on a countdown that goes on by itself. AIDE never changes your project's files.
 
 ## Who the explanations are for
@@ -104,11 +105,14 @@ A step has no panel of its own. Its explanation and Next float over the code, ne
 | `StepCloud.tsx` | What is in the cloud: a step, a question, what Claude Code said at the end, the way back to a waiting step, or the button to connect |
 | `placing.ts` | Finds a place for it: beside the change, else below it, else in the corner |
 | `cloud.ts` | Moves it along with the code, and lets someone drag it |
+| `Hex.tsx`, `hex.png` | The wizard in the cloud, on the start screen and next to the question who the explanations are for |
 | `FileTitle.tsx` | The name of the open file, above the code |
 | `StepsPanel.tsx` | The list of all steps, to look back. It is closed until someone opens it |
 | `GuideDialog.tsx` | Asks who the explanations are for |
 
 - The cloud never covers a change that fits on the screen with it. In the corner, for a longer change, the code scrolls clear of it.
+- Hex casts while code is typed, waits while you read, puts up a "!" for a warning, thinks while Claude Code works, waves when a step waits in another file, and cheers when the request is done. `poseFor` in `StepCloud.tsx` decides which. He never says anything that isn't there in words too. **View > Show or Hide Hex the Wizard** sends him away.
+- `hex.png` has his 18 frames side by side, 34 by 28 pixels each. Any pixel editor can change it. `MOVES` in `Hex.tsx` says which frames make up a pose.
 - When Claude Code moves on to another file, its name shows up large and flies to its place. The typing waits for it.
 - A new file has a row in the left panel before it exists, in the place where it is going to be (`withComing` in `tree.ts`).
 
@@ -137,5 +141,5 @@ the pace of someone typing, so the colors are right from the first letter. Stopp
 - Files over 20 MB show their first 20 MB. Lines over 20,000 characters are not colored.
 
 Yellow always means "look here": the open file, a new file, a search match, a waiting step, a warning, or code that is
-new. Don't use it for anything else. The colors live in `src/renderer/src/theme.ts` and at the top of `styles.css`. Each
+new. The only other yellow is on Hex: the cursor on his staff, and his "!". Don't use it for anything else. The colors live in `src/renderer/src/theme.ts` and at the top of `styles.css`. Each
 kind of file in the left panel has its own hue, listed in `src/renderer/src/fileKinds.ts`.

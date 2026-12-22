@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import type { Step, Turn } from '@shared/follow';
+import type { FollowState, Step, Turn } from '@shared/follow';
 import { toggleCountdown } from './actions';
 import { attachCloud, dragCloud, restCloud } from './cloud';
 import { Countdown } from './Countdown';
-import { ask, cancelQuestion, closeStep, endingSeen, forwardRequest, forwardStep, goOn, setConnected, stay, waitingStep } from './follow';
+import { ask, cancelQuestion, closeStep, endingSeen, forwardRequest, forwardStep, goOn, setConnected, stay, turnOf, waitingStep } from './follow';
+import { Hex, type Pose } from './Hex';
 import { Icon, KindIcon } from './icons';
 import { keys } from './keys';
 import { ARRIVE_MS, calm } from './motion';
@@ -43,6 +44,9 @@ function Cloud({ label, small, children }: { label: string; small?: boolean; chi
   const id = useStore((state) => state.step?.id);
   const hasCode = useStore((state) => !!state.step?.text);
   const arrives = useStore((state) => !!state.step?.arrives && state.step.typing);
+  // He can only be in one place at a time, and the dialog has him too.
+  const hex = useStore((state) => state.hex && state.picker !== 'guide');
+  const pose = useStore(poseFor);
 
   useLayoutEffect(() => attachCloud(box.current!), []);
   useLayoutEffect(() => {
@@ -59,9 +63,27 @@ function Cloud({ label, small, children }: { label: string; small?: boolean; chi
     <section ref={box} className="cloud" aria-label={label} data-small={small || undefined}>
       <span className="puff" />
       <span className="puff" />
+      {hex && <Hex pose={pose} />}
       {children}
     </section>
   );
+}
+
+/** What Hex does while this is on screen. */
+function poseFor({ follow, step: shown, asked, ended }: State): Pose {
+  const turn = turnOf(follow, shown?.id);
+  const step = turn?.steps.find((one) => one.id === shown?.id);
+  const waiting = waitingStep(follow);
+  if (step) {
+    if (shown!.typing) return turn!.forward && turn!.state === 'working' ? 'rush' : 'cast';
+    if (asked.some((one) => one.stepId === step.id && !one.done)) return 'think';
+    if (step === waiting) return step.check ? 'check' : 'wait';
+  }
+  if (waiting) return 'wave';
+  const end = step ? endAfter(follow, turn!, step) : follow.turns.find((one) => one.id === ended?.turn && !ended.seen && one.closing);
+  if (end) return end.state === 'done' ? 'cheer' : 'wait';
+  if (follow.turns.at(-1)?.state === 'working') return currentTurn(follow)?.forward ? 'rush' : 'think';
+  return step ? 'wait' : 'wave';
 }
 
 const Close = ({ label, onClick }: { label: string; onClick: () => void }) => (
@@ -115,12 +137,14 @@ function Working({ turn }: { turn: Turn | undefined }) {
   );
 }
 
+/** Another conversation can start in the meantime. The one that doesn't wait still needs its Pause. */
+function currentTurn({ turns }: FollowState): Turn | undefined {
+  const current = turns.filter((turn) => turns.findLast((one) => one.session === turn.session) === turn);
+  return current.findLast((one) => one.forward && one.state === 'working') ?? turns.at(-1);
+}
+
 function Progress() {
-  // Another conversation can start in the meantime. The one that doesn't wait still needs its Pause.
-  const turn = useStore(({ follow: { turns } }) => {
-    const current = turns.filter((turn) => turns.findLast((one) => one.session === turn.session) === turn);
-    return current.findLast((one) => one.forward && one.state === 'working') ?? turns.at(-1);
-  });
+  const turn = useStore((state) => currentTurn(state.follow));
   return (
     <div className="cloud-progress">
       <Working turn={turn} />
@@ -162,18 +186,25 @@ function CloudTop({ step, children }: { step: Step; children: ReactNode }) {
   );
 }
 
+/**
+ * The request that ended with this step. Someone is still at the last change when the agent is done, also after a prompt
+ * that changed nothing. Another conversation can be at work in the same project.
+ */
+function endAfter({ turns }: FollowState, turn: Turn, step: Step): Turn | undefined {
+  if (step.status === 'waiting' || step.status === 'running') return undefined;
+  const session = turns.filter((one) => one.session === turn.session);
+  const last = session.flatMap((one) => one.steps).findLast((one) => one.kind === 'edit' || one.id === step.id);
+  const latest = session.at(-1) ?? turn;
+  return latest.state !== 'working' && last?.id === step.id ? latest : undefined;
+}
+
 function StepNote({ step, turn }: { step: Step; turn: Turn }) {
   const asked = useStore((state) => state.asked);
   const typing = useStore((state) => state.step?.typing);
   const { title, more, why } = describe(step);
   const silent = step.kind !== 'other' && !step.note.trim();
   const steps = turn.steps.filter((one) => one.kind !== 'look');
-  // Someone is still at the last change when the agent is done, also after a prompt that changed nothing.
-  // Another conversation can be at work in the same project.
-  const session = useStore((state) => state.follow).turns.filter((one) => one.session === turn.session);
-  const latest = session.at(-1) ?? turn;
-  const last = session.flatMap((one) => one.steps).findLast((one) => one.kind === 'edit' || one.id === step.id);
-  const over = latest.state !== 'working' && last?.id === step.id && step.status !== 'waiting' && step.status !== 'running';
+  const end = useStore((state) => endAfter(state.follow, turn, step));
   return (
     <>
       <CloudTop step={step}>
@@ -213,7 +244,7 @@ function StepNote({ step, turn }: { step: Step; turn: Turn }) {
           .map((one) => (
             <QuestionView key={one.id} asked={one} />
           ))}
-        {over && !typing && <Ending turn={latest} />}
+        {end && !typing && <Ending turn={end} />}
       </div>
     </>
   );
@@ -240,8 +271,8 @@ function Answer({ turn }: { turn: Turn }) {
   return (
     <>
       <Close label="Close" onClick={() => endingSeen(turn.id)} />
+      <h3 className="cloud-title">{endingOf(turn)}</h3>
       <div className="cloud-body">
-        <h3>{endingOf(turn)}</h3>
         <Prose text={turn.closing} />
       </div>
     </>

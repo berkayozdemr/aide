@@ -68,6 +68,8 @@ export interface State {
   follow: FollowState;
   /** Shows the list of all steps next to the code. */
   listOpen: boolean;
+  /** Hex, the wizard, stands by the explanations. */
+  hex: boolean;
   /** Someone closed the invitation to connect Claude Code. The list of steps still has it. */
   inviteClosed: boolean;
   /** Claude Code was connected a moment ago, and there is no step to show yet. */
@@ -119,6 +121,7 @@ interface Preferences {
   fontSize: number;
   wrap: boolean;
   listOpen: boolean;
+  hex: boolean;
   inviteClosed: boolean;
   lastGuide: Guide | null;
 }
@@ -137,6 +140,7 @@ const preferences = load<Preferences>('preferences', {
   fontSize: 13,
   wrap: false,
   listOpen: false,
+  hex: true,
   inviteClosed: false,
   lastGuide: null,
 });
@@ -177,8 +181,8 @@ let saveTimer: ReturnType<typeof setTimeout> | undefined;
 useStore.subscribe((state) => {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    const { sidebarOpen, sidebarWidth, fontSize, wrap, listOpen, inviteClosed, lastGuide, project, tabs, active, open } = state;
-    const preferences: Preferences = { sidebarOpen, sidebarWidth, fontSize, wrap, listOpen, inviteClosed, lastGuide };
+    const { sidebarOpen, sidebarWidth, fontSize, wrap, listOpen, hex, inviteClosed, lastGuide, project, tabs, active, open } = state;
+    const preferences: Preferences = { sidebarOpen, sidebarWidth, fontSize, wrap, listOpen, hex, inviteClosed, lastGuide };
     localStorage.setItem('preferences', JSON.stringify(preferences));
     if (project) {
       const remembered: Remembered = { tabs: tabs.map((tab) => tab.path), active, open: [...open].slice(0, 500) };

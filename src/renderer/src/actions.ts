@@ -399,6 +399,7 @@ export function runCommand(command: Command): void {
     else aide.closeWindow();
     return;
   }
+  if (command === 'toggle-hex') return set({ hex: !get().hex });
   if (!project) return;
   // The dialog is in front of the step.
   if (get().picker === 'guide' && LETS_GO.has(command)) return;

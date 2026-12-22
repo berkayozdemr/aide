@@ -1151,7 +1151,7 @@ input::placeholder {
 }
 .cloud[data-small] {
   width: auto;
-  padding: 9px 16px;
+  padding: 9px 16px 9px var(--beside-hex, 16px);
 }
 .puff {
   position: absolute;
@@ -1185,23 +1185,73 @@ input::placeholder {
 }
 .cloud[data-side='below'] > .puff {
   top: -17px;
-  left: var(--tail);
+  left: max(var(--tail), var(--past-hex, 0px));
 }
 .cloud[data-side='below'] > .puff + .puff {
   top: -28px;
-  left: calc(var(--tail) - 5px);
+  left: calc(max(var(--tail), var(--past-hex, 0px)) - 5px);
+}
+/* Hex, the wizard. hex.png has his frames side by side, each 34 by 28 pixels, and Hex.tsx picks one with `--frame`. */
+.hex {
+  --pixel: 2px;
+  flex: none;
+  display: block;
+  width: calc(34 * var(--pixel));
+  height: calc(28 * var(--pixel));
+  background: url('./hex.png') calc(var(--frame) * -34 * var(--pixel)) 0 / auto 100%;
+  image-rendering: pixelated;
+}
+/*
+ * In the cloud he leans out over the top edge, and what he says starts next to him. The two top rows of his frames are
+ * empty, so 16 pixels of him are over the code, and placing.ts counts with that.
+ */
+.cloud > .hex {
+  position: absolute;
+  z-index: 1;
+  top: -20px;
+  left: 10px;
+  pointer-events: none;
+}
+.cloud:has(> .hex) {
+  --beside-hex: 80px;
+  --past-hex: 116px;
+}
+.cloud[data-small] > .hex {
+  top: auto;
+  bottom: 0;
+}
+/* A tall change needs the room over the cloud itself, so he stays inside. */
+.cloud[data-tight] > .hex {
+  --pixel: 1px;
+  top: 2px;
+}
+.cloud[data-tight]:has(> .hex) {
+  --beside-hex: 48px;
+}
+/* Text that scrolls up stops at his feet, and the numbers go before the name of the file does. */
+.cloud:has(> .hex) > .cloud-top {
+  padding-bottom: 7px;
+}
+.cloud:has(> .hex) > .cloud-top ~ .cloud-body {
+  padding-top: 1px;
+}
+.cloud:has(> .hex) > .cloud-top:has(.check-tag) small {
+  display: none;
 }
 .cloud-top {
   flex: none;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 11px 44px 0 15px;
+  padding: 11px 18px 0 var(--beside-hex, 15px);
   font-size: 12px;
   color: var(--ink-3);
   white-space: nowrap;
   cursor: grab;
   touch-action: none;
+}
+.cloud-top:has(+ .cloud-close) {
+  padding-right: 44px;
 }
 .cloud-top:active {
   cursor: grabbing;
@@ -1448,14 +1498,25 @@ input::placeholder {
   color: var(--ink-3);
 }
 /* What the agent said at the end has nothing around it. */
-.cloud-body:last-child {
-  padding: 14px 18px 16px;
+.cloud-title {
+  flex: none;
+  padding: 12px 42px 4px var(--beside-hex, 18px);
 }
-.cloud-body:last-child > h3 {
-  padding-right: 24px;
+.cloud-body:last-child {
+  padding: 6px 18px 16px;
 }
 /* In a low window, what the step says needs the room more. */
 @container (height < 430px) {
+  .cloud > .hex {
+    --pixel: 1px;
+    top: 0;
+  }
+  .cloud:has(> .hex) {
+    --beside-hex: 48px;
+  }
+  .cloud:has(> .hex) > .cloud-top {
+    padding-bottom: 1px;
+  }
   .cloud-foot small,
   .cloud-foot > button kbd {
     display: none;
@@ -1471,6 +1532,9 @@ input::placeholder {
   }
 }
 .cloud-page {
+  min-height: 0;
+  overflow: hidden auto;
+  scrollbar-width: thin;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -1479,6 +1543,7 @@ input::placeholder {
   line-height: 1.5;
 }
 .cloud > .cloud-page > p:first-of-type {
+  padding-left: calc(var(--beside-hex, 20px) - 20px);
   padding-right: 24px;
 }
 /* Beside a terminal, AIDE is often only half a screen wide. The steps then go below the code. */
@@ -1618,6 +1683,18 @@ input::placeholder {
   flex-direction: column;
   gap: 18px;
   padding: 24px 24px 20px;
+}
+.guide header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.guide header > div {
+  min-width: 0;
+}
+/* His frames have some room over his hat. */
+.guide header > .hex {
+  margin-top: -8px;
 }
 .guide h2 {
   font-size: 19px;
@@ -1827,6 +1904,19 @@ input::placeholder {
   width: min(400px, calc(100vw - 48px));
   margin: 0 auto;
   padding: 20vh 0 48px;
+}
+.welcome-body:has(> .hex) {
+  padding-top: 14vh;
+}
+@media (max-height: 560px) {
+  .welcome .welcome-body > .hex {
+    --pixel: 2px;
+  }
+}
+.welcome .hex {
+  --pixel: 4px;
+  /* His staff stands in line with the text. */
+  margin: 0 0 14px -4px;
 }
 .welcome h1 {
   font-size: 34px;
