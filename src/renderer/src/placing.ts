@@ -45,26 +45,29 @@ export function sideFor(stage: Size, cloud: Size, spot: Spot | null): Side {
   return 'corner';
 }
 
-/** How much of the stage's height the code can use. */
-export const roomFor = (stage: Size, cloud: Size, side: Side) => stage.height - (side === 'beside' ? 0 : cloud.height + GAP);
+/** How far down the stage the change can go without running under the cloud. */
+export const roomFor = (stage: Size, cloud: Size, side: Side) =>
+  stage.height - MARGIN - (side === 'beside' ? 0 : cloud.height) - (side === 'below' ? GAP : 0);
 
 /** Whether all of the change can be in sight at once, clear of its cloud. */
-export const canFit = (stage: Size, cloud: Size, spot: Spot, side: Side): boolean => spot.height + MARGIN <= roomFor(stage, cloud, side);
+export const canFit = (stage: Size, cloud: Size, spot: Spot, side: Side): boolean => spot.height <= roomFor(stage, cloud, side);
 
 /** How far from the top of the stage a change should start, so that it and its cloud sit in the middle together. */
 export function startFor(stage: Size, cloud: Size, spot: Spot, side: Side): number {
   const room = roomFor(stage, cloud, side);
+  // Most of a low stage is for the change itself.
+  if (!canFit(stage, cloud, spot, side)) return Math.max(0, Math.min(CONTEXT, room / 4));
   const wanted =
     side === 'below'
       ? Math.max(MARGIN, (stage.height - spot.height - GAP - cloud.height) / 2)
       : Math.max(CONTEXT, (room - (side === 'beside' ? Math.max(spot.height, cloud.height) : spot.height)) / 2);
   // The end of the change matters more than what is above it.
-  return canFit(stage, cloud, spot, side) ? Math.min(wanted, room - spot.height - MARGIN) : wanted;
+  return Math.min(wanted, room - spot.height);
 }
 
 /** Whether all of the change is in sight now, clear of its cloud. From here on, `top` is where the change starts now, from the top of the stage. */
 export const fits = (stage: Size, cloud: Size, spot: Spot, side: Side, top: number): boolean =>
-  top >= 0 && top + spot.height + MARGIN <= roomFor(stage, cloud, side);
+  top >= 0 && top + spot.height <= roomFor(stage, cloud, side);
 
 export function placeFor(stage: Size, cloud: Size, spot: Spot | null, side: Side, top: number): Place {
   const within = (value: number, most: number) => Math.max(MARGIN, Math.min(value, most - MARGIN));

@@ -180,7 +180,12 @@ describe('placing the cloud', () => {
             const on = { width, height };
             const of = spot({ height: tall, right: Math.min(right, width), around: Math.min(right + 200, width) });
             const { side, top, x, y } = place(of, on);
-            if (side === 'corner') continue;
+            if (side === 'corner' && !canFit(on, cloud, of, side)) {
+              // Too tall for both, so at least its start is there, and not far down.
+              expect(top).toBeGreaterThanOrEqual(0);
+              expect(top).toBeLessThanOrEqual(height / 4);
+              continue;
+            }
             expect(x).toBeGreaterThanOrEqual(0);
             expect(x + cloud.width).toBeLessThanOrEqual(width);
             expect(y + cloud.height).toBeLessThanOrEqual(height);

@@ -80,14 +80,16 @@ export function openStepEditor(container: HTMLElement, change: StepText, { creat
   let gone = false;
   let stopScroll = () => {};
 
-  // Keeps the change in sight, also in a window that gets smaller, until someone starts to look around.
-  const looking = new AbortController();
+  // Keeps the change in sight, also in a window that gets smaller, until someone starts to look around. Picking a line to ask about isn't that.
+  let looking = false;
+  const scrolls = (event: Event) =>
+    event instanceof KeyboardEvent ? /^(Arrow|Page|Home|End)/.test(event.key) : event.type === 'wheel' || !!(event.target as Element).closest('.scrollbar');
   for (const event of ['wheel', 'pointerdown', 'keydown']) {
-    layer.addEventListener(event, () => (looking.abort(), stopScroll()), { signal: looking.signal, capture: true, passive: true });
+    layer.addEventListener(event, (event) => (stopScroll(), (looking ||= scrolls(event))), { capture: true, passive: true });
   }
   const scrollTo = (top: number, smooth: boolean) => {
     stopScroll();
-    if (looking.signal.aborted) return;
+    if (looking) return;
     const start = code.getScrollTop();
     if (!smooth) return code.setScrollTop(top, monaco.editor.ScrollType.Immediate);
     stopScroll = ease(420, (progress) => code.setScrollTop(start + (top - start) * progress, monaco.editor.ScrollType.Immediate));
@@ -183,7 +185,6 @@ export function openStepEditor(container: HTMLElement, change: StepText, { creat
     gone = true;
     leaving.delete(dispose);
     clearTimeout(patience);
-    looking.abort();
     stopScroll();
     letGo();
     for (const one of [compared, resized, grown, scrolled, picked, editor, ...texts]) one.dispose();
@@ -192,6 +193,7 @@ export function openStepEditor(container: HTMLElement, change: StepText, { creat
 
   return {
     play({ speed, arrives, onDone }) {
+      looking = false;
       play = () => {
         play = undefined;
         const typed = changes();
