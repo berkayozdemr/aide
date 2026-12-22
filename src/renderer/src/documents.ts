@@ -21,7 +21,32 @@ let shown: string | null = null;
 let mark: monaco.editor.IEditorDecorationsCollection | undefined;
 let options = { fontSize: 13, wrap: false };
 
-const viewOptions = (): monaco.editor.IEditorOptions => ({
+/** How any code on screen looks and behaves, whether it is a file or a step. */
+export const readerOptions = {
+  fontFamily: `${FONT}, ui-monospace, "SF Mono", Menlo, monospace`,
+  fontLigatures: false,
+  readOnly: true,
+  readOnlyMessage: { value: 'AIDE is for reading. Make changes in your coding agent.' },
+  automaticLayout: true,
+  minimap: { enabled: false },
+  contextmenu: false,
+  padding: { top: 10, bottom: 10 },
+  glyphMargin: false,
+  lineNumbersMinChars: 4,
+  lineDecorationsWidth: 18,
+  renderWhitespace: 'none',
+  cursorBlinking: 'solid',
+  guides: { indentation: true, bracketPairs: false },
+  // Accented letters and other scripts are normal in comments. Only warn about characters nobody can see.
+  unicodeHighlight: { ambiguousCharacters: false },
+  wrappingIndent: 'indent',
+  overviewRulerBorder: false,
+  hideCursorInOverviewRuler: true,
+  fixedOverflowWidgets: true,
+  scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10, useShadows: false },
+} satisfies monaco.editor.IEditorConstructionOptions;
+
+export const viewOptions = (): monaco.editor.IEditorOptions => ({
   fontSize: options.fontSize,
   lineHeight: Math.round(options.fontSize * 1.62),
   wordWrap: options.wrap ? 'on' : 'off',
@@ -29,38 +54,21 @@ const viewOptions = (): monaco.editor.IEditorOptions => ({
 
 export function attachEditor(container: HTMLElement): () => void {
   const created = monaco.editor.create(container, {
+    ...readerOptions,
     ...viewOptions(),
     model: null,
-    fontFamily: `${FONT}, ui-monospace, "SF Mono", Menlo, monospace`,
-    fontLigatures: false,
-    readOnly: true,
-    readOnlyMessage: { value: 'AIDE is for reading. Make changes in your coding agent.' },
-    automaticLayout: true,
-    minimap: { enabled: false },
-    contextmenu: false,
-    padding: { top: 10, bottom: 10 },
-    glyphMargin: false,
-    lineNumbersMinChars: 4,
-    lineDecorationsWidth: 18,
     showFoldingControls: 'mouseover',
     renderLineHighlight: 'line',
-    renderWhitespace: 'none',
-    cursorBlinking: 'solid',
     smoothScrolling: !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-    guides: { indentation: true, bracketPairs: false },
-    // Accented letters and other scripts are normal in comments. Only warn about characters nobody can see.
-    unicodeHighlight: { ambiguousCharacters: false },
-    wrappingIndent: 'indent',
     find: { addExtraSpaceOnTop: false },
-    overviewRulerBorder: false,
-    hideCursorInOverviewRuler: true,
-    fixedOverflowWidgets: true,
-    scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10, useShadows: false },
   });
   editor = created;
   mark = created.createDecorationsCollection();
   void document.fonts.load(`13px ${FONT}`).then(() => monaco.editor.remeasureFonts());
   return () => {
+    // A step covers the file for a while. Coming back must land on the same line.
+    const view = created.saveViewState();
+    if (shown && view) views.set(shown, view);
     editor = undefined;
     shown = null;
     created.dispose();
@@ -72,18 +80,23 @@ export function setViewOptions(next: typeof options): void {
   editor?.updateOptions(viewOptions());
 }
 
+export function createText(text: string, path: string, uri?: monaco.Uri): monaco.editor.ITextModel {
+  const language = languageOf(path);
+  const model = monaco.editor.createModel(text, 'plaintext', uri);
+  model.updateOptions({ bracketColorizationOptions: { enabled: false, independentColorPoolPerBracketType: false } });
+  // Text appears at once; colors follow when the grammar is ready.
+  void ensureLanguage(language).then(() => {
+    if (!model.isDisposed()) monaco.editor.setModelLanguage(model, language);
+  });
+  return model;
+}
+
 /** Loads text into a tab, or updates it in place so the scroll position and folds survive. Returns its line count. */
 export function putDocument(path: string, text: string): number {
   const model = models.get(path);
   if (!model) {
-    const language = languageOf(path);
-    const created = monaco.editor.createModel(text, 'plaintext', monaco.Uri.from({ scheme: 'project', path: `/${path}` }));
-    created.updateOptions({ bracketColorizationOptions: { enabled: false, independentColorPoolPerBracketType: false } });
+    const created = createText(text, path, monaco.Uri.from({ scheme: 'project', path: `/${path}` }));
     models.set(path, created);
-    // Text appears at once; colors follow when the grammar is ready.
-    void ensureLanguage(language).then(() => {
-      if (!created.isDisposed()) monaco.editor.setModelLanguage(created, language);
-    });
     return countLines(created);
   }
   const span = changedSpan(model.getValue(), text);

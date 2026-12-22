@@ -1,4 +1,5 @@
 import type { Entry, ProjectInfo, SearchMatch } from '@shared/api';
+import type { FollowState, Question, StepText } from '@shared/follow';
 import { create } from 'zustand';
 import type { Target } from './documents';
 import type { Folder } from './tree';
@@ -27,6 +28,13 @@ export interface SearchState {
   collapsed: ReadonlySet<string>;
 }
 
+/** A question about a step, and the answer as it comes in. */
+export interface Asked extends Question {
+  answer: string;
+  done: boolean;
+  error?: string;
+}
+
 export interface State {
   /** False until we know whether a project opens at launch, so the welcome screen doesn't flash. */
   started: boolean;
@@ -48,7 +56,25 @@ export interface State {
   search: SearchState;
   fontSize: number;
   wrap: boolean;
+  /** Null until we know. */
+  connected: boolean | null;
+  /** Why connecting failed. */
+  connectError: string | null;
+  follow: FollowState;
+  stepsOpen: boolean;
+  /** The step on screen. Its change covers the open file until someone picks a file. */
+  step: { id: string; text: StepText | null } | null;
+  /** The lines selected in that change. */
+  selected: Question['lines'] | null;
+  asked: Asked[];
 }
+
+export const emptyFollow = {
+  follow: { pausing: true, turns: [] } as FollowState,
+  step: null,
+  selected: null,
+  asked: [],
+};
 
 export const emptySearch: SearchState = {
   query: '',
@@ -66,6 +92,7 @@ interface Preferences {
   sidebarWidth: number;
   fontSize: number;
   wrap: boolean;
+  stepsOpen: boolean;
 }
 
 function load<T>(key: string, fallback: T): T {
@@ -76,7 +103,7 @@ function load<T>(key: string, fallback: T): T {
   }
 }
 
-const preferences = load<Preferences>('preferences', { sidebarOpen: true, sidebarWidth: 264, fontSize: 13, wrap: false });
+const preferences = load<Preferences>('preferences', { sidebarOpen: true, sidebarWidth: 264, fontSize: 13, wrap: false, stepsOpen: true });
 
 export const useStore = create<State>()(() => ({
   started: false,
@@ -92,6 +119,9 @@ export const useStore = create<State>()(() => ({
   sidebar: 'files',
   picker: null,
   search: emptySearch,
+  connected: null,
+  connectError: null,
+  ...emptyFollow,
   ...preferences,
 }));
 
@@ -108,8 +138,8 @@ let saveTimer: ReturnType<typeof setTimeout> | undefined;
 useStore.subscribe((state) => {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    const { sidebarOpen, sidebarWidth, fontSize, wrap, project, tabs, active, open } = state;
-    localStorage.setItem('preferences', JSON.stringify({ sidebarOpen, sidebarWidth, fontSize, wrap } satisfies Preferences));
+    const { sidebarOpen, sidebarWidth, fontSize, wrap, stepsOpen, project, tabs, active, open } = state;
+    localStorage.setItem('preferences', JSON.stringify({ sidebarOpen, sidebarWidth, fontSize, wrap, stepsOpen } satisfies Preferences));
     if (project) {
       const remembered: Remembered = { tabs: tabs.map((tab) => tab.path), active, open: [...open].slice(0, 500) };
       localStorage.setItem(rememberedKey(project.root), JSON.stringify(remembered));

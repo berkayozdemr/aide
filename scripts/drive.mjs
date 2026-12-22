@@ -4,11 +4,12 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { _electron } from 'playwright-core';
 
-export async function launch({ folder, profile = mkdtempSync(join(tmpdir(), 'aide-')), dark = false, size = [1280, 820], app: executable } = {}) {
+export async function launch({ folder, profile = mkdtempSync(join(tmpdir(), 'aide-')), dark = false, size = [1280, 820], env = {}, app: executable } = {}) {
   const root = resolve(import.meta.dirname, '..');
-  const args = [...(executable ? [] : [root]), ...(folder ? [folder] : []), `--user-data-dir=${profile}`, '--no-sandbox'];
+  // A home folder of its own keeps this copy away from your Claude Code and from an AIDE that is already open.
+  const args = [...(executable ? [] : [root]), ...(folder ? [folder] : []), `--user-data-dir=${profile}`, '--no-sandbox', '--use-mock-keychain'];
   const started = performance.now();
-  const app = await _electron.launch({ args, cwd: root, ...(executable ? { executablePath: executable } : {}) });
+  const app = await _electron.launch({ args, cwd: root, env: { ...process.env, HOME: profile, ...env }, ...(executable ? { executablePath: executable } : {}) });
   const page = await app.firstWindow();
   const problems = [];
   page.on('console', (message) => ['error', 'warning'].includes(message.type()) && problems.push(message.text()));

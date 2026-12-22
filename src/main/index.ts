@@ -15,6 +15,11 @@ import {
   type IpcMainInvokeEvent,
 } from 'electron';
 import type { ProjectInfo, SearchOptions } from '@shared/api';
+import type { Question } from '@shared/follow';
+import { Asker, writePrompt } from './ask';
+import { isConnected, setConnected, socketPath } from './claudeSettings';
+import { Follower, FollowHub } from './follower';
+import { listenForHooks } from './hookServer';
 import { buildMenu } from './menu';
 import { describeProject, resolveInside } from './paths';
 import { IMAGE_TYPES, Project } from './project';
@@ -50,7 +55,7 @@ protocol.registerSchemesAsPrivileged([
 ]);
 
 /** What each window has open, by its web contents id. */
-const sessions = new Map<number, { project: Project; searcher: Searcher }>();
+const sessions = new Map<number, { project: Project; searcher: Searcher; follower: Follower; asker: Asker }>();
 /** Folders passed on the command line or dropped on the dock icon, waiting for a window. */
 const queued = new Map<number, string>();
 let nextProjectId = 1;
@@ -65,6 +70,8 @@ function closeSession(id: number): void {
   const session = sessions.get(id);
   session?.searcher.cancel();
   session?.project.close();
+  session?.follower.close();
+  session?.asker.cancel();
   sessions.delete(id);
 }
 
@@ -82,7 +89,21 @@ async function openProject(window: BrowserWindow, path: string): Promise<Project
     if (!contents.isDestroyed()) contents.send(channel, payload);
   };
   const project = new Project(`p${nextProjectId++}`, root, (paths) => send('changed', paths));
-  sessions.set(contents.id, { project, searcher: new Searcher(root, (batch) => send('search', batch)) });
+  const follower = new Follower(
+    root,
+    settings().pausing,
+    () => send('follow', follower.state),
+    () => {
+      // Bounces the dock icon once, for someone who is looking at another app.
+      if (!window.isDestroyed() && !window.isFocused()) window.flashFrame(true);
+    },
+  );
+  sessions.set(contents.id, {
+    project,
+    searcher: new Searcher(root, (batch) => send('search', batch)),
+    follower,
+    asker: new Asker((answer) => send('answer', answer)),
+  });
   saveSettings({
     recents: [root, ...settings().recents.filter((recent) => recent !== root)].slice(0, 12),
     lastProject: root,
@@ -200,6 +221,22 @@ function registerIpc(): void {
   ipcMain.handle('file-index', (event) => listFiles(sessionOf(event).project.root));
   ipcMain.on('search', (event, id: number, options: SearchOptions) => sessionOf(event).searcher.start(id, options));
   ipcMain.on('cancel-search', (event) => sessions.get(event.sender.id)?.searcher.cancel());
+  ipcMain.handle('follow-state', (event) => sessionOf(event).follower.state);
+  ipcMain.handle('is-connected', () => isConnected());
+  ipcMain.handle('set-connected', (_event, on: boolean) => setConnected(on));
+  ipcMain.on('set-pausing', (event, on: boolean) => {
+    saveSettings({ pausing: on });
+    sessionOf(event).follower.setPausing(on);
+  });
+  ipcMain.handle('step-text', (event, id: string) => sessionOf(event).follower.text(id));
+  ipcMain.on('next-step', (event, id: string) => sessionOf(event).follower.next(id));
+  ipcMain.on('ask', (event, question: Question) => {
+    const { follower, asker } = sessionOf(event);
+    const step = follower.state.turns.flatMap((turn) => turn.steps).find((one) => one.id === question.stepId);
+    const conversation = follower.conversationOf(question.stepId);
+    if (step && conversation) void asker.ask(question.id, writePrompt(question, step, follower.text(step.id)), conversation);
+  });
+  ipcMain.on('cancel-question', (event, id: number) => sessions.get(event.sender.id)?.asker.cancel(id));
   ipcMain.on('close-window', (event) => windowOf(event).close());
   ipcMain.on('show-menu', (event, path: string, dir: boolean) => {
     const absolute = resolveInside(sessionOf(event).project.root, path);
@@ -260,6 +297,8 @@ void app.whenReady().then(() => {
   registerProtocols();
   registerIpc();
   buildMenu(() => createWindow());
+  const hub = new FollowHub(() => [...sessions.values()].map(({ follower }) => follower));
+  app.on('will-quit', listenForHooks(socketPath(), (event, gone) => hub.handle(event, gone)));
 
   const requested = process.argv
     .slice(app.isPackaged ? 1 : 2)

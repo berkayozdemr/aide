@@ -12,6 +12,9 @@ const paths = {
   'folder-open': 'M2 10.8V3.7h3.8l1.4 1.5h5.3v.9H4.2zM5.2 8.6h9.4l-1.9 4.2H3.3z',
   file: 'M4 2.5h5l3 3v8H4zM9 2.5v3h3',
   image: 'M2.5 3.5h11v9h-11zM3 11.5l3-3.5 2.5 2.5L10.5 9l2.5 2.5M10.5 6.2v.1',
+  steps: 'M3.5 4h.1M3.5 8h.1M3.5 12h.1M6.5 4h7M6.5 8h7M6.5 12h7',
+  check: 'M3.5 8.5l3 3 6-7',
+  back: 'M6 4L3 7l3 3M3 7h6.5a3.5 3.5 0 0 1 0 7H8',
   lock: 'M3.5 7.5h9v6h-9zM5.5 7.5V5a2.5 2.5 0 0 1 5 0v2.5',
 } as const;
 

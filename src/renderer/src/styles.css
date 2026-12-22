@@ -102,6 +102,11 @@ mark {
   display: flex;
   height: 100%;
 }
+.main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
 
 .icon-button {
   display: grid;
@@ -627,6 +632,314 @@ input::placeholder {
   white-space: pre;
 }
 
+/* Steps */
+
+.steps-toggle {
+  flex: none;
+  margin-left: auto;
+}
+.steps {
+  flex: none;
+  width: 340px;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--line);
+}
+.steps p,
+.steps small,
+.steps pre,
+.steps h3,
+.steps h4 {
+  user-select: text;
+}
+.steps small {
+  display: block;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.steps [role='alert'] {
+  color: light-dark(#a3301c, #f0a08f);
+}
+.steps-top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: var(--top);
+  padding: 0 16px;
+}
+.steps-top h2 {
+  font-size: 13px;
+  font-weight: 600;
+}
+.switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.switch input {
+  appearance: none;
+  position: relative;
+  width: 26px;
+  height: 16px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ink) 24%, transparent);
+}
+.switch input::after {
+  content: '';
+  position: absolute;
+  inset: 2px auto auto 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--paper);
+  transition: translate 90ms ease-out;
+}
+.switch input:checked {
+  background: var(--ink);
+}
+.switch input:checked::after {
+  translate: 10px 0;
+}
+.switch input:focus-visible {
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+.steps-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 12px 16px;
+  line-height: 1.5;
+}
+
+.turns {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  padding: 4px 16px 16px;
+  scrollbar-width: thin;
+}
+.turn + .turn {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.turn h3 {
+  margin: 0 0 12px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.turn ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.turn > .prose {
+  margin-top: 14px;
+  color: var(--ink-2);
+}
+.looks,
+.working,
+.step-aside {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.looks {
+  padding: 4px 0 4px 24px;
+  overflow-wrap: anywhere;
+}
+.working {
+  padding: 6px 0 0 24px;
+}
+.question .working {
+  padding: 0;
+}
+.step {
+  position: relative;
+  padding: 6px 0;
+}
+.step-title {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+.step-title:hover,
+.step[data-shown] .step-title {
+  color: var(--ink);
+}
+.step[data-shown] .step-title {
+  font-weight: 600;
+}
+.step-name {
+  overflow-wrap: anywhere;
+}
+.mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 19px;
+  color: var(--ink-3);
+}
+.mark .icon {
+  width: 14px;
+  height: 14px;
+}
+.step[data-status='waiting'] .mark::before,
+.step[data-status='running'] .mark::before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+.step[data-status='waiting'] .mark::before {
+  background: var(--marker);
+  outline: 3px solid var(--marker-soft);
+}
+.step[data-status='running'] .mark::before {
+  border: 1.5px solid var(--ink-3);
+}
+.step[data-status='failed'] .mark {
+  color: light-dark(#a3301c, #f0a08f);
+}
+.step-file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 1px 0 0 24px;
+  font-size: 12px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.step-file .kind {
+  width: auto;
+  margin: 0;
+}
+.step > .step-aside {
+  margin-left: 24px;
+}
+.step-details {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 10px 0 6px 24px;
+}
+.step-details h4 {
+  margin: 0 0 2px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-3);
+}
+.question {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.step-details .question h4 {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.prose {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.prose ul,
+.turn .prose ol {
+  display: block;
+  padding-left: 18px;
+  list-style: disc;
+  user-select: text;
+}
+.turn .prose ol {
+  list-style: decimal;
+}
+.prose code,
+.steps pre {
+  font: 12px/1.5 var(--code);
+  font-variant-ligatures: none;
+}
+.prose code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--side);
+}
+.steps pre {
+  margin: 0;
+  padding: 8px 10px;
+  max-height: 220px;
+  overflow: auto;
+  border-radius: 7px;
+  background: var(--side);
+}
+
+.steps-foot {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 16px 14px;
+  border-top: 1px solid var(--line);
+}
+.steps-foot input {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+.steps-foot input:focus {
+  outline: none;
+  border-color: var(--focus);
+}
+.primary.next {
+  justify-content: space-between;
+}
+.facts[data-waiting] {
+  padding: 1px 7px;
+  border-radius: 4px;
+  color: var(--ink);
+  background: var(--marker-soft);
+}
+
+/* Beside a terminal, AIDE is often only half a screen wide. The steps then go below the code. */
+@media (max-width: 980px) {
+  .main {
+    flex-direction: column;
+  }
+  .steps {
+    width: auto;
+    height: 46%;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  .main .code-pane {
+    min-height: 0;
+  }
+}
+
 /* Go to file, switch project */
 
 .picker {
@@ -778,7 +1091,8 @@ input::placeholder {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .twist .icon {
+  .twist .icon,
+  .switch input::after {
     transition: none;
   }
 }

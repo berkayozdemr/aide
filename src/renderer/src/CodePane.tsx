@@ -4,12 +4,23 @@ import { attachEditor, showDocument } from './documents';
 import { Icon } from './icons';
 import { keys } from './keys';
 import { languageLabel, languageOf } from './languages';
+import { StepView } from './StepView';
 import { useStore, type FileInfo } from './store';
 import { formatSize, nameOf, tabHints } from './text';
 
 export function CodePane() {
   const active = useStore((state) => state.active);
   const info = useStore((state) => (state.active ? state.files.get(state.active) : undefined));
+  // A step's change covers the open file until someone picks a file.
+  const change = useStore((state) => state.step?.text);
+  if (change) {
+    return (
+      <main className="code-pane">
+        <TabStrip />
+        <StepView change={change} />
+      </main>
+    );
+  }
   return (
     <main className="code-pane">
       <TabStrip />
@@ -25,9 +36,10 @@ export function CodePane() {
 
 function TabStrip() {
   const tabs = useStore((state) => state.tabs);
-  const active = useStore((state) => state.active);
+  const active = useStore((state) => (state.step?.text ? null : state.active));
   const files = useStore((state) => state.files);
   const sidebarOpen = useStore((state) => state.sidebarOpen);
+  const stepsOpen = useStore((state) => state.stepsOpen);
   const hints = useMemo(() => tabHints(tabs.map((tab) => tab.path)), [tabs]);
   const strip = useRef<HTMLDivElement>(null);
 
@@ -79,12 +91,20 @@ function TabStrip() {
           </div>
         ))}
       </div>
+      <button
+        className="icon-button steps-toggle"
+        aria-label="Steps"
+        title={`Steps  ${keys('J')}`}
+        aria-pressed={stepsOpen}
+        onClick={() => runCommand('toggle-steps')}
+      >
+        <Icon name="steps" />
+      </button>
     </div>
   );
 }
 
 function PathBar({ path, info }: { path: string; info: FileInfo }) {
-  const folders = path.split('/').slice(0, -1);
   const facts: string[] = [];
   if (info.kind === 'text') {
     facts.push(`${info.lines.toLocaleString('en')} ${info.lines === 1 ? 'line' : 'lines'}`, languageLabel(languageOf(path)));
@@ -92,20 +112,27 @@ function PathBar({ path, info }: { path: string; info: FileInfo }) {
   const cut = info.kind === 'text' && info.shown < info.size;
   return (
     <div className="path-bar">
-      <div className="path" title={path}>
-        {folders.map((folder, index) => (
-          <span key={index} className="path-folder">
-            {folder}
-          </span>
-        ))}
-        <span className="path-file">{nameOf(path)}</span>
-      </div>
+      <Path path={path} />
       {cut && (
         <span className="cut">
           Showing the first {formatSize(info.shown)} of {formatSize(info.size)}
         </span>
       )}
       <span className="facts">{facts.join('   ')}</span>
+    </div>
+  );
+}
+
+export function Path({ path }: { path: string }) {
+  const folders = path.split('/').slice(0, -1);
+  return (
+    <div className="path" title={path}>
+      {folders.map((folder, index) => (
+        <span key={index} className="path-folder">
+          {folder}
+        </span>
+      ))}
+      <span className="path-file">{nameOf(path)}</span>
     </div>
   );
 }

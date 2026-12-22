@@ -13,7 +13,7 @@ export function FileTree() {
   const folders = useStore((state) => state.folders);
   const open = useStore((state) => state.open);
   const cursor = useStore((state) => state.cursor);
-  const active = useStore((state) => state.active);
+  const active = useStore((state) => state.step?.text?.path ?? state.active);
   const rows = useMemo(() => flattenTree(folders, open), [folders, open]);
   const at = useMemo(() => rows.findIndex((row) => row.path === cursor), [rows, cursor]);
   const { ref, onScroll, first, last, height, scrollToRow } = useVirtual(rows.length, ROW);

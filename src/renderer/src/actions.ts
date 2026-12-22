@@ -8,7 +8,8 @@ import {
   type Target,
 } from './documents';
 import { markIndexStale, refreshIndex, resetIndex } from './fileIndex';
-import { emptySearch, recall, useStore, type FileInfo, type SearchState } from './store';
+import { goOn, leaveStep, loadFollow, setConnected } from './follow';
+import { emptyFollow, emptySearch, recall, useStore, type FileInfo, type SearchState } from './store';
 import { ancestorsOf, parentOf } from './text';
 import type { Folder } from './tree';
 
@@ -62,6 +63,7 @@ const blank = {
   sidebar: 'files' as const,
   picker: null,
   search: emptySearch,
+  ...emptyFollow,
 };
 
 async function enterProject(project: ProjectInfo): Promise<void> {
@@ -75,6 +77,7 @@ async function enterProject(project: ProjectInfo): Promise<void> {
   set({ folders: new Map([['', root]]) });
   void aide.recents().then((recents) => set({ recents }));
   void refreshIndex();
+  void loadFollow();
 
   // Parents come before children, so a folder that is gone takes its children with it.
   const wanted = before.open.filter((path) => ancestorsOf(path).every((parent) => before.open.includes(parent)));
@@ -200,7 +203,7 @@ export async function openFile(path: string, how: { preview?: boolean; target?: 
       next = tabs.toSpliced(after === -1 ? tabs.length : after + 1, 0, tab);
     }
   }
-  set({ tabs: next, active: path, target });
+  set({ tabs: next, active: path, target, step: null });
   await revealInTree(path);
 }
 
@@ -347,7 +350,8 @@ export function runCommand(command: Command): void {
   const { project, active, files, sidebar, sidebarOpen } = get();
   if (command === 'open-folder') return void pickFolder();
   if (command === 'close-tab') {
-    if (active) closeTab(active);
+    if (get().step?.text) leaveStep();
+    else if (active) closeTab(active);
     else aide.closeWindow();
     return;
   }
@@ -372,6 +376,12 @@ export function runCommand(command: Command): void {
       return set({ sidebar: 'files', sidebarOpen: !(sidebarOpen && sidebar === 'files') });
     case 'toggle-sidebar':
       return set({ sidebarOpen: !sidebarOpen });
+    case 'toggle-steps':
+      return set({ stepsOpen: !get().stepsOpen });
+    case 'next-step':
+      return goOn();
+    case 'disconnect':
+      return void setConnected(false);
     case 'toggle-wrap':
       return setView({ wrap: !get().wrap });
     case 'text-larger':
