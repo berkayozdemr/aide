@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { Step, Turn } from '@shared/follow';
+import { toggleCountdown } from './actions';
 import { attachCloud, dragCloud, restCloud } from './cloud';
-import { ask, cancelQuestion, closeStep, endingSeen, forwardRequest, forwardStep, goOn, setConnected, waitingStep } from './follow';
+import { Countdown } from './Countdown';
+import { ask, cancelQuestion, closeStep, endingSeen, forwardRequest, forwardStep, goOn, setConnected, stay, waitingStep } from './follow';
 import { Icon, KindIcon } from './icons';
 import { keys } from './keys';
 import { ARRIVE_MS, calm } from './motion';
@@ -268,6 +270,7 @@ function StepFoot({ waiting, step }: { waiting: Step | undefined; step?: Step })
   const selected = useStore((state) => state.selected);
   const [draft, setDraft] = useState('');
   const here = !!waiting && waiting.id === step?.id;
+  const counts = useStore((state) => !!state.projectSettings.countdown && state.stay !== step?.id) && here;
   const label = selected ? `Ask about ${linesOf(selected)}` : 'Ask about this step';
 
   return (
@@ -280,12 +283,18 @@ function StepFoot({ waiting, step }: { waiting: Step | undefined; step?: Step })
             setDraft('');
           }}
         >
-          <input id="step-question" type="text" value={draft} placeholder={label} aria-label={label} onChange={(event) => setDraft(event.target.value)} />
+          <input id="step-question" type="text" value={draft} placeholder={here && !selected ? 'Ask about it' : label} aria-label={label} onFocus={stay} onChange={(event) => setDraft(event.target.value)} />
         </form>
       )}
       {waiting && (
         <button className="primary next" onClick={goOn} onKeyDown={(event) => event.repeat && event.preventDefault()}>
-          {!here ? 'Go to the waiting step' : typing ? 'Show it all' : 'Next'} <kbd>{keys('↵')}</kbd>
+          {!here ? 'Go to the waiting step' : typing ? 'Show it all' : 'Next'}{' '}
+          {counts && !typing ? <Countdown key={waiting.id} step={waiting} /> : <kbd>{keys('↵')}</kbd>}
+        </button>
+      )}
+      {counts && (
+        <button className="icon-button round" aria-label="Stop the countdown" title={`Stop the countdown  ${keys('.')}`} onClick={stay}>
+          <Icon name="pause" />
         </button>
       )}
       {here && <FastForward />}
@@ -296,9 +305,10 @@ function StepFoot({ waiting, step }: { waiting: Step | undefined; step?: Step })
 }
 
 function FastForward() {
+  const countdown = useStore((state) => !!state.projectSettings.countdown);
   return (
     <>
-      <button className="icon-button forward" aria-label="Fast-forward" title="Fast-forward" aria-haspopup="menu" popoverTarget="forward-menu">
+      <button className="icon-button round" aria-label="Fast-forward" title="Fast-forward" aria-haspopup="menu" popoverTarget="forward-menu">
         <Icon name="forward" />
       </button>
       <div id="forward-menu" className="menu" role="menu" aria-label="Fast-forward" popover="auto">
@@ -309,6 +319,11 @@ function FastForward() {
           The whole request <kbd>{keys('↵', 'alt')}</kbd>
         </button>
         <p>Claude Code then finishes without waiting. Your next prompt pauses at each change again.</p>
+        <hr />
+        <button role="menuitemcheckbox" aria-checked={countdown} popoverTarget="forward-menu" popoverTargetAction="hide" onClick={toggleCountdown}>
+          Go on after a countdown {countdown && <Icon name="check" />}
+        </button>
+        <p>Each change stays long enough to read, and then goes ahead by itself.</p>
       </div>
     </>
   );

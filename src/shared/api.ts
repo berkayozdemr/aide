@@ -83,6 +83,8 @@ export type Command =
   | 'next-step'
   | 'forward-step'
   | 'forward-request'
+  | 'stay'
+  | 'toggle-countdown'
   | 'disconnect';
 
 export interface AideApi {
@@ -109,8 +111,10 @@ export interface AideApi {
   /** Adds AIDE to Claude Code's settings, or takes it out. Returns what went wrong, if anything did. */
   setConnected(on: boolean): Promise<string | null>;
   stepText(id: string): Promise<StepText | null>;
-  /** Lets a waiting step go ahead. */
-  nextStep(id: string): void;
+  /** Lets a waiting step go ahead. `read` means that someone said so, and not that its time was up. */
+  nextStep(id: string, read: boolean): void;
+  /** Bounces the icon in the dock once. */
+  callBack(): void;
   /** Lets all changes of a request go ahead without waiting, or makes them wait again. */
   fastForward(turn: string, on: boolean): void;
   ask(question: Question): void;

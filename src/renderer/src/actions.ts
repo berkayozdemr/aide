@@ -8,7 +8,7 @@ import {
   type Target,
 } from './documents';
 import { markIndexStale, refreshIndex, resetIndex } from './fileIndex';
-import { forgetSteps, forwardRequest, forwardStep, goOn, leaveStep, loadFollow, setConnected } from './follow';
+import { forgetSteps, forwardRequest, forwardStep, goOn, leaveStep, loadFollow, setConnected, stay } from './follow';
 import { changePage } from './motion';
 import { emptyFollow, emptySearch, recall, useStore, type FileInfo, type SearchState } from './store';
 import { ancestorsOf, parentOf } from './text';
@@ -62,6 +62,8 @@ export function changeProjectSettings(change: ProjectSettings): void {
   set({ projectSettings: { ...get().projectSettings, ...change } });
   aide.changeProjectSettings(change);
 }
+
+export const toggleCountdown = () => changeProjectSettings({ countdown: !get().projectSettings.countdown });
 
 const blank = {
   projectSettings: {},
@@ -412,6 +414,10 @@ export function runCommand(command: Command): void {
       return forwardStep();
     case 'forward-request':
       return forwardRequest();
+    case 'stay':
+      return stay();
+    case 'toggle-countdown':
+      return toggleCountdown();
     case 'disconnect':
       return void setConnected(false);
     case 'toggle-wrap':

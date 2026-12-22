@@ -81,6 +81,8 @@ export interface State {
   coming: string | null;
   /** The prompt that ended last, until the next one starts. Once its closing words were on screen, they don't come up by themselves again. */
   ended: { turn: string; seen: boolean } | null;
+  /** The step that someone wants to stay at, so it doesn't go ahead by itself. */
+  stay: string | null;
   /** The lines selected in that change. */
   selected: Question['lines'] | null;
   asked: Asked[];
@@ -91,6 +93,7 @@ export const emptyFollow = {
   step: null,
   coming: null,
   ended: null,
+  stay: null,
   selected: null,
   asked: [],
 };

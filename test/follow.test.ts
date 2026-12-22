@@ -451,6 +451,44 @@ it('waits at each change again after the next prompt', async () => {
   await step.reply;
 });
 
+it('counts down when asked to, and stops for someone who wants to stay', async () => {
+  const countdown = () => page.locator('.next .countdown');
+  const step = edit('  add() {}\n', '  add() {}\n  timed() {}\n');
+  await skipTyping();
+  expect(await countdown().count()).toBe(0);
+  await page.getByRole('button', { name: 'Fast-forward' }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Go on after a countdown' }).click();
+  await eventually(() => countdown().textContent()).toMatch(/^[1-6] s$/);
+  expect(step.waiting()).toBe(true);
+  expect((await step.reply).hookSpecificOutput?.permissionDecision).toBe('allow');
+  const saved = join(await app.evaluate(({ app }) => app.getPath('userData')), 'settings.json');
+  expect(JSON.parse(readFileSync(saved, 'utf8')).projects[project]).toEqual({ countdown: true });
+
+  // Nobody said yes to this one, and Claude Code guards the file.
+  expect(await use('Write', { file_path: join(project, '.mcp.json'), content: '{}' }).reply).toEqual({});
+
+  for (const wantToStay of [
+    () => page.getByRole('button', { name: 'Stop the countdown' }).click(),
+    () => page.locator('#step-question').focus(),
+    () => command('stay'),
+  ]) {
+    const staying = edit('  add() {}\n', '  add() {}\n  slow() {}\n');
+    await skipTyping();
+    await countdown().waitFor();
+    await wantToStay();
+    await eventually(() => countdown().count()).toBe(0);
+    expect(staying.waiting()).toBe(true);
+    await next().click();
+    await staying.reply;
+  }
+  await command('toggle-countdown');
+  const plain = edit('  add() {}\n', '  add() {}\n  plain() {}\n');
+  await skipTyping();
+  expect(await countdown().count()).toBe(0);
+  await next().click();
+  await plain.reply;
+}, 40_000);
+
 it('comes back to the same place in a file after a step', async () => {
   const code = () => page.locator('.view-lines').first().innerText();
   await command('quick-open');

@@ -17,7 +17,7 @@ const refuse = (permissionDecisionReason: string) => ({
   hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason },
 });
 
-/** The reply for a change that nobody looks at first. Claude Code still asks about files that it guards, and about commands. */
+/** The reply for a change that nobody approved one by one. Claude Code still asks about files that it guards, and about commands. */
 const unseen = (step: Step) => (step.kind === 'edit' && !isGuarded(step.path!) ? GO_AHEAD : {});
 
 /** Some lines the agent said. Each batch comes in a request of its own, so they can arrive in any order. */
@@ -84,10 +84,10 @@ export class Follower {
     return this.details.get(id)?.conversation;
   }
 
-  next(id: string): void {
+  next(id: string, read: boolean): void {
     const step = this.steps().find((one) => one.id === id);
     // The person has just read this exact change, so Claude Code doesn't need to ask about it again.
-    if (step) this.release(step, step.kind === 'edit' ? GO_AHEAD : {});
+    if (step) this.release(step, !read ? unseen(step) : step.kind === 'edit' ? GO_AHEAD : {});
   }
 
   fastForward(id: string, on: boolean): void {

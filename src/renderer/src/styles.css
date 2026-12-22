@@ -1287,7 +1287,7 @@ input::placeholder {
   padding: 10px 14px 13px;
 }
 .cloud-foot form {
-  flex: 1 1 100px;
+  flex: 1 1 80px;
 }
 .cloud-foot small,
 .cloud-foot .working {
@@ -1312,12 +1312,34 @@ input::placeholder {
   justify-content: center;
   border-radius: 17px;
 }
-.cloud-foot .forward {
+.cloud-foot .round {
   flex: none;
   width: 34px;
   height: 34px;
   border: 1px solid var(--line);
   border-radius: 17px;
+}
+/* The button empties from right to left, a second at a time. */
+.cloud-foot .next {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.countdown {
+  min-width: 4ch;
+  margin-left: -6px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.countdown::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: color-mix(in srgb, var(--paper) 22%, transparent);
+  transform: scaleX(var(--left));
+  transform-origin: left;
+  transition: transform 1s linear;
 }
 .cloud-progress {
   flex: 1 0 100%;
@@ -1367,6 +1389,11 @@ input::placeholder {
   outline: none;
   background: color-mix(in srgb, var(--ink) 7%, transparent);
 }
+.menu hr {
+  margin: 0 10px 6px;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
 .menu p {
   margin: 0;
   padding: 0 10px 6px;
@@ -1389,9 +1416,6 @@ input::placeholder {
   }
   .cloud-foot {
     padding: 6px 10px 10px;
-  }
-  .cloud-foot form {
-    flex-basis: 90px;
   }
   .cloud-top {
     padding-block: 8px 0;

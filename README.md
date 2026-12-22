@@ -6,7 +6,7 @@ agent app; AIDE is the screen next to it.
 It opens a project of any size and shows it. With Claude Code connected, it also shows each change before it is
 made. The code is typed out letter by letter, the way a person would write it. A cloud next to it says what it does and
 why, and Claude Code waits until you press Next there. When you have seen enough, fast-forward one step or the rest of
-the request. AIDE never changes your project's files.
+the request, or turn on a countdown that goes on by itself. AIDE never changes your project's files.
 
 ## Run it
 
@@ -36,6 +36,7 @@ You need Node 22.12 or later.
 | ⌘↵ | Show the rest of a change that is being typed. Then Next: let the waiting step go ahead |
 | ⇧⌘↵ | Fast-forward this step: skip the typing and let it go ahead |
 | ⌥⌘↵ | Fast-forward the whole request |
+| ⌘. | Stop the countdown and stay at this step |
 | ⌘W | Close tab |
 | ⇧⌘], ⇧⌘[ | Next tab, previous tab |
 | ⌘+, ⌘-, ⌘0 | Text size |
@@ -67,7 +68,9 @@ the hooks do nothing. **File > Disconnect Claude Code** takes them out again.
 - A change without a note is sent back with a request for one. AIDE never asks twice in a row, so a change can't get stuck.
 - A change of more than 60 lines is sent back once per file and prompt, with a request for smaller steps.
 - Fast-forward skips the rest of one step, or lets Claude Code finish the whole request. Then nothing is held or sent back, and AIDE approves the changes to files. Pause goes back to one at a time, and the next prompt always starts that way.
-- In a fast-forward, shell commands and files that can change how your tools run (`isGuarded` in `steps.ts`) are left to Claude Code's own permission check.
+- With "Go on after a countdown" in the fast-forward menu, each step goes ahead by itself after some time to read it. `reading.ts` works that out from the length of the note and the change. It is off at first, and remembered per project.
+- The countdown starts when the change is typed, and stands still while the window can't be seen. Asking something, selecting lines or the pause button keep that one step until Next. Scrolling leaves at least five seconds.
+- When a countdown or a fast-forward lets go, shell commands and files that can change how your tools run (`isGuarded` in `steps.ts`) are left to Claude Code's own permission check.
 - It works with Claude Code in a terminal and in the Claude desktop app. Questions also need the `claude` command, installed and signed in, because the desktop app keeps its own copy to itself.
 - Shell commands that seem to write files are held too. Next lets them go on to Claude Code's own permission check.
 - If a hold lasts 24 hours, or AIDE quits, Claude Code carries on by its normal rules.

@@ -86,6 +86,8 @@ function bringNext(): void {
   }
   if (!next || next.id === brought) return;
   brought = next.id;
+  // Nobody can read it now, so the countdown doesn't run.
+  if (next.status === 'waiting' && get().projectSettings.countdown && document.hidden) aide.callBack();
   void showStep(next.id, true);
 }
 
@@ -208,7 +210,19 @@ export function goOn(): void {
   if (!waiting) return;
   if (step?.id !== waiting.id) return void showStep(waiting.id);
   if (step.typing) return finishTyping();
-  if (performance.now() - shownAt > SETTLE_MS) aide.nextStep(waiting.id);
+  if (performance.now() - shownAt > SETTLE_MS) aide.nextStep(waiting.id, true);
+}
+
+/** The countdown is over. The step only goes ahead if it is still the one on screen, with all of its code. */
+export function timeIsUp(id: string): void {
+  const { follow, step } = get();
+  if (waitingStep(follow)?.id === id && step?.id === id && !step.typing && performance.now() - shownAt > SETTLE_MS) aide.nextStep(id, false);
+}
+
+/** Someone wants more time for the waiting step. It then waits for Next, and the one after it counts down again. */
+export function stay(): void {
+  const { follow, step } = get();
+  if (step && waitingStep(follow)?.id === step.id) set({ stay: step.id });
 }
 
 /** Skips the rest of the typing and lets this one step go ahead. The next one waits again. */
@@ -220,7 +234,7 @@ export function forwardStep(): void {
   // The next step comes up in the same place, and a second press isn't meant for that one.
   if (performance.now() - cameAt < SETTLE_MS) return;
   finishTyping();
-  aide.nextStep(waiting.id);
+  aide.nextStep(waiting.id, true);
 }
 
 /** Lets the agent finish the request without waiting. The next prompt waits at each change again. */
@@ -241,6 +255,7 @@ let lastQuestion = 0;
 export function ask(text: string): void {
   const { step, selected, asked } = get();
   if (!step || !text.trim()) return;
+  stay();
   const question = { id: ++lastQuestion, stepId: step.id, text: text.trim(), ...(selected ? { lines: selected } : {}) };
   // Only one question runs at a time. A new one takes the place of one that is still being answered.
   set({ asked: [...asked.filter((one) => one.done), { ...question, answer: '', done: false }] });
