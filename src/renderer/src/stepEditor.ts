@@ -82,11 +82,21 @@ export function openStepEditor(container: HTMLElement, change: StepText, { creat
 
   // Keeps the change in sight, also in a window that gets smaller, until someone starts to look around. Picking a line to ask about isn't that.
   let looking = false;
-  const scrolls = (event: Event) =>
-    event instanceof KeyboardEvent ? /^(Arrow|Page|Home|End)/.test(event.key) : event.type === 'wheel' || !!(event.target as Element).closest('.scrollbar');
-  for (const event of ['wheel', 'pointerdown', 'keydown']) {
-    layer.addEventListener(event, (event) => (stopScroll(), (looking ||= scrolls(event))), { capture: true, passive: true });
-  }
+  const scrolls = (event: Event) => {
+    if (event.type === 'wheel' || (event.target as Element).closest('.find-widget')) return true;
+    if (event instanceof KeyboardEvent) return /^(Arrow|Page|Home|End|F3)/.test(event.key);
+    const { type, buttons, clientY } = event as PointerEvent;
+    if (type === 'pointerdown') return !!(event.target as Element).closest('.scrollbar');
+    // Selecting past the edge scrolls too.
+    const { top, bottom } = layer.getBoundingClientRect();
+    return buttons > 0 && (clientY < top || clientY > bottom);
+  };
+  const lookAround = (event: Event) => {
+    if (!scrolls(event)) return;
+    looking = true;
+    stopScroll();
+  };
+  for (const event of ['wheel', 'pointerdown', 'pointermove', 'keydown']) layer.addEventListener(event, lookAround, { capture: true, passive: true });
   const scrollTo = (top: number, smooth: boolean) => {
     stopScroll();
     if (looking) return;
@@ -169,7 +179,7 @@ export function openStepEditor(container: HTMLElement, change: StepText, { creat
   };
   const resized = code.onDidLayoutChange(refit);
   // Old lines wrap again a moment after the rest does. The editor puts its scroll position back right after telling, so this waits for that.
-  const grown = code.onDidContentSizeChange(({ contentHeightChanged }) => contentHeightChanged && !typing && queueMicrotask(() => gone || refit()));
+  const grown = code.onDidContentSizeChange(({ contentHeightChanged }) => ready && contentHeightChanged && !typing && queueMicrotask(() => gone || refit()));
   const scrolled = code.onDidScrollChange(({ scrollTopChanged }) => ready && !gone && scrollTopChanged && place());
 
   const picked = code.onDidChangeCursorSelection(({ selection }) => {

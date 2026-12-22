@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { Step, Turn } from '@shared/follow';
 import { attachCloud, dragCloud, restCloud } from './cloud';
-import { allSteps, ask, cancelQuestion, closeStep, endingSeen, goOn, setConnected, waitingStep } from './follow';
+import { ask, cancelQuestion, closeStep, endingSeen, goOn, setConnected, waitingStep } from './follow';
 import { Icon, KindIcon } from './icons';
 import { keys } from './keys';
 import { ARRIVE_MS, calm } from './motion';
@@ -143,8 +143,11 @@ function StepNote({ step, turn }: { step: Step; turn: Turn }) {
   const silent = step.kind !== 'other' && !step.note.trim();
   const steps = turn.steps.filter((one) => one.kind !== 'look');
   // Someone is still at the last change when the agent is done, also after a prompt that changed nothing.
-  const ended = useStore(endedTurn);
-  const over = useStore((state) => !isWorking(state) && allSteps(state.follow).findLast((one) => one.kind === 'edit' || one.id === step.id)?.id === step.id);
+  // Another conversation can be at work in the same project.
+  const session = useStore((state) => state.follow).turns.filter((one) => one.session === turn.session);
+  const latest = session.at(-1) ?? turn;
+  const last = session.flatMap((one) => one.steps).findLast((one) => one.kind === 'edit' || one.id === step.id);
+  const over = latest.state !== 'working' && last?.id === step.id && step.status !== 'waiting' && step.status !== 'running';
   return (
     <>
       <CloudTop step={step}>
@@ -168,7 +171,7 @@ function StepNote({ step, turn }: { step: Step; turn: Turn }) {
           .map((one) => (
             <QuestionView key={one.id} asked={one} />
           ))}
-        {ended && over && turn.state !== 'working' && !typing && <Ending turn={ended} />}
+        {over && !typing && <Ending turn={latest} />}
       </div>
     </>
   );
@@ -180,7 +183,7 @@ function Ending({ turn }: { turn: Turn }) {
   const box = useRef<HTMLElement>(null);
   useEffect(() => {
     box.current?.scrollIntoView({ block: 'nearest' });
-    endingSeen();
+    endingSeen(turn.id);
   }, [turn.id, turn.closing]);
   return (
     <section className="cloud-part" ref={box}>
@@ -194,7 +197,7 @@ function Ending({ turn }: { turn: Turn }) {
 function Answer({ turn }: { turn: Turn }) {
   return (
     <>
-      <Close label="Close" onClick={endingSeen} />
+      <Close label="Close" onClick={() => endingSeen(turn.id)} />
       <div className="cloud-body">
         <h3>{endingOf(turn)}</h3>
         <Prose text={turn.closing} />

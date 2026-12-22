@@ -63,6 +63,21 @@ describe('changedSpan', () => {
     expect(movedLine(3, before, 'b\nc\nd\n')).toBe(2);
     expect(movedLine(3, before, 'a\nb\nc\nmore\nd\n')).toBe(3);
     expect(movedLine(3, before, before)).toBe(3);
+    // Without a line break at the end, the last line is still the same line.
+    expect(movedLine(1, 'a', 'a\nb\nc')).toBe(1);
+    expect(movedLine(3, 'a\nb\nc', 'x\na\nb\nc\nd')).toBe(4);
+  });
+  it('follows a line through a change in more than one place', () => {
+    const lines = Array.from({ length: 200 }, (_, index) => (index % 5 === 4 ? '}' : `line ${index}`));
+    const more = Array.from({ length: 45 }, (_, index) => (index % 5 === 4 ? '}' : `more ${index}`));
+    expect(movedLine(170, lines.join('\n'), [...more, ...lines, 'end'].join('\n'))).toBe(215);
+    // It went away along with the lines around it.
+    expect(movedLine(80, lines.join('\n'), lines.toSpliced(10, 80).join('\n'))).toBe(11);
+    // It says something else now.
+    expect(movedLine(48, lines.join('\n'), lines.map((line, index) => (index % 10 === 7 ? 'new' : line)).join('\n'))).toBe(48);
+    // Thousands of equal lines don't take forever.
+    const empty = '\n'.repeat(200_000);
+    expect(movedLine(100_000, `a${empty}b`, `c${empty}\nd`)).toBeGreaterThan(0);
   });
   const apply = (before: string, after: string) => {
     const span = changedSpan(before, after)!;
