@@ -9,6 +9,12 @@ import { withHooks } from '../src/main/claudeSettings.ts';
 import { launch } from './drive.mjs';
 
 const prompt = process.argv[2] ?? 'Add discount codes to the cart: a code takes a percentage off and can expire. Add a small checkout summary that uses it.';
+try {
+  console.log(`Claude Code ${execFileSync('claude', ['--version'], { encoding: 'utf8' }).trim()}`);
+} catch {
+  console.error('This needs the "claude" command, and it is not on your PATH.');
+  process.exit(1);
+}
 const box = realpathSync(mkdtempSync('/tmp/aide-real-'));
 const project = join(box, 'shop');
 mkdirSync(join(project, 'src'), { recursive: true });
@@ -21,6 +27,7 @@ execFileSync('git', ['init', '-q', project]);
 
 const { app, page, problems, command } = await launch({ folder: project, env: { HOME: homedir() } });
 const state = () => page.evaluate(() => window.aide.followState());
+const waitingStep = async () => (await state()).turns.flatMap((turn) => turn.steps).find((step) => step.status === 'waiting');
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 const started = Date.now();
 const seconds = () => ((Date.now() - started) / 1000).toFixed(0).padStart(4);
@@ -34,7 +41,7 @@ let held = 0;
 let asked = false;
 while (running) {
   await pause(300);
-  const waiting = (await state()).turns.flatMap((turn) => turn.steps).find((step) => step.status === 'waiting');
+  const waiting = await waitingStep();
   if (!waiting) continue;
   await page.getByRole('button', { name: /^Next/ }).waitFor();
   await pause(600);
@@ -50,7 +57,7 @@ while (running) {
     await page.screenshot({ path: join(box, 'question.png') });
   }
   await command('next-step');
-  await page.waitForFunction((id) => window.aide.followState().then(({ turns }) => turns.flatMap((turn) => turn.steps).find((step) => step.id === id).status !== 'waiting'), waiting.id);
+  while (running && (await waitingStep())?.id === waiting.id) await pause(100);
 }
 await ended;
 clearTimeout(limit);

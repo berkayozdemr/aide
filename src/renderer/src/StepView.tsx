@@ -15,12 +15,14 @@ const FACTS: Record<StepStatus, string> = {
   stopped: 'Stopped before it was written',
 };
 
+/** Next approves the change, so no part of it may sit out of sight past the right edge. */
+const WRAPPED = { wordWrap: 'on' } as const;
+
 /** The file as it will be after a step, with new lines marked and removed lines in between. */
 export function StepView({ change }: { change: StepText }) {
   const step = useStore((state) => allSteps(state.follow).find((one) => one.id === state.step?.id));
   const container = useRef<HTMLDivElement>(null);
   const fontSize = useStore((state) => state.fontSize);
-  const wrap = useStore((state) => state.wrap);
   const editor = useRef<monaco.editor.IStandaloneDiffEditor>(undefined);
   // Everything in a new file is new. Marking all of it would say nothing.
   const before = step?.created ? change.after : change.before;
@@ -29,6 +31,7 @@ export function StepView({ change }: { change: StepText }) {
     const created = monaco.editor.createDiffEditor(container.current!, {
       ...readerOptions,
       ...viewOptions(),
+      ...WRAPPED,
       renderSideBySide: false,
       // Leaves out the old line numbers.
       compactMode: true,
@@ -46,14 +49,19 @@ export function StepView({ change }: { change: StepText }) {
     const modified = createText(change.after, change.path);
     created.setModel({ original, modified });
 
-    let revealed = false;
-    const compared = created.onDidUpdateDiff(() => {
-      const first = created.getLineChanges()?.[0];
-      if (revealed || !first) return;
-      revealed = true;
-      created.getModifiedEditor().revealLineInCenter(Math.max(1, first.modifiedStartLineNumber), monaco.editor.ScrollType.Immediate);
-    });
     const code = created.getModifiedEditor();
+    // Keeps the change in sight, also in a window that gets smaller, until someone starts to look around.
+    const looking = new AbortController();
+    const reveal = () => {
+      const first = created.getLineChanges()?.[0];
+      if (!first || looking.signal.aborted) return;
+      code.revealLineInCenter(Math.max(1, first.modifiedStartLineNumber), monaco.editor.ScrollType.Immediate);
+    };
+    for (const event of ['wheel', 'pointerdown', 'keydown']) {
+      container.current!.addEventListener(event, () => looking.abort(), { signal: looking.signal, capture: true, passive: true });
+    }
+    const compared = created.onDidUpdateDiff(reveal);
+    const resized = code.onDidLayoutChange(reveal);
     const picked = code.onDidChangeCursorSelection(({ selection }) => {
       if (selection.isEmpty()) return useStore.setState({ selected: null });
       const from = selection.startLineNumber;
@@ -64,7 +72,9 @@ export function StepView({ change }: { change: StepText }) {
     });
     return () => {
       editor.current = undefined;
+      looking.abort();
       compared.dispose();
+      resized.dispose();
       picked.dispose();
       created.dispose();
       original.dispose();
@@ -73,8 +83,8 @@ export function StepView({ change }: { change: StepText }) {
   }, [change, before]);
 
   useEffect(() => {
-    editor.current?.updateOptions(viewOptions());
-  }, [fontSize, wrap]);
+    editor.current?.updateOptions({ ...viewOptions(), ...WRAPPED });
+  }, [fontSize]);
 
   const fact = step ? (step.created && step.status === 'waiting' ? 'New file, not created yet' : FACTS[step.status]) : '';
   return (
