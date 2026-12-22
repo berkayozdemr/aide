@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Step, Turn } from '@shared/follow';
+import { headline, readNote } from '@shared/note';
 import { ask, cancelQuestion, goOn, setConnected, showStep, waitingStep } from './follow';
 import { Icon, KindIcon } from './icons';
 import { keys } from './keys';
-import { headline, readNote } from './note';
 import { Prose } from './Prose';
 import { useStore, type Asked } from './store';
 
@@ -36,8 +36,8 @@ export function StepsPanel() {
       <header className="steps-top">
         <h2>Claude Code</h2>
         {(connected || turns.length > 0) && (
-          <label className="switch" title="Hold each change until you press Next">
-            Pause at each change
+          <label className="switch" title="Hold each step until you press Next">
+            Pause at each step
             <input type="checkbox" role="switch" checked={pausing} onChange={(event) => window.aide.setPausing(event.target.checked)} />
           </label>
         )}
@@ -64,7 +64,7 @@ function Connect() {
   const error = useStore((state) => state.connectError);
   return (
     <div className="steps-empty">
-      <p>See each change before Claude Code makes it, with a short note on what it does and why.</p>
+      <p>Follow Claude Code one function or part at a time, with a short note on what it does and why.</p>
       <button className="primary" onClick={() => void setConnected(true)}>
         Connect Claude Code
       </button>
@@ -89,14 +89,16 @@ function Ready() {
   );
 }
 
-type Row = { looks: Step[] } | { step: Step };
+type Row = { looks: Step[] } | { step: Step; rest: Step[] };
 
-/** Files the agent only looked at take one line together. */
+/** Files the agent only looked at take one line together. Edits that finish a step stay with that step. */
 function group(steps: Step[]): Row[] {
   const rows: Row[] = [];
   for (const step of steps) {
     const last = rows.at(-1);
-    if (step.kind !== 'look') rows.push({ step });
+    const finished = step.finishes && rows.find((row) => 'step' in row && row.step.id === step.finishes);
+    if (finished && 'step' in finished) finished.rest.push(step);
+    else if (step.kind !== 'look') rows.push({ step, rest: [] });
     else if (last && 'looks' in last) last.looks.push(step);
     else rows.push({ looks: [step] });
   }
@@ -115,7 +117,7 @@ function TurnView({ turn }: { turn: Turn }) {
               Looked at {listNames(row.looks.map((step) => step.label))}
             </li>
           ) : (
-            <StepRow key={row.step.id} step={row.step} />
+            <StepRow key={row.step.id} step={row.step} rest={row.rest} />
           ),
         )}
       </ol>
@@ -142,36 +144,50 @@ const STATUS = {
   stopped: 'Stopped',
 };
 
-function StepRow({ step }: { step: Step }) {
-  const shown = useStore((state) => state.step?.id === step.id);
+function StepRow({ step, rest }: { step: Step; rest: Step[] }) {
+  const edits = [step, ...rest];
+  const shown = useStore((state) => edits.find((one) => one.id === state.step?.id)?.id);
+  const status = edits.find((one) => one.status === 'running')?.status ?? edits.at(-1)!.status;
   const note = readNote(step.note);
   const title =
     headline(note.what).title || (step.kind === 'edit' ? `${step.created ? 'Creates' : 'Changes'} ${step.label}` : step.label);
   return (
-    <li className="step" data-step={step.id} data-status={step.status} data-shown={shown || undefined}>
-      <button className="step-title" aria-expanded={shown} onClick={() => void showStep(step.id)}>
-        <span className="mark" role="img" aria-label={STATUS[step.status]} title={STATUS[step.status]}>
-          {step.status === 'done' && <Icon name="check" />}
-          {step.status === 'sent-back' && <Icon name="back" />}
-          {(step.status === 'failed' || step.status === 'stopped') && <Icon name="close" />}
+    <li className="step" data-step={step.id} data-status={status} data-shown={!!shown || undefined}>
+      <button className="step-title" aria-expanded={!!shown} onClick={() => void showStep(step.id)}>
+        <span className="mark" role="img" aria-label={STATUS[status]} title={STATUS[status]}>
+          {status === 'done' && <Icon name="check" />}
+          {status === 'sent-back' && <Icon name="back" />}
+          {(status === 'failed' || status === 'stopped') && <Icon name="close" />}
         </span>
         <span className="step-name">{title}</span>
       </button>
       {step.path && (
-        <p className="step-file" title={step.path}>
-          <KindIcon path={step.path} />
-          <span>{step.label}</span>
-          {!!step.added && <span>+{step.added}</span>}
-          {!!step.removed && <span>−{step.removed}</span>}
-        </p>
+        <ul className="step-files">
+          {edits.map((edit) => (
+            <li key={edit.id}>
+              <button
+                className="step-file"
+                data-step={edit === step ? undefined : edit.id}
+                aria-current={(rest.length > 0 && edit.id === shown) || undefined}
+                title={edit.path}
+                onClick={() => void showStep(edit.id)}
+              >
+                <KindIcon path={edit.path!} />
+                <span>{edit.label}</span>
+                {!!edit.added && <span>+{edit.added}</span>}
+                {!!edit.removed && <span>−{edit.removed}</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
       {step.status === 'sent-back' && <p className="step-aside">Too much at once. AIDE asked for smaller steps.</p>}
-      {shown && <StepDetails step={step} />}
+      {shown && <StepDetails step={step} edits={edits.map((one) => one.id)} />}
     </li>
   );
 }
 
-function StepDetails({ step }: { step: Step }) {
+function StepDetails({ step, edits }: { step: Step; edits: string[] }) {
   const asked = useStore((state) => state.asked);
   const { what, why, rest } = readNote(step.note);
   const { more } = headline(what);
@@ -189,7 +205,7 @@ function StepDetails({ step }: { step: Step }) {
       {!what && !why && rest && <Prose text={rest} />}
       {silent && <p className="step-aside">Claude Code didn’t say why. You can ask below.</p>}
       {asked
-        .filter((one) => one.stepId === step.id)
+        .filter((one) => edits.includes(one.stepId))
         .map((one) => (
           <QuestionView key={one.id} asked={one} />
         ))}
@@ -254,7 +270,12 @@ function Footer() {
           <button className="primary next" onClick={goOn}>
             {here ? 'Next' : 'Go to the waiting step'} <kbd>{keys('↵')}</kbd>
           </button>
-          {here && <small>Want it done differently? Press Esc in Claude Code and tell it there.</small>}
+          {here && (
+            <small>
+              {waiting.kind === 'edit' && 'Next also lets through the small changes that finish this step. '}
+              Want it done differently? Press Esc in Claude Code and tell it there.
+            </small>
+          )}
         </>
       )}
     </footer>

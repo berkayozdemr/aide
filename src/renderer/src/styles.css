@@ -816,14 +816,28 @@ input::placeholder {
 .step[data-status='failed'] .mark {
   color: light-dark(#a3301c, #f0a08f);
 }
+.turn .step-files {
+  margin: 1px 0 0 18px;
+  padding: 0;
+  list-style: none;
+}
 .step-file {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin: 1px 0 0 24px;
+  max-width: 100%;
+  padding: 1px 6px;
+  border-radius: 5px;
   font-size: 12px;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
+}
+.step-file:hover {
+  color: var(--ink);
+}
+.step-file[aria-current] {
+  background: var(--side);
+  color: var(--ink);
 }
 .step-file .kind {
   width: auto;

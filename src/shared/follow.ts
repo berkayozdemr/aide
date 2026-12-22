@@ -26,6 +26,8 @@ export interface Step {
   removed?: number;
   /** Commands only. */
   command?: string;
+  /** Set on an edit that only finishes an earlier one, such as an import for a new function. The id of that step. */
+  finishes?: string;
 }
 
 export interface Turn {

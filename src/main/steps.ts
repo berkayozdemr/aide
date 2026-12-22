@@ -108,17 +108,18 @@ export function countChanges(before: string, after: string): { added: number; re
   return { added: b.length - same, removed: a.length - same };
 }
 
-/** More changed lines than this is hard to take in at once. */
+/** More changed lines than this is hard to take in at once. Counts a step together with the edits that finish it. */
 export const MOST_LINES_PER_STEP = 60;
 
 /** Told to the agent with each prompt, while someone follows along. */
-export const HOW_TO_WORK = `The user is following this session in AIDE, an app that shows each change before it is made and waits until they have read it. They want to learn from every step. While they follow along:
+export const HOW_TO_WORK = `The user is following this session in AIDE, an app that shows each step before it is made and waits until they have read it. They want to learn from every step. While they follow along:
 - File changes are made with the Edit and Write tools. Changes made through shell commands can't be shown before they happen.
-- Each change is one small step: a single function, component or block, about 40 lines at most. A new file starts with its smallest useful piece and grows through later edits.
-- Right before each change comes a short note in this form, in plain words and in the user's language, keeping the two labels in English:
-What: one sentence on what this piece does.
+- Each step is one small idea: a single function, component or block, about 40 lines at most, together with the little it needs to work, such as its import, its type and its test. A new file starts with its smallest useful piece and grows through later steps.
+- Each step starts with a short note in this form, in plain words and in the user's language, keeping the two labels in English:
+What: one sentence on what this step does.
 Why: one sentence on why it is needed now. A concept that may be new to a learner is explained in a few words.
-- The user presses Next in AIDE to let a change go ahead, so there is no need to ask for confirmation in the conversation.`;
+- The change that carries the idea comes right after the note, and the small changes that finish it follow without a note of their own. AIDE stops at each note, so the next idea always starts with a new one.
+- The user presses Next in AIDE to let a step go ahead, so there is no need to ask for confirmation in the conversation.`;
 
 export const askForSmaller = (lines: number) =>
-  `AIDE held this change back because it touches ${lines} lines at once, and the user reads every change before it is made. Split it into steps of one function, component or block each, about 40 lines at most, starting with the smallest piece that makes sense by itself. Say What and Why before each one. If it can't sensibly be split, send the same change again and it will be shown as it is.`;
+  `AIDE held this change back because it touches ${lines} lines at once, and the user reads each step before it is made. Split it into steps of one function, component or block each, about 40 lines at most, starting with the smallest piece that makes sense by itself. Say What and Why before each one. If it can't sensibly be split, send the same change again and it will be shown as it is.`;

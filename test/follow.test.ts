@@ -35,9 +35,18 @@ function report(event: string, fields: object = {}, cwd = project) {
   return { reply, waiting: () => !settled, interrupt: () => process.kill(-child.pid!, 'SIGKILL') };
 }
 const say = (text: string) => report('MessageDisplay', { message_id: `m${++calls}`, index: 0, final: true, delta: text }).reply;
-const use = (tool_name: string, tool_input: object, cwd?: string) => report('PreToolUse', { tool_name, tool_input, tool_use_id: `tool-${++calls}` }, cwd);
-const finish = () => report('PostToolUse', { tool_use_id: `tool-${calls}` }).reply;
+let tool = '';
+const use = (tool_name: string, tool_input: object, cwd?: string) =>
+  report('PreToolUse', { tool_name, tool_input, tool_use_id: (tool = `tool-${++calls}`) }, cwd);
+const finish = () => report('PostToolUse', { tool_use_id: tool }).reply;
 const edit = (from: string, to: string) => use('Edit', { file_path: join(project, 'cart.ts'), old_string: from, new_string: to });
+
+/** A step of its own starts with a note. */
+const begin = async (from: string, to: string) => {
+  await finish();
+  await say('What: Does one thing.');
+  return edit(from, to);
+};
 
 const eventually = (check: () => Promise<unknown>) => expect.poll(check, { timeout: 4000 });
 const next = () => page.getByRole('button', { name: /^Next/ });
@@ -85,7 +94,7 @@ it('connects only when asked, and keeps the other settings', async () => {
 
 it('asks for small steps when a prompt comes in', async () => {
   const reply = await report('UserPromptSubmit', { prompt: 'Add a total' }).reply;
-  expect(reply.hookSpecificOutput?.additionalContext).toContain('one small step');
+  expect(reply.hookSpecificOutput?.additionalContext).toContain('one small idea');
   await eventually(() => page.locator('.turn h3').textContent()).toBe('Add a total');
 });
 
@@ -106,8 +115,38 @@ it('holds a change, shows what and why, and lets it go on Next', async () => {
   await eventually(status).toBe('Written');
 });
 
+it('lets the small changes that finish a step follow without a stop', async () => {
+  const test = use('Write', { file_path: join(project, 'cart.test.ts'), content: 'total();\n' });
+  expect((await test.reply).hookSpecificOutput?.permissionDecision).toBe('allow');
+  await finish();
+  expect(await titles()).toEqual(['Adds a total']);
+  await eventually(() => page.locator('.step-file').allTextContents()).toEqual(['TScart.ts+1', 'TScart.test.ts+1']);
+  await page.locator('.step-file').last().click();
+  await eventually(() => page.locator('.path-bar .path').textContent()).toContain('cart.test.ts');
+  expect(await page.locator('.step-details').textContent()).toContain('The checkout needs it.');
+});
+
+it('stops again when a step keeps growing', async () => {
+  const more = use('Write', { file_path: join(project, 'more.ts'), content: 'let a;\n'.repeat(59) });
+  await next().waitFor();
+  expect(more.waiting()).toBe(true);
+  await pressNext();
+  await more.reply;
+  await finish();
+});
+
+it('waits for a note that arrives late', async () => {
+  const step = edit('  add() {}\n', '  add() {}\n  late() {}\n');
+  await page.waitForTimeout(100);
+  await say('What: Comes in late.');
+  await next().waitFor();
+  expect((await titles()).at(-1)).toBe('Comes in late');
+  await pressNext();
+  await step.reply;
+});
+
 it('sends a question to a copy of the conversation that can only read', async () => {
-  const step = edit('  add() {}\n', '  add() {}\n  count() {}\n');
+  const step = await begin('  add() {}\n', '  add() {}\n  count() {}\n');
   await next().waitFor();
   await page.locator('.step-code .modified .view-line', { hasText: 'count' }).click({ clickCount: 3 });
   await page.getByPlaceholder('Ask about line 3').fill('What is this?');
@@ -134,7 +173,7 @@ it('sends a change back when it is too big, but only once', async () => {
 });
 
 it('never lets a step go that is not on screen', async () => {
-  const step = edit('  add() {}\n', '  add() {}\n  last() {}\n');
+  const step = await begin('  add() {}\n', '  add() {}\n  last() {}\n');
   await next().waitFor();
   await page.locator('.step-title').first().click();
   await page.getByRole('button', { name: /^Go to the waiting step/ }).waitFor();
@@ -158,7 +197,7 @@ it('holds shell commands that write files, without approving them', async () => 
 });
 
 it('notices when the agent is interrupted', async () => {
-  const step = edit('  add() {}\n', '  gone() {}\n');
+  const step = await begin('  add() {}\n', '  gone() {}\n');
   await next().waitFor();
   step.interrupt();
   await eventually(() => next().count()).toBe(0);
@@ -171,10 +210,11 @@ it('leaves other projects and planning alone', async () => {
   expect(await use('Write', { file_path, content: 'x' }).reply).toEqual({});
   const plan = report('PreToolUse', { tool_name: 'Write', tool_input: { file_path: join(project, 'p.md'), content: 'x' }, tool_use_id: 'plan', permission_mode: 'plan' });
   expect(await plan.reply).toEqual({});
+  await report('PostToolUse', { tool_use_id: 'plan' }).reply;
 });
 
 it('goes back to the open file when someone picks one', async () => {
-  const step = edit('  add() {}\n', '  add() {}\n  more() {}\n');
+  const step = await begin('  add() {}\n', '  add() {}\n  more() {}\n');
   await next().waitFor();
   await page.locator('.tree-row').filter({ hasText: 'cart.ts' }).click();
   await eventually(() => page.locator('.step-code').count()).toBe(0);
@@ -194,7 +234,7 @@ it('comes back to the same place in a file after a step', async () => {
   await page.locator('.picker input').fill('long.ts:200');
   await page.keyboard.press('Enter');
   await eventually(code).toContain('line200;');
-  const step = edit('  add() {}\n', '  add() {}\n  back() {}\n');
+  const step = await begin('  add() {}\n', '  add() {}\n  back() {}\n');
   await pressNext();
   await step.reply;
   await page.locator('.tab-label', { hasText: 'long.ts' }).click();
@@ -213,7 +253,7 @@ it('puts the settings back when disconnected', async () => {
 });
 
 it('releases a waiting step when AIDE closes, and stays silent afterwards', async () => {
-  const step = edit('  add() {}\n', '  add() {}\n  bye() {}\n');
+  const step = await begin('  add() {}\n', '  add() {}\n  bye() {}\n');
   await next().waitFor();
   expect(problems).toEqual([]);
   await app.close();

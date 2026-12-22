@@ -2,6 +2,7 @@ import { realpathSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { basename, dirname, join, relative, sep } from 'node:path';
 import type { FollowState, Step, StepText, Turn } from '@shared/follow';
+import { readNote } from '@shared/note';
 import { decodeText } from './decode';
 import type { HookEvent } from './hookServer';
 import { toPosix } from './paths';
@@ -9,6 +10,8 @@ import { askForSmaller, countChanges, describeTool, editedFile, HOW_TO_WORK, isE
 
 const MOST_TURNS = 30;
 const LARGEST_FILE = 2 * 1024 * 1024;
+/** How long to wait for a note that is still on its way, before an edit counts as part of the step before it. */
+const NOTE_MS = 300;
 
 const GO_AHEAD = { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow' } };
 const context = (additionalContext: string) => ({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext } });
@@ -39,6 +42,8 @@ interface Conversation {
   promptId: string;
   /** What the agent said since its last step. */
   said: Said[];
+  /** The step someone let through last. The edits that finish it may follow, until it has too many lines. */
+  open?: { id: string; lines: number };
 }
 
 interface Details {
@@ -86,7 +91,23 @@ export class Follower {
   next(id: string): void {
     const step = this.steps().find((one) => one.id === id);
     // The person has just read this exact change, so Claude Code doesn't need to ask about it again.
-    if (step) this.release(step, step.kind === 'edit' ? GO_AHEAD : {});
+    if (!step) return;
+    const details = this.details.get(id);
+    if (step.kind === 'edit' && details?.release) {
+      details.conversation.open = { id, lines: (step.added ?? 0) + (step.removed ?? 0) };
+    }
+    this.release(step, step.kind === 'edit' ? GO_AHEAD : {});
+  }
+
+  /** An edit without a note of its own finishes the step before it. Next has let that step through. */
+  private async finishes(conversation: Conversation, lines: number): Promise<string | undefined> {
+    const starts = () => readNote(inOrder(conversation.said)).what !== '';
+    const { open } = conversation;
+    if (!open || open.lines + lines > MOST_LINES_PER_STEP || starts()) return undefined;
+    await new Promise((done) => setTimeout(done, NOTE_MS));
+    if (starts() || conversation.open !== open) return undefined;
+    open.lines += lines;
+    return open.id;
   }
 
   /** Lets go of everything, when the project closes. */
@@ -133,6 +154,13 @@ export class Follower {
         step.status = 'sent-back';
         this.add(step, conversation, preview);
         return refuse(askForSmaller(added + removed));
+      }
+      if (this.pausing && event.permission_mode !== 'plan') {
+        const finished = await this.finishes(conversation, added + removed);
+        if (finished) {
+          this.add({ ...step, finishes: finished }, conversation, preview);
+          return GO_AHEAD;
+        }
       }
     } else {
       const what = isEdit(tool)
@@ -261,6 +289,7 @@ export class FollowHub {
       conversation.prompt = typed ? (event.prompt ?? '') : null;
       conversation.promptId = event.prompt_id ?? crypto.randomUUID();
       conversation.said = [];
+      delete conversation.open;
     }
     return conversation;
   }

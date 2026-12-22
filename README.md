@@ -3,7 +3,7 @@
 A quiet desktop IDE for watching and learning what your coding agent does. You keep prompting in your own
 agent app; AIDE is the screen next to it.
 
-It opens a project of any size and shows it. With Claude Code connected, it also shows each change before it is
+It opens a project of any size and shows it. With Claude Code connected, it also shows each step before it is
 made, with a note on what it does and why, and Claude Code waits until you press Next. AIDE never changes your
 project's files.
 
@@ -58,7 +58,8 @@ the hooks do nothing. **File > Disconnect Claude Code** takes them out again.
 | `steps.ts` | Works out the file after an edit, and holds the text that asks for small steps |
 | `ask.ts` | Sends a question to a copy of the conversation, which can only read files |
 
-- Next approves the edit on screen, so Claude Code doesn't ask again. Your own deny and ask rules still apply.
+- A step is one function, component or block. It starts with a note, and Claude Code waits at each one.
+- Next approves the edit on screen, and the edits without a note of their own that finish the step, such as an import or a test. Past 60 lines together, the next one waits again. Your own deny and ask rules still apply.
 - A change of more than 60 lines is sent back once per file and prompt, with a request for smaller steps.
 - It works with Claude Code in a terminal and in the Claude desktop app. Questions also need the `claude` command, installed and signed in, because the desktop app keeps its own copy to itself.
 - Shell commands that seem to write files are held too. Next lets them go on to Claude Code's own permission check.
