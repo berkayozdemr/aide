@@ -4,8 +4,9 @@ import { attachEditor, showDocument } from './documents';
 import { Icon } from './icons';
 import { keys } from './keys';
 import { languageLabel, languageOf } from './languages';
-import { StepView } from './StepView';
+import { StepBar, StepView } from './StepView';
 import { useStore, type FileInfo } from './store';
+import { slideIn, useGlide } from './motion';
 import { formatSize, nameOf, tabHints } from './text';
 
 export function CodePane() {
@@ -13,22 +14,27 @@ export function CodePane() {
   const info = useStore((state) => (state.active ? state.files.get(state.active) : undefined));
   // A step's change covers the open file until someone picks a file.
   const change = useStore((state) => state.step?.text);
-  if (change) {
-    return (
-      <main className="code-pane">
-        <TabStrip />
-        <StepView change={change} />
-      </main>
-    );
-  }
+  const stage = useRef<HTMLDivElement>(null);
+  const covered = !!change;
+  const shown = change?.path ?? active;
+  const last = useRef(shown);
+  useLayoutEffect(() => {
+    const before = last.current;
+    last.current = shown;
+    // A step fades in by itself, on top of what is here.
+    if (covered || before === shown) return;
+    const places = [before, shown].map((path) => useStore.getState().tabs.findIndex((tab) => tab.path === path));
+    slideIn(stage.current!, places.includes(-1) ? 0 : Math.sign(places[1]! - places[0]!));
+  }, [shown, covered]);
   return (
     <main className="code-pane">
       <TabStrip />
-      {active && info && <PathBar path={active} info={info} />}
-      <div className="stage">
-        <Editor visible={info?.kind === 'text'} />
-        {!active && <NothingOpen />}
-        {active && info && info.kind !== 'text' && <Preview path={active} info={info} />}
+      {change ? <StepBar change={change} /> : active && info && <PathBar path={active} info={info} />}
+      <div className="stage" ref={stage}>
+        <Editor visible={info?.kind === 'text'} covered={covered} />
+        {!change && !active && <NothingOpen />}
+        {!change && active && info && info.kind !== 'text' && <Preview path={active} info={info} />}
+        {change && <StepView change={change} />}
       </div>
     </main>
   );
@@ -46,6 +52,7 @@ function TabStrip() {
   useEffect(() => {
     strip.current?.querySelector('[data-active]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [active, tabs]);
+  useGlide(strip, tabs);
 
   return (
     <div className="tab-strip drag">
@@ -69,6 +76,7 @@ function TabStrip() {
         {tabs.map(({ path, preview }) => (
           <div
             key={path}
+            data-glide={path}
             className="tab"
             data-active={path === active || undefined}
             data-preview={preview || undefined}
@@ -112,7 +120,7 @@ function PathBar({ path, info }: { path: string; info: FileInfo }) {
   const cut = info.kind === 'text' && info.shown < info.size;
   return (
     <div className="path-bar">
-      <Path path={path} />
+      <Path key={path} path={path} />
       {cut && (
         <span className="cut">
           Showing the first {formatSize(info.shown)} of {formatSize(info.size)}
@@ -137,7 +145,7 @@ export function Path({ path }: { path: string }) {
   );
 }
 
-function Editor({ visible }: { visible: boolean }) {
+function Editor({ visible, covered }: { visible: boolean; covered: boolean }) {
   const container = useRef<HTMLDivElement>(null);
   const active = useStore((state) => state.active);
   const target = useStore((state) => state.target);
@@ -147,7 +155,7 @@ function Editor({ visible }: { visible: boolean }) {
     showDocument(visible ? active : null, target ?? undefined);
   }, [visible, active, target]);
 
-  return <div ref={container} className="editor" hidden={!visible} />;
+  return <div ref={container} className="editor file-code" hidden={!visible} data-covered={covered || undefined} />;
 }
 
 function NothingOpen() {

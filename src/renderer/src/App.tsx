@@ -1,4 +1,4 @@
-import { useEffect, useState, type DragEvent } from 'react';
+import { useEffect, useState, type CSSProperties, type DragEvent } from 'react';
 import { openFolder, runCommand } from './actions';
 import { CodePane } from './CodePane';
 import { FileTree } from './FileTree';
@@ -33,44 +33,42 @@ function Workspace() {
   const stepsOpen = useStore((state) => state.stepsOpen);
 
   return (
-    <div className="workspace" data-sidebar={sidebarOpen ? 'open' : 'closed'}>
-      {sidebarOpen && (
-        <aside className="sidebar" style={{ width }}>
-          <div className="sidebar-top drag">
-            <button
-              className="icon-button"
-              aria-label="Files"
-              title={`Files  ${keys('E', true)}`}
-              aria-pressed={sidebar === 'files'}
-              onClick={() => useStore.setState({ sidebar: 'files' })}
-            >
-              <Icon name="files" />
-            </button>
-            <button
-              className="icon-button"
-              aria-label="Search project"
-              title={`Search project  ${keys('F', true)}`}
-              aria-pressed={sidebar === 'search'}
-              onClick={() => runCommand('search')}
-            >
-              <Icon name="search" />
-            </button>
-          </div>
+    <div className="workspace" data-sidebar={sidebarOpen ? 'open' : 'closed'} data-steps={stepsOpen ? 'open' : 'closed'}>
+      <aside className="sidebar" style={{ '--width': `${width}px` } as CSSProperties} inert={!sidebarOpen}>
+        <div className="sidebar-top drag">
           <button
-            className="project-name"
-            title={`${project.root}\nSwitch project`}
-            onClick={() => useStore.setState({ picker: 'projects' })}
+            className="icon-button"
+            aria-label="Files"
+            title={`Files  ${keys('E', true)}`}
+            aria-pressed={sidebar === 'files'}
+            onClick={() => useStore.setState({ sidebar: 'files' })}
           >
-            <span>{project.name}</span>
-            <Icon name="chevron" />
+            <Icon name="files" />
           </button>
-          {sidebar === 'files' ? <FileTree /> : <SearchPanel />}
-          <SidebarEdge width={width} />
-        </aside>
-      )}
+          <button
+            className="icon-button"
+            aria-label="Search project"
+            title={`Search project  ${keys('F', true)}`}
+            aria-pressed={sidebar === 'search'}
+            onClick={() => runCommand('search')}
+          >
+            <Icon name="search" />
+          </button>
+        </div>
+        <button
+          className="project-name"
+          title={`${project.root}\nSwitch project`}
+          onClick={() => useStore.setState({ picker: 'projects' })}
+        >
+          <span>{project.name}</span>
+          <Icon name="chevron" />
+        </button>
+        {sidebar === 'files' ? <FileTree /> : <SearchPanel />}
+        <SidebarEdge width={width} />
+      </aside>
       <div className="main">
         <CodePane />
-        {stepsOpen && <StepsPanel />}
+        <StepsPanel open={stepsOpen} />
       </div>
     </div>
   );

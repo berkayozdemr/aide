@@ -4,8 +4,8 @@ A quiet desktop IDE for watching and learning what your coding agent does. You k
 agent app; AIDE is the screen next to it.
 
 It opens a project of any size and shows it. With Claude Code connected, it also shows each change before it is
-made, with a note on what it does and why, and Claude Code waits until you press Next. AIDE never changes your
-project's files.
+made. The code is typed out letter by letter, the way a person would write it, with a note on what it does and why,
+and Claude Code waits until you press Next. AIDE never changes your project's files.
 
 ## Run it
 
@@ -32,7 +32,7 @@ You need Node 22.12 or later.
 | ⌘F, ⇧⌘F | Find in file, search project |
 | ⌘B | Show or hide the sidebar |
 | ⌘J | Show or hide the steps |
-| ⌘↵ | Next: let the waiting step go ahead |
+| ⌘↵ | Show the rest of a change that is being typed. Then Next: let the waiting step go ahead |
 | ⌘W | Close tab |
 | ⇧⌘], ⇧⌘[ | Next tab, previous tab |
 | ⌘+, ⌘-, ⌘0 | Text size |
@@ -65,7 +65,25 @@ the hooks do nothing. **File > Disconnect Claude Code** takes them out again.
 - If a hold lasts 24 hours, or AIDE quits, Claude Code carries on by its normal rules.
 - Steps are kept in memory, so they are gone when you close the project.
 
-What keeps it fast in large projects:
+### Typing and motion
+
+Claude Code hands over a change in one piece. AIDE puts the finished text in the editor, hides it, and lets it appear at
+the pace of someone typing, so the colors are right from the first letter. Stopping halfway just shows the rest.
+
+| File in `src/renderer/src` | What it does |
+| --- | --- |
+| `rhythm.ts` | Decides when each letter lands: about 30 a second, and faster for long changes, so none takes over 20 seconds |
+| `typist.ts` | Hides what isn't typed yet, moves the caret and counts the line numbers up |
+| `stepEditor.ts` | Shows a step with its new and removed lines, and keeps the caret in sight |
+| `motion.ts` | Page changes, slides and scrolling. Everything else that moves is in `styles.css` |
+
+- Next only approves a change that is on screen in full. Holding the keys down doesn't count as a second press.
+- With "Pause at each change" off, changes are typed one after another. The typing speeds up when Claude Code gets ahead.
+- A change another program makes to the open file is typed too, if you can see that place.
+- With "Reduce motion" on in the system settings, nothing is typed and nothing moves.
+
+### Large projects
+
 
 - Folders are read when you open them, and only the rows on screen are drawn.
 - File names are matched in a background worker.

@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSy
 import { join } from 'node:path';
 import type { ElectronApplication, Page } from 'playwright-core';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { launch } from '../scripts/drive.mjs';
+import { launch, typedText } from '../scripts/drive.mjs';
 
 /**
  * Follows a stand-in for Claude Code: it runs the hooks that AIDE put in the settings, the way Claude Code would.
@@ -41,14 +41,23 @@ const edit = (from: string, to: string) => use('Edit', { file_path: join(project
 
 const eventually = (check: () => Promise<unknown>) => expect.poll(check, { timeout: 4000 });
 const next = () => page.getByRole('button', { name: /^Next/ });
+const showAll = () => page.locator('.steps').getByRole('button', { name: /^Show it all/ });
+const code = () => typedText(page.locator('.step-code[data-ready] .modified .view-lines').last());
 const status = () => page.locator('.path-bar .facts').textContent();
 const titles = () => page.locator('.step-name').allTextContents();
-/** AIDE ignores Next for a moment after a step appears. */
+/** Next shows up when the change is typed, and does nothing for a moment after that. */
 const pressNext = async () => {
+  if (await showAll().count()) await showAll().click({ timeout: 1000 }).catch(() => {});
   await next().waitFor();
   await page.waitForTimeout(400);
   await next().click();
 };
+/** The shortcut for Next, as it comes from the keyboard. */
+const pressKeys = (...more: 'isautorepeat'[]) =>
+  app.evaluate(({ BrowserWindow }, more) => {
+    const { webContents } = BrowserWindow.getAllWindows()[0]!;
+    webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Enter', modifiers: ['control', ...more] });
+  }, more);
 
 beforeAll(async () => {
   for (const folder of [project, join(box, '.claude'), join(box, 'bin'), join(box, 'elsewhere')]) mkdirSync(folder);
@@ -147,6 +156,56 @@ it('never lets a step go that is not on screen', async () => {
   expect((await step.reply).hookSpecificOutput?.permissionDecision).toBe('allow');
 });
 
+it('types a change letter by letter, and only lets it go when all of it is there', async () => {
+  const step = edit('  add() {}\n', '  add() {}\n  remove(item: string): void {}\n');
+  await page.locator('.typing-caret').waitFor();
+  expect(await next().count()).toBe(0);
+  const seen = new Set<string>();
+  while (seen.size < 5) seen.add(/^ {2}rem.*$/m.exec(await code())?.[0] ?? '');
+  for (const line of seen) expect('  remove(item: string): void {}'.startsWith(line)).toBe(true);
+  // The first press puts the rest on screen. Holding the keys down must not approve it, however slowly they repeat.
+  await pressKeys();
+  for (let repeat = 0; repeat < 3; repeat++) {
+    await page.waitForTimeout(450);
+    await pressKeys('isautorepeat');
+  }
+  expect(await code()).toContain('  remove(item: string): void {}');
+  expect(await page.locator('.typing-caret').count()).toBe(0);
+  expect(step.waiting()).toBe(true);
+  await pressKeys();
+  expect((await step.reply).hookSpecificOutput?.permissionDecision).toBe('allow');
+});
+
+it('types only the new part of a line, and can type it again', async () => {
+  const step = edit('class Cart {', 'export class Cart {');
+  await page.locator('.typing-caret').waitFor();
+  await eventually(code).toMatch(/^e\w* ?class Cart {/m);
+  await next().waitFor();
+  await page.getByRole('button', { name: 'Type it again' }).click();
+  await showAll().waitFor();
+  await pressNext();
+  await step.reply;
+});
+
+it('types nothing when a file is written again as it was', async () => {
+  const step = use('Write', { file_path: join(project, 'cart.ts'), content: cart });
+  await next().waitFor({ timeout: 2000 });
+  expect(await code()).toContain('add() {}');
+  expect(await page.locator('.step-code .line-insert').count()).toBe(0);
+  await pressNext();
+  await step.reply;
+});
+
+it('shows a change at once to someone who asked for less motion', async () => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const step = edit('  add() {}\n', '  add() {}\n  still(): void {}\n');
+  await eventually(code).toContain('  still(): void {}');
+  expect(await page.locator('.typing-caret').count()).toBe(0);
+  await pressNext();
+  await step.reply;
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+});
+
 it('holds shell commands that write files, without approving them', async () => {
   const quiet = await use('Bash', { command: 'ls', description: 'List files' }).reply;
   expect(quiet).toEqual({});
@@ -185,6 +244,30 @@ it('goes back to the open file when someone picks one', async () => {
   expect(await step.reply).toEqual({});
   expect(await edit('  add() {}\n', '  add() {}\n  free() {}\n').reply).toEqual({});
   await eventually(() => page.locator('.step[data-shown]').textContent()).toContain('cart.ts');
+});
+
+it('types every change in turn when the agent does not wait', async () => {
+  await eventually(() => page.locator('.typing-caret').count()).toBe(0);
+  const names = ['first', 'second', 'third'];
+  for (const name of names) await edit('  add() {}\n', `  add() {}\n  ${name}() {}\n`).reply;
+  const order: string[] = [];
+  await expect
+    .poll(async () => {
+      const typed = names.find((name) => order.at(-1) !== name && !order.includes(name));
+      if (typed && (await code()).includes(`${typed}() {}`)) order.push(typed);
+      return order;
+    }, { timeout: 9000, interval: 50 })
+    .toHaveLength(3);
+});
+
+it('leaves someone alone who looks at a file while the agent goes on', async () => {
+  await eventually(() => page.locator('.typing-caret').count()).toBe(0);
+  for (const name of ['fourth', 'fifth', 'sixth']) await edit('  add() {}\n', `  add() {}\n  ${name}() {}\n`).reply;
+  await page.locator('.typing-caret').waitFor();
+  await page.locator('.tree-row').filter({ hasText: 'cart.ts' }).click();
+  await finish();
+  await page.waitForTimeout(1200);
+  expect(await page.locator('.step-code').count()).toBe(0);
   await page.getByRole('switch').click();
 });
 

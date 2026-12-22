@@ -15,8 +15,11 @@
   --marker: light-dark(#ffd23f, #d9b32f);
   --marker-soft: light-dark(#ffe98f, #4a4223);
   --focus: light-dark(#1f4fbf, #8fb2ff);
+  /* How everything slows down when it moves. Most things take 280ms. motion.ts uses the same numbers. */
+  --smooth: cubic-bezier(0.32, 0.72, 0, 1);
   --code: 'JetBrains Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
   --top: 44px;
+  interpolate-size: allow-keywords;
 
   font: 13px/1.4 -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Inter', system-ui, sans-serif;
   color: var(--ink);
@@ -49,6 +52,19 @@ input {
 button {
   text-align: left;
   -webkit-app-region: no-drag;
+}
+.icon-button,
+.primary {
+  transition:
+    scale 160ms var(--smooth),
+    color 120ms,
+    background-color 120ms;
+}
+.icon-button:active {
+  scale: 0.88;
+}
+.primary:active {
+  scale: 0.975;
 }
 ul {
   list-style: none;
@@ -85,8 +101,10 @@ mark {
 
 .app {
   height: 100%;
+  overflow: clip;
 }
 .app[data-dropping]::after {
+  animation: appear 140ms;
   content: 'Drop a folder to open it';
   position: fixed;
   inset: 0;
@@ -101,11 +119,13 @@ mark {
 .workspace {
   display: flex;
   height: 100%;
+  overflow: clip;
 }
 .main {
   flex: 1;
   min-width: 0;
   display: flex;
+  overflow: clip;
 }
 
 .icon-button {
@@ -131,8 +151,18 @@ mark {
   flex: none;
   display: flex;
   flex-direction: column;
+  width: var(--width);
   min-width: 0;
   background: var(--side);
+  transition: margin-left 340ms var(--smooth);
+}
+/* Out of reach once it is out of sight. It comes back at once, so the keyboard can go there right away. */
+[data-sidebar='closed'] > .sidebar {
+  margin-left: calc(-1 * var(--width));
+  visibility: hidden;
+  transition:
+    margin-left 340ms var(--smooth),
+    visibility 0s 340ms;
 }
 .sidebar-top {
   flex: none;
@@ -213,6 +243,7 @@ mark {
   min-height: 0;
   display: flex;
   flex-direction: column;
+  animation: from-left 280ms var(--smooth);
 }
 .collapse {
   position: absolute;
@@ -237,6 +268,32 @@ mark {
   padding-left: calc(var(--depth) * var(--indent) + 24px);
   padding-right: 8px;
   border-radius: 6px;
+  transition:
+    top 280ms var(--smooth),
+    opacity 220ms,
+    translate 280ms var(--smooth);
+}
+@starting-style {
+  [data-unfolding] > .tree-row {
+    opacity: 0;
+    translate: 0 -8px;
+  }
+}
+/* The open file's row is a clean strip of highlighter, which slides to the next file. */
+.tree-marker {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  border-radius: 6px;
+  background: var(--marker-soft);
+  transition:
+    top 280ms var(--smooth),
+    opacity 220ms;
+}
+@starting-style {
+  .tree-marker {
+    opacity: 0;
+  }
 }
 /* One hairline per open folder above this row, drawn only while the pointer is in the sidebar. */
 .sidebar:hover .tree-row::before {
@@ -246,7 +303,6 @@ mark {
   width: calc(var(--depth) * var(--indent));
   background: repeating-linear-gradient(to right, var(--line) 0 1px, transparent 1px var(--indent));
 }
-/* The open file's row is a clean strip of highlighter. */
 .sidebar .tree-row[data-active]::before {
   content: none;
 }
@@ -256,7 +312,7 @@ mark {
   color: var(--ink-3);
 }
 .twist .icon {
-  transition: transform 90ms ease-out;
+  transition: transform 280ms var(--smooth);
 }
 .twist[data-open] .icon {
   transform: rotate(90deg);
@@ -297,7 +353,7 @@ mark {
 }
 .tree-row[data-active] {
   color: var(--ink);
-  background: var(--marker-soft);
+  background: none;
 }
 .tree:focus-visible .tree-row[data-cursor] {
   outline: 2px solid var(--focus);
@@ -311,6 +367,7 @@ mark {
   min-height: 0;
   display: flex;
   flex-direction: column;
+  animation: from-right 280ms var(--smooth);
 }
 .search-box {
   flex: none;
@@ -433,11 +490,16 @@ input::placeholder {
   align-items: center;
   height: var(--top);
   padding: 0 6px;
+  transition: padding-left 340ms var(--smooth);
+}
+.tab-strip > .icon-button {
+  animation: appear 240ms;
 }
 :root[data-platform='darwin'] [data-sidebar='closed'] .tab-strip {
   padding-left: 82px;
 }
 .tabs {
+  position: relative;
   display: flex;
   height: 100%;
   min-width: 0;
@@ -450,6 +512,7 @@ input::placeholder {
   display: flex;
   align-items: center;
   color: var(--ink-3);
+  transition: color 120ms;
   -webkit-app-region: no-drag;
 }
 .tab-label {
@@ -482,15 +545,29 @@ input::placeholder {
 .tab[data-missing] .tab-label span {
   text-decoration: line-through;
 }
-.tab[data-active]::after {
+.tab[data-active] {
+  anchor-name: --open-tab;
+}
+/* One line for all tabs. It slides to the tab that is open. */
+.tabs:has([data-active])::after {
   content: '';
   position: absolute;
-  left: 14px;
-  right: 22px;
+  position-anchor: --open-tab;
+  left: calc(anchor(left) + 14px);
+  right: calc(anchor(right) + 22px);
   bottom: 7px;
   height: 3px;
   border-radius: 2px;
   background: var(--marker);
+  transition:
+    left 340ms var(--smooth),
+    right 340ms var(--smooth),
+    opacity 200ms;
+}
+@starting-style {
+  .tabs:has([data-active])::after {
+    opacity: 0;
+  }
 }
 .tab-close {
   position: absolute;
@@ -533,6 +610,10 @@ input::placeholder {
   overflow: hidden;
   text-overflow: ellipsis;
   user-select: text;
+  animation: appear 220ms;
+}
+.path-bar .icon-button {
+  margin: 0 -8px 0 -18px;
 }
 .path-folder::after {
   content: '/';
@@ -556,6 +637,7 @@ input::placeholder {
   position: relative;
   flex: 1;
   min-height: 0;
+  overflow: clip;
 }
 .editor {
   position: absolute;
@@ -565,6 +647,57 @@ input::placeholder {
   display: block;
   visibility: hidden;
 }
+/* The file stays in sight until the step on top of it has faded in. */
+.file-code[data-covered] {
+  visibility: hidden;
+  transition: visibility 0s 400ms;
+}
+.step-code {
+  visibility: hidden;
+  opacity: 0;
+  background: var(--paper);
+}
+.step-code[data-ready] {
+  visibility: visible;
+  opacity: 1;
+  transition: opacity 180ms ease-out;
+}
+/* The scrollbar would light up with every line that is typed. */
+.step-code[data-typing] .scrollbar {
+  opacity: 0 !important;
+}
+/* Letters that are not typed yet. They take no room, but keep a place, so the editor still knows where the caret goes. */
+.untyped {
+  font-size: 0;
+  letter-spacing: 0;
+}
+.typing-caret {
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--ink);
+  transition: left 35ms linear;
+}
+/* Old code looks like the rest of the file until the typing gets to it. */
+.step-code .line-delete,
+.step-code .inline-deleted-margin-view-zone,
+.step-code .char-delete,
+.step-code .delete-sign {
+  transition:
+    background-color 200ms,
+    opacity 200ms;
+}
+.step-code[data-typing] .line-delete:not(.gone),
+.step-code[data-typing] .line-delete:not(.gone) .char-delete,
+.step-code[data-typing] .inline-deleted-margin-view-zone:not(.gone) {
+  background-color: transparent;
+}
+.step-code[data-typing] .inline-deleted-margin-view-zone:not(.gone) .delete-sign {
+  opacity: 0 !important;
+}
+.being-typed {
+  background: var(--marker-soft);
+}
 .target-mark {
   background: var(--marker-soft);
   border-radius: 2px;
@@ -572,6 +705,29 @@ input::placeholder {
 .just-changed {
   background: var(--marker-soft);
   animation: settle 6s ease-in forwards;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+@keyframes from-left {
+  from {
+    opacity: 0;
+    translate: -12px 0;
+  }
+}
+@keyframes from-right {
+  from {
+    opacity: 0;
+    translate: 12px 0;
+  }
 }
 @keyframes settle {
   0%,
@@ -594,6 +750,7 @@ input::placeholder {
   gap: 14px;
   padding: 0 24px 60px;
   color: var(--ink-3);
+  animation: rise 280ms var(--smooth);
 }
 .nothing-open li button {
   display: flex;
@@ -645,6 +802,14 @@ input::placeholder {
   display: flex;
   flex-direction: column;
   border-left: 1px solid var(--line);
+  transition: margin 340ms var(--smooth);
+}
+[data-steps='closed'] .steps {
+  margin-right: -340px;
+  visibility: hidden;
+  transition:
+    margin 340ms var(--smooth),
+    visibility 0s 340ms;
 }
 .steps p,
 .steps small,
@@ -688,6 +853,7 @@ input::placeholder {
   height: 16px;
   border-radius: 8px;
   background: color-mix(in srgb, var(--ink) 24%, transparent);
+  transition: background-color 180ms;
 }
 .switch input::after {
   content: '';
@@ -697,7 +863,7 @@ input::placeholder {
   height: 12px;
   border-radius: 50%;
   background: var(--paper);
-  transition: translate 90ms ease-out;
+  transition: translate 180ms var(--smooth);
 }
 .switch input:checked {
   background: var(--ink);
@@ -716,6 +882,7 @@ input::placeholder {
   gap: 16px;
   padding: 12px 16px;
   line-height: 1.5;
+  animation: rise 280ms var(--smooth);
 }
 
 .turns {
@@ -724,6 +891,15 @@ input::placeholder {
   overflow: hidden auto;
   padding: 4px 16px 16px;
   scrollbar-width: thin;
+}
+.turn > h3,
+.turn > .prose,
+.looks,
+.working,
+.step,
+.question,
+.steps-foot {
+  animation: rise 280ms var(--smooth);
 }
 .turn + .turn {
   margin-top: 24px;
@@ -763,6 +939,14 @@ input::placeholder {
 .working {
   padding: 6px 0 0 24px;
 }
+.working[data-busy] {
+  animation: breathe 1.6s ease-in-out infinite alternate;
+}
+@keyframes breathe {
+  from {
+    opacity: 0.45;
+  }
+}
 .question .working {
   padding: 0;
 }
@@ -776,6 +960,7 @@ input::placeholder {
   width: 100%;
   line-height: 1.45;
   color: var(--ink-2);
+  transition: color 160ms;
 }
 .step-title:hover,
 .step[data-shown] .step-title {
@@ -806,9 +991,38 @@ input::placeholder {
   height: 9px;
   border-radius: 50%;
 }
+.step[data-status='waiting'] .mark::before,
+.step[data-status='waiting'] .mark::after {
+  grid-area: 1 / 1;
+}
 .step[data-status='waiting'] .mark::before {
+  z-index: 1;
   background: var(--marker);
-  outline: 3px solid var(--marker-soft);
+}
+.step[data-status='waiting'] .mark::after {
+  content: '';
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--marker-soft);
+  animation: ring 1.1s ease-in-out infinite alternate;
+}
+@keyframes ring {
+  from {
+    scale: 0.7;
+  }
+  to {
+    scale: 1.15;
+  }
+}
+.mark .icon-check path {
+  stroke-dasharray: 16;
+  animation: draw 320ms ease-out;
+}
+@keyframes draw {
+  from {
+    stroke-dashoffset: 16;
+  }
 }
 .step[data-status='running'] .mark::before {
   border: 1.5px solid var(--ink-3);
@@ -832,11 +1046,27 @@ input::placeholder {
 .step > .step-aside {
   margin-left: 24px;
 }
+.step-fold {
+  overflow: clip;
+  transition:
+    height 280ms var(--smooth),
+    opacity 200ms;
+}
+.step-fold[data-folding] {
+  height: 0;
+  opacity: 0;
+}
+@starting-style {
+  .step-fold {
+    height: 0;
+    opacity: 0;
+  }
+}
 .step-details {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  margin: 10px 0 6px 24px;
+  padding: 10px 0 6px 24px;
 }
 .step-details h4 {
   margin: 0 0 2px;
@@ -917,9 +1147,15 @@ input::placeholder {
 .primary.next {
   justify-content: space-between;
 }
-.facts[data-waiting] {
+.path-bar .facts {
+  margin-right: -7px;
   padding: 1px 7px;
   border-radius: 4px;
+  transition:
+    color 240ms,
+    background-color 240ms;
+}
+.facts[data-waiting] {
   color: var(--ink);
   background: var(--marker-soft);
 }
@@ -934,6 +1170,9 @@ input::placeholder {
     height: 46%;
     border-left: 0;
     border-top: 1px solid var(--line);
+  }
+  [data-steps='closed'] .steps {
+    margin: 0 0 -46vh;
   }
   .main .code-pane {
     min-height: 0;
@@ -953,6 +1192,14 @@ input::placeholder {
   border: 1px solid var(--line);
   border-radius: 11px;
   box-shadow: 0 16px 48px rgb(0 0 0 / 0.2);
+  animation: drop 200ms var(--smooth);
+}
+@keyframes drop {
+  from {
+    opacity: 0;
+    scale: 0.97;
+    translate: 0 -10px;
+  }
 }
 .picker[open] {
   display: flex;
@@ -960,6 +1207,7 @@ input::placeholder {
 }
 .picker::backdrop {
   background: light-dark(rgb(28 32 36 / 0.08), rgb(0 0 0 / 0.35));
+  animation: appear 200ms;
 }
 .picker input {
   flex: none;
@@ -1027,7 +1275,14 @@ input::placeholder {
 .swipe {
   padding: 0 0.18em;
   margin-left: -0.18em;
-  background: linear-gradient(transparent 58%, var(--marker) 58% 92%, transparent 92%);
+  background: linear-gradient(var(--marker) 0 0) no-repeat 0 88% / 100% 34%;
+  /* Drawn from left to right, like a stroke with a highlighter. */
+  animation: swipe 520ms 180ms cubic-bezier(0.6, 0, 0.2, 1) backwards;
+}
+@keyframes swipe {
+  from {
+    background-size: 0 34%;
+  }
 }
 :root .welcome p {
   margin: 10px 0 22px;
@@ -1090,9 +1345,84 @@ input::placeholder {
   opacity: 1;
 }
 
+/* Going from one page to another: the start screen, a project, another project. */
+
+:root:active-view-transition {
+  .sidebar {
+    view-transition-name: sidebar;
+  }
+  .code-pane {
+    view-transition-name: code;
+  }
+  .steps {
+    view-transition-name: steps;
+  }
+  .welcome-body {
+    view-transition-name: welcome;
+  }
+}
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: 380ms;
+  animation-timing-function: var(--smooth);
+}
+::view-transition-new(sidebar):only-child {
+  animation-name: page-from-left;
+}
+::view-transition-old(sidebar):only-child {
+  animation-name: page-to-left;
+}
+::view-transition-new(steps):only-child {
+  animation-name: page-from-right;
+}
+::view-transition-old(steps):only-child {
+  animation-name: page-to-right;
+}
+::view-transition-new(welcome):only-child {
+  animation-name: rise;
+}
+::view-transition-old(welcome):only-child {
+  animation-name: page-away;
+  animation-duration: 180ms;
+}
+@keyframes page-from-left {
+  from {
+    opacity: 0;
+    translate: -60px 0;
+  }
+}
+@keyframes page-to-left {
+  to {
+    opacity: 0;
+    translate: -60px 0;
+  }
+}
+@keyframes page-from-right {
+  from {
+    opacity: 0;
+    translate: 60px 0;
+  }
+}
+@keyframes page-to-right {
+  to {
+    opacity: 0;
+    translate: 60px 0;
+  }
+}
+@keyframes page-away {
+  to {
+    opacity: 0;
+    scale: 0.97;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .twist .icon,
-  .switch input::after {
-    transition: none;
+  *,
+  ::before,
+  ::after,
+  ::backdrop {
+    animation: none !important;
+    transition: none !important;
   }
 }
