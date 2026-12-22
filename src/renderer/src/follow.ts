@@ -1,5 +1,5 @@
 import type { Answer, FollowState, Step } from '@shared/follow';
-import { revealInTree } from './actions';
+import { openFile, revealInTree } from './actions';
 import { calm } from './motion';
 import { useStore } from './store';
 
@@ -34,7 +34,24 @@ export async function loadFollow(): Promise<void> {
 export function receiveFollow(follow: FollowState): void {
   if (!get().project) return;
   set({ follow });
+  void settleNewFile();
   bringNext();
+}
+
+/** Shows a new file in the tree before it exists. Once it is written it has a row like any other, and if it never is, the row goes away. */
+async function settleNewFile(): Promise<void> {
+  const { follow, step, coming } = get();
+  const next = comingIn(follow);
+  if (coming === next) return;
+  const shown = allSteps(follow).find((one) => one.id === step?.id);
+  // Reads the folder first, so the row doesn't blink.
+  if (coming && shown?.path === coming && shown.status === 'done') await revealInTree(coming, true);
+  if (get().coming === coming) set({ coming: comingIn(get().follow) });
+}
+
+function comingIn(follow: FollowState): string | null {
+  const made = allSteps(follow).filter((step) => step.created && (step.status === 'waiting' || step.status === 'running'));
+  return (made.find((step) => step.status === 'waiting') ?? made.at(-1))?.path ?? null;
 }
 
 /** Puts the step on screen that the agent is at. */
@@ -51,7 +68,6 @@ function bringNext(): void {
   }
   if (!next || next.id === brought) return;
   brought = next.id;
-  if (next.status === 'waiting') set({ stepsOpen: true });
   void showStep(next.id, true);
 }
 
@@ -60,9 +76,14 @@ const editsOf = (follow: FollowState) => allSteps(follow).filter((step) => step.
 /** How many changes the agent made since the one that is being typed. */
 export function backlog(): number {
   const { follow, step } = get();
-  if (follow.pausing || step?.id !== brought) return 0;
+  return !step || follow.pausing || step.id !== brought ? 0 : backlogAfter(step.id);
+}
+
+function backlogAfter(id: string): number {
+  const { follow } = get();
+  if (follow.pausing) return 0;
   const edits = editsOf(follow);
-  return edits.length - 1 - edits.findIndex((one) => one.id === brought);
+  return edits.length - 1 - edits.findIndex((one) => one.id === id);
 }
 
 let latest = 0;
@@ -77,10 +98,14 @@ export async function showStep(id: string, bySelf = false): Promise<void> {
   coming = false;
   const step = allSteps(get().follow).find((one) => one.id === id);
   const typing = !!text && !typed.has(id) && !calm() && (bySelf || step?.status === 'waiting');
+  const before = get().step?.text?.path ?? get().active;
+  // The name of the next file is only worth a stop while someone can keep up with the agent.
+  const arrives = typing && bySelf && text.path !== before && backlogAfter(id) < 2;
   // Code takes a moment to get on screen.
   shownAt = text ? Infinity : performance.now();
-  set({ step: { id, text, typing }, selected: null, target: null });
-  if (step?.path && !(step.created && step.status === 'waiting')) void revealInTree(step.path);
+  set({ step: { id, text, typing, arrives }, selected: null, target: null });
+  const never = step?.created && (step.status === 'sent-back' || step.status === 'stopped' || step.status === 'failed');
+  if (step?.path && !never) void revealInTree(step.path);
   // More may have happened in the meantime.
   if (bySelf) bringNext();
 }
@@ -106,13 +131,21 @@ export function finishTyping(): void {
 
 export function typeAgain(): void {
   const { step } = get();
-  if (step?.text) set({ step: { ...step, typing: true } });
+  if (step?.text) set({ step: { ...step, typing: true, arrives: false } });
 }
 
 export function leaveStep(): void {
   latest++;
   lookAway();
   set({ step: null, selected: null });
+}
+
+/** Puts a step away. What it wrote stays on screen, in the file itself. */
+export function closeStep(): void {
+  const { follow, step } = get();
+  const path = step?.text?.path;
+  if (path && allSteps(follow).find((one) => one.id === step.id)?.status === 'done') void openFile(path, { preview: true });
+  else leaveStep();
 }
 
 /** Someone picked something else to look at. Changes the agent made before that don't come up by themselves anymore. */
@@ -143,7 +176,8 @@ export function goOn(): void {
 
 export async function setConnected(on: boolean): Promise<void> {
   const connectError = await aide.setConnected(on);
-  set({ connectError, connected: await aide.isConnected() });
+  const connected = await aide.isConnected();
+  set({ connectError, connected, justConnected: on && connected });
 }
 
 let lastQuestion = 0;

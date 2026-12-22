@@ -30,10 +30,10 @@ function Workspace() {
   const sidebar = useStore((state) => state.sidebar);
   const sidebarOpen = useStore((state) => state.sidebarOpen);
   const width = useStore((state) => state.sidebarWidth);
-  const stepsOpen = useStore((state) => state.stepsOpen);
+  const listOpen = useStore((state) => state.listOpen);
 
   return (
-    <div className="workspace" data-sidebar={sidebarOpen ? 'open' : 'closed'} data-steps={stepsOpen ? 'open' : 'closed'}>
+    <div className="workspace" data-sidebar={sidebarOpen ? 'open' : 'closed'} data-steps={listOpen ? 'open' : 'closed'}>
       <aside className="sidebar" style={{ '--width': `${width}px` } as CSSProperties} inert={!sidebarOpen}>
         <div className="sidebar-top drag">
           <button
@@ -68,7 +68,7 @@ function Workspace() {
       </aside>
       <div className="main">
         <CodePane />
-        <StepsPanel open={stepsOpen} />
+        <StepsPanel open={listOpen} />
       </div>
     </div>
   );

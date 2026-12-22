@@ -23,6 +23,8 @@ export interface Typist {
 }
 
 interface Options {
+  /** How long to show the code as it is before anything moves, in milliseconds. */
+  wait?: number;
   /** How many times faster than normal. Asked again at every frame. */
   speed?: () => number;
   /** Called after each frame with new letters: the caret's line, and the change it is in. */
@@ -38,14 +40,13 @@ type Editor = monaco.editor.ICodeEditor & {
 
 /** More letters than this is a generated file, and nobody would watch that. It shows up at once. */
 const MOST_LETTERS = 40_000;
-/** A look at the code as it is, before anything moves. */
-const BEFORE_MS = 350;
+const WAIT_MS = 350;
 /** A moment for the caret to rest after the last letter. */
 const AFTER_MS = 350;
 /** The longest a frame counts for. A window nobody sees gets no frames, and the typing waits for someone to look. */
 const FRAME_MS = 50;
 
-export function typeOut(code: monaco.editor.ICodeEditor, changes: Change[], { speed, onType, onDone }: Options): Typist {
+export function typeOut(code: monaco.editor.ICodeEditor, changes: Change[], { wait = WAIT_MS, speed, onType, onDone }: Options): Typist {
   const editor = code as Editor;
   const model = editor.getModel()!;
   const stretches = stretchesOf(model, changes);
@@ -118,7 +119,7 @@ export function typeOut(code: monaco.editor.ICodeEditor, changes: Change[], { sp
     else goTo(0, -1);
   }
 
-  let elapsed = -BEFORE_MS;
+  let elapsed = -wait;
   let last: number | undefined;
   const tick = (now: number) => {
     elapsed += Math.min(now - (last ?? now), FRAME_MS) * (speed?.() ?? 1);

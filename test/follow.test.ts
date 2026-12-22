@@ -41,15 +41,19 @@ const edit = (from: string, to: string) => use('Edit', { file_path: join(project
 
 const eventually = (check: () => Promise<unknown>) => expect.poll(check, { timeout: 4000 });
 const next = () => page.getByRole('button', { name: /^Next/ });
-const showAll = () => page.locator('.steps').getByRole('button', { name: /^Show it all/ });
+const showAll = () => page.locator('.cloud').getByRole('button', { name: /^Show it all/ });
 const code = () => typedText(page.locator('.step-code[data-ready] .modified .view-lines').last());
 const status = () => page.locator('.path-bar .facts').textContent();
-const titles = () => page.locator('.step-name').allTextContents();
+const title = () => page.locator('.cloud h3').textContent();
+const row = (name: string) => page.locator('.tree-row').filter({ has: page.getByText(name, { exact: true }) });
 /** Next shows up when the change is typed, and does nothing for a moment after that. */
-const pressNext = async () => {
+const skipTyping = async () => {
   if (await showAll().count()) await showAll().click({ timeout: 1000 }).catch(() => {});
   await next().waitFor();
   await page.waitForTimeout(400);
+};
+const pressNext = async () => {
+  await skipTyping();
   await next().click();
 };
 /**
@@ -90,7 +94,7 @@ afterAll(async () => {
 it('connects only when asked, and keeps the other settings', async () => {
   expect(readFileSync(settings, 'utf8')).toBe(own);
   await page.getByRole('button', { name: 'Connect Claude Code' }).click();
-  await page.getByText('Connected.').waitFor();
+  await page.locator('.cloud').getByText('Connected.').waitFor();
   const now = JSON.parse(readFileSync(settings, 'utf8'));
   expect(now.model).toBe('opus');
   expect(now.hooks.Stop).toHaveLength(2);
@@ -108,9 +112,9 @@ it('holds a change, shows what and why, and lets it go on Next', async () => {
   await finish();
   await say('What: Adds a total.\nWhy: The checkout needs it.');
   const step = edit('  add() {}\n', '  add() {}\n  total() {}\n');
-  await eventually(titles).toEqual(['Adds a total']);
+  await eventually(title).toBe('Adds a total');
   expect(await status()).toBe('Not in the file yet');
-  expect(await page.locator('.step-details').textContent()).toContain('The checkout needs it.');
+  expect(await page.locator('.cloud-body').textContent()).toContain('The checkout needs it.');
   expect(await page.locator('.looks').textContent()).toBe('Looked at cart.ts');
   await eventually(() => page.locator('.step-code .line-insert').count()).toBeGreaterThan(0);
   expect(step.waiting()).toBe(true);
@@ -120,10 +124,92 @@ it('holds a change, shows what and why, and lets it go on Next', async () => {
   await eventually(status).toBe('Written');
 });
 
+it('shows a new file in the left panel before it exists', async () => {
+  const path = 'pages/help/help.html';
+  const step = use('Write', { file_path: join(project, path), content: '<p>Help</p>\n' });
+  await row('help.html').waitFor();
+  expect(await row('help.html').textContent()).toContain('New');
+  expect(await row('help.html').getAttribute('aria-selected')).toBe('true');
+  expect(await page.locator('.file-name').textContent()).toContain('help.htmlNew file');
+  // There is nothing to open yet.
+  await row('help.html').click();
+  await row('pages').click();
+  expect(await status()).toBe('Not created yet');
+  expect(await page.locator('.tab').count()).toBe(0);
+  await pressNext();
+  await step.reply;
+  mkdirSync(join(project, 'pages/help'), { recursive: true });
+  writeFileSync(join(project, path), '<p>Help</p>\n');
+  await finish();
+  await eventually(() => page.locator('.tree-row[data-coming]').count()).toBe(0);
+  expect(await row('help.html').getAttribute('aria-selected')).toBe('true');
+  // Closing the step leaves the file itself.
+  await page.getByRole('button', { name: 'Close this step' }).click();
+  await eventually(() => page.locator('.cloud h3').count()).toBe(0);
+  expect(await page.locator('.tab[data-active]').textContent()).toContain('help.html');
+});
+
+it('takes a new file out of the left panel again when it is never made', async () => {
+  const step = use('Write', { file_path: join(project, 'never.ts'), content: 'let a;\n' });
+  await row('never.ts').waitFor();
+  step.interrupt();
+  await eventually(() => row('never.ts').count()).toBe(0);
+});
+
+it('floats next to the change, never on top of it', async () => {
+  const wide = 'x'.repeat(110);
+  for (const [size, to] of [
+    [[1500, 900], '  add() {}\n  short() {}\n'],
+    [[1100, 800], `  add() {}\n  long = '${wide}';\n`],
+    [[640, 760], `  add() {}\n  long = '${wide}';\n`],
+  ] as const) {
+    await app.evaluate(({ BrowserWindow }, [width, height]) => BrowserWindow.getAllWindows()[0]!.setContentSize(width, height), size);
+    const step = edit('  add() {}\n', to);
+    await showAll().waitFor();
+    await skipTyping();
+    const cloud = (await page.locator('.cloud').boundingBox())!;
+    const stage = (await page.locator('.stage').boundingBox())!;
+    expect(cloud.x).toBeGreaterThanOrEqual(stage.x);
+    expect(cloud.x + cloud.width).toBeLessThanOrEqual(stage.x + stage.width);
+    expect(cloud.y + cloud.height).toBeLessThanOrEqual(stage.y + stage.height);
+    // What is on top in the middle of each new letter is the code.
+    const covered = await page.locator('.step-code[data-ready] .modified .view-line').evaluateAll((lines) =>
+      lines.filter((line) => /short|long|x{9}/.test(line.textContent ?? '')).some((line) => {
+        const { left, right, top, bottom } = line.querySelector('span')!.getBoundingClientRect();
+        return [left + 1, (left + right) / 2, right - 1].some((x) => document.elementFromPoint(x, (top + bottom) / 2)?.closest('.cloud'));
+      }),
+    );
+    expect(covered).toBe(false);
+    await next().click();
+    await step.reply;
+  }
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1280, 820));
+});
+
+it('can be dragged out of the way, until the next step', async () => {
+  const step = edit('  add() {}\n', '  add() {}\n  drag() {}\n');
+  await next().waitFor();
+  await page.waitForTimeout(500);
+  const box = async () => (await page.locator('.cloud').boundingBox())!;
+  const before = await box();
+  await page.mouse.move(before.x + 200, before.y + 18);
+  await page.mouse.down();
+  await page.mouse.move(before.x + 260, before.y + 118, { steps: 4 });
+  await page.mouse.up();
+  const after = await box();
+  expect([Math.round(after.x - before.x), Math.round(after.y - before.y)]).toEqual([60, 100]);
+  await next().click();
+  await step.reply;
+  const following = edit('  add() {}\n', '  add() {}\n  drop() {}\n');
+  await eventually(async () => Math.round((await box()).y)).toBe(Math.round(before.y));
+  await pressNext();
+  await following.reply;
+});
+
 it('sends a question to a copy of the conversation that can only read', async () => {
   const step = edit('  add() {}\n', '  add() {}\n  count() {}\n');
   await next().waitFor();
-  await page.locator('.step-code .modified .view-line', { hasText: 'count' }).click({ clickCount: 3 });
+  await page.locator('.step-code .modified .view-line', { hasText: 'count' }).click({ clickCount: 3, position: { x: 30, y: 8 } });
   await page.getByPlaceholder('Ask about line 3').fill('What is this?');
   await page.keyboard.press('Enter');
   await eventually(() => page.locator('.question .prose').textContent()).toBe('It adds things up.');
@@ -142,7 +228,7 @@ it('sends a change back when it is too big, but only once', async () => {
   expect(first?.permissionDecision).toBe('deny');
   expect(first?.permissionDecisionReason).toContain('100 lines');
   const again = use('Write', write);
-  await eventually(status).toBe('New file, not created yet');
+  await eventually(status).toBe('Not created yet');
   await pressNext();
   expect((await again.reply).hookSpecificOutput?.permissionDecision).toBe('allow');
 });
@@ -150,8 +236,12 @@ it('sends a change back when it is too big, but only once', async () => {
 it('never lets a step go that is not on screen', async () => {
   const step = edit('  add() {}\n', '  add() {}\n  last() {}\n');
   await next().waitFor();
+  // The list of steps is there for whoever asks.
+  expect(await page.locator('.steps').isVisible()).toBe(false);
+  await command('toggle-steps');
   await page.locator('.step-title').first().click();
   await page.getByRole('button', { name: /^Go to the waiting step/ }).waitFor();
+  await command('toggle-steps');
   await page.waitForTimeout(400);
   await command('next-step');
   await next().waitFor();
@@ -216,7 +306,7 @@ it('holds shell commands that write files, without approving them', async () => 
   expect(quiet).toEqual({});
   const step = use('Bash', { command: 'echo x > a.txt', description: 'Write a file' });
   await next().waitFor();
-  await eventually(() => page.locator('.step-details pre').textContent()).toBe('echo x > a.txt');
+  await eventually(() => page.locator('.cloud pre').textContent()).toBe('echo x > a.txt');
   await pressNext();
   expect(await step.reply).toEqual({});
 });

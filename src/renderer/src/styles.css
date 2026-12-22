@@ -317,6 +317,16 @@ mark {
 .twist[data-open] .icon {
   transform: rotate(90deg);
 }
+/* A file that the agent just made, or is about to make. */
+.new-tag {
+  flex: none;
+  margin-left: 8px;
+  padding: 0 7px;
+  border-radius: 8px;
+  font: 600 11px/17px -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Inter', system-ui, sans-serif;
+  color: light-dark(#1c2024, #17191c);
+  background: var(--marker);
+}
 /* The icon before a name. fileKinds.ts picks the hue; lightness and strength are the same for all. */
 .kind {
   flex: none;
@@ -353,7 +363,15 @@ mark {
 }
 .tree-row[data-active] {
   color: var(--ink);
+  font-weight: 600;
   background: none;
+}
+/* The agent is about to create it. */
+.tree-row[data-coming]:not([data-active]) {
+  color: var(--ink-3);
+}
+.tree-row .new-tag {
+  margin-left: auto;
 }
 .tree:focus-visible .tree-row[data-cursor] {
   outline: 2px solid var(--focus);
@@ -594,34 +612,67 @@ input::placeholder {
 }
 
 .path-bar {
+  position: relative;
+  z-index: 3;
   flex: none;
   display: flex;
   align-items: center;
   gap: 24px;
-  height: 26px;
-  padding: 0 20px;
+  height: 40px;
+  padding: 0 20px 4px 14px;
   font-size: 12px;
   color: var(--ink-3);
   white-space: nowrap;
 }
-.path {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  user-select: text;
-  animation: appear 220ms;
-}
 .path-bar .icon-button {
   margin: 0 -8px 0 -18px;
 }
-.path-folder::after {
-  content: '/';
-  margin: 0 5px;
-  opacity: 0.55;
+/* The name of the open file has the same strip of highlighter as its row in the left panel. */
+.file-title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  user-select: text;
 }
-.path-file {
-  color: var(--ink-2);
+.file-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 10px 0 6px;
+  border-radius: 7px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+  background: linear-gradient(var(--marker-soft) 0 0) no-repeat 0 0 / 100% 100%;
+  animation: highlight 420ms var(--smooth);
+}
+.file-name > span:nth-child(2) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.file-name .kind {
+  width: 22px;
+  font-size: 11px;
+}
+.file-name[data-flying] {
+  animation: none;
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.16);
+}
+@keyframes highlight {
+  from {
+    background-size: 0 100%;
+  }
+}
+.file-folders {
+  flex: 0 10 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  animation: appear 220ms;
 }
 .facts {
   white-space: pre;
@@ -794,11 +845,18 @@ input::placeholder {
   white-space: pre;
 }
 
-/* Steps */
+/* The list of all steps */
 
 .steps-toggle {
   flex: none;
-  margin-left: auto;
+}
+.tab-strip > .switch {
+  flex: none;
+  margin: 0 8px 0 16px;
+  -webkit-app-region: no-drag;
+}
+.tab-strip > .tabs {
+  flex: 1;
 }
 .steps {
   flex: none;
@@ -816,19 +874,16 @@ input::placeholder {
     margin 340ms var(--smooth),
     visibility 0s 340ms;
 }
-.steps p,
-.steps small,
-.steps pre,
-.steps h3,
-.steps h4 {
+:is(.steps, .cloud) :is(p, small, pre, h3, h4) {
   user-select: text;
 }
-.steps small {
+.cloud-page small,
+.cloud-foot small {
   display: block;
   font-size: 12px;
   color: var(--ink-3);
 }
-.steps [role='alert'] {
+:is(.steps, .cloud) [role='alert'] {
   color: light-dark(#a3301c, #f0a08f);
 }
 .steps-top {
@@ -880,14 +935,8 @@ input::placeholder {
   outline-offset: 2px;
   border-radius: 8px;
 }
-.steps-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 16px;
+.steps .cloud-page {
   padding: 12px 16px;
-  line-height: 1.5;
-  animation: rise 280ms var(--smooth);
 }
 
 .turns {
@@ -902,8 +951,7 @@ input::placeholder {
 .looks,
 .working,
 .step,
-.question,
-.steps-foot {
+.cloud-part {
   animation: rise 280ms var(--smooth);
 }
 .turn + .turn {
@@ -952,7 +1000,7 @@ input::placeholder {
     opacity: 0.45;
   }
 }
-.question .working {
+.cloud .working {
   padding: 0;
 }
 .step {
@@ -989,22 +1037,22 @@ input::placeholder {
   width: 14px;
   height: 14px;
 }
-.step[data-status='waiting'] .mark::before,
-.step[data-status='running'] .mark::before {
+.mark[data-status='waiting']::before,
+.mark[data-status='running']::before {
   content: '';
   width: 9px;
   height: 9px;
   border-radius: 50%;
 }
-.step[data-status='waiting'] .mark::before,
-.step[data-status='waiting'] .mark::after {
+.mark[data-status='waiting']::before,
+.mark[data-status='waiting']::after {
   grid-area: 1 / 1;
 }
-.step[data-status='waiting'] .mark::before {
+.mark[data-status='waiting']::before {
   z-index: 1;
   background: var(--marker);
 }
-.step[data-status='waiting'] .mark::after {
+.mark[data-status='waiting']::after {
   content: '';
   width: 15px;
   height: 15px;
@@ -1029,10 +1077,10 @@ input::placeholder {
     stroke-dashoffset: 16;
   }
 }
-.step[data-status='running'] .mark::before {
+.mark[data-status='running']::before {
   border: 1.5px solid var(--ink-3);
 }
-.step[data-status='failed'] .mark {
+.mark[data-status='failed'] {
   color: light-dark(#a3301c, #f0a08f);
 }
 .step-file {
@@ -1051,48 +1099,6 @@ input::placeholder {
 .step > .step-aside {
   margin-left: 24px;
 }
-.step-fold {
-  overflow: clip;
-  transition:
-    height 280ms var(--smooth),
-    opacity 200ms;
-}
-.step-fold[data-folding] {
-  height: 0;
-  opacity: 0;
-}
-@starting-style {
-  .step-fold {
-    height: 0;
-    opacity: 0;
-  }
-}
-.step-details {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 10px 0 6px 24px;
-}
-.step-details h4 {
-  margin: 0 0 2px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--ink-3);
-}
-.question {
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
-}
-.step-details .question h4 {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--ink);
-  overflow-wrap: anywhere;
-}
-
 .prose {
   display: flex;
   flex-direction: column;
@@ -1101,17 +1107,19 @@ input::placeholder {
   overflow-wrap: anywhere;
 }
 .prose ul,
+.prose ol,
 .turn .prose ol {
   display: block;
   padding-left: 18px;
   list-style: disc;
   user-select: text;
 }
+.prose ol,
 .turn .prose ol {
   list-style: decimal;
 }
 .prose code,
-.steps pre {
+:is(.steps, .cloud) pre {
   font: 12px/1.5 var(--code);
   font-variant-ligatures: none;
 }
@@ -1120,7 +1128,12 @@ input::placeholder {
   border-radius: 4px;
   background: var(--side);
 }
-.steps pre {
+/* A command goes ahead with Next, so no part of it may sit out of sight. */
+.cloud pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+:is(.steps, .cloud) pre {
   margin: 0;
   padding: 8px 10px;
   max-height: 220px;
@@ -1129,42 +1142,202 @@ input::placeholder {
   background: var(--side);
 }
 
-.steps-foot {
+/* The cloud over the code. cloud.ts moves it, and puffs lead from it to the change that it is about. */
+
+.cloud {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  width: min(372px, calc(100% - 32px));
+  max-height: min(460px, calc(100% - 32px));
+  color: var(--ink);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  box-shadow:
+    0 1px 3px rgb(0 0 0 / 0.05),
+    0 12px 36px light-dark(rgb(28 32 36 / 0.16), rgb(0 0 0 / 0.5));
+}
+.cloud:not([data-placed]) {
+  opacity: 0;
+  pointer-events: none;
+}
+.cloud[data-placed] {
+  animation: puff-up 340ms var(--smooth);
+}
+@keyframes puff-up {
+  from {
+    opacity: 0;
+    scale: 0.94;
+  }
+}
+.cloud[data-small] {
+  width: auto;
+  padding: 9px 16px;
+}
+.puff {
+  position: absolute;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  box-shadow: 0 4px 10px light-dark(rgb(28 32 36 / 0.1), rgb(0 0 0 / 0.4));
+  opacity: 0;
+  scale: 0.4;
+  transition:
+    opacity 200ms,
+    scale 280ms var(--smooth);
+}
+.puff + .puff {
+  width: 7px;
+  height: 7px;
+}
+.cloud[data-points] > .puff {
+  opacity: 1;
+  scale: 1;
+}
+.cloud[data-side='beside'] > .puff {
+  left: -17px;
+  top: calc(var(--tail) - 7px);
+}
+.cloud[data-side='beside'] > .puff + .puff {
+  left: -28px;
+  top: calc(var(--tail) - 9px);
+}
+.cloud[data-side='below'] > .puff {
+  top: -17px;
+  left: var(--tail);
+}
+.cloud[data-side='below'] > .puff + .puff {
+  top: -28px;
+  left: calc(var(--tail) - 5px);
+}
+.cloud-top {
   flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 44px 0 15px;
+  font-size: 12px;
+  color: var(--ink-3);
+  white-space: nowrap;
+  cursor: grab;
+  touch-action: none;
+}
+.cloud-top:active {
+  cursor: grabbing;
+}
+.cloud-count {
+  flex: none;
+}
+.cloud-file {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+}
+.cloud-file > span:nth-child(2) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.cloud-file small {
+  margin-left: 6px;
+  font-size: inherit;
+}
+.cloud-close {
+  position: absolute;
+  top: 8px;
+  right: 9px;
+  border-radius: 13px;
+}
+.cloud-body {
+  flex: 0 1 auto;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 12px 16px 14px;
+  overflow: hidden auto;
+  padding: 8px 18px 4px;
+  scrollbar-width: thin;
+  animation: appear 280ms;
+}
+.cloud h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.cloud h4 {
+  margin: 0 0 2px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-3);
+}
+.cloud-part {
+  flex: none;
+  padding-top: 10px;
   border-top: 1px solid var(--line);
 }
-.steps-foot input {
+.cloud-part.question h4 {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.cloud-foot {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px 13px;
+}
+.cloud-foot form {
+  flex: 1 1 150px;
+}
+.cloud-foot small,
+.cloud-foot .working {
+  flex: 1 0 100%;
+  padding: 0 4px;
+}
+.cloud-foot input {
   width: 100%;
-  height: 32px;
-  padding: 0 10px;
+  height: 34px;
+  padding: 0 14px;
   background: var(--paper);
   border: 1px solid var(--line);
-  border-radius: 7px;
+  border-radius: 17px;
 }
-.steps-foot input:focus {
+.cloud-foot input:focus {
   outline: none;
   border-color: var(--focus);
 }
-.primary.next {
-  justify-content: space-between;
+.cloud-foot .primary {
+  flex: 1 0 auto;
+  justify-content: center;
+  border-radius: 17px;
 }
-.path-bar .facts {
-  margin-right: -7px;
-  padding: 1px 7px;
-  border-radius: 4px;
-  transition:
-    color 240ms,
-    background-color 240ms;
+.cloud-page {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 18px 20px;
+  line-height: 1.5;
 }
-.facts[data-waiting] {
-  color: var(--ink);
-  background: var(--marker-soft);
+.cloud > .cloud-page > p:first-of-type {
+  padding-right: 24px;
 }
-
 /* Beside a terminal, AIDE is often only half a screen wide. The steps then go below the code. */
 @media (max-width: 980px) {
   .main {
@@ -1181,6 +1354,9 @@ input::placeholder {
   }
   .main .code-pane {
     min-height: 0;
+  }
+  .switch-more {
+    display: none;
   }
 }
 

@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { closeTab, keepTab, runCommand, selectTab } from './actions';
 import { attachEditor, showDocument } from './documents';
+import { FileTitle } from './FileTitle';
 import { Icon } from './icons';
 import { keys } from './keys';
 import { languageLabel, languageOf } from './languages';
+import { StepCloud } from './StepCloud';
 import { StepBar, StepView } from './StepView';
 import { useStore, type FileInfo } from './store';
 import { slideIn, useGlide } from './motion';
@@ -35,6 +37,7 @@ export function CodePane() {
         {!change && !active && <NothingOpen />}
         {!change && active && info && info.kind !== 'text' && <Preview path={active} info={info} />}
         {change && <StepView change={change} />}
+        <StepCloud />
       </div>
     </main>
   );
@@ -42,10 +45,10 @@ export function CodePane() {
 
 function TabStrip() {
   const tabs = useStore((state) => state.tabs);
-  const active = useStore((state) => (state.step?.text ? null : state.active));
+  const active = useStore((state) => state.step?.text?.path ?? state.active);
   const files = useStore((state) => state.files);
   const sidebarOpen = useStore((state) => state.sidebarOpen);
-  const stepsOpen = useStore((state) => state.stepsOpen);
+  const listOpen = useStore((state) => state.listOpen);
   const hints = useMemo(() => tabHints(tabs.map((tab) => tab.path)), [tabs]);
   const strip = useRef<HTMLDivElement>(null);
 
@@ -99,16 +102,37 @@ function TabStrip() {
           </div>
         ))}
       </div>
+      <PauseSwitch />
       <button
         className="icon-button steps-toggle"
-        aria-label="Steps"
-        title={`Steps  ${keys('J')}`}
-        aria-pressed={stepsOpen}
+        aria-label="All steps"
+        title={`All steps  ${keys('J')}`}
+        aria-pressed={listOpen}
         onClick={() => runCommand('toggle-steps')}
       >
         <Icon name="steps" />
       </button>
     </div>
+  );
+}
+
+function PauseSwitch() {
+  const pausing = useStore((state) => state.follow.pausing);
+  const useful = useStore((state) => state.connected || state.follow.turns.length > 0);
+  if (!useful) return null;
+  return (
+    <label className="switch" title="Hold each change until you press Next">
+      <span className="switch-label">
+        Pause<span className="switch-more"> at each change</span>
+      </span>
+      <input
+        type="checkbox"
+        role="switch"
+        aria-label="Pause at each change"
+        checked={pausing}
+        onChange={(event) => window.aide.setPausing(event.target.checked)}
+      />
+    </label>
   );
 }
 
@@ -120,27 +144,13 @@ function PathBar({ path, info }: { path: string; info: FileInfo }) {
   const cut = info.kind === 'text' && info.shown < info.size;
   return (
     <div className="path-bar">
-      <Path key={path} path={path} />
+      <FileTitle key={path} path={path} />
       {cut && (
         <span className="cut">
           Showing the first {formatSize(info.shown)} of {formatSize(info.size)}
         </span>
       )}
       <span className="facts">{facts.join('   ')}</span>
-    </div>
-  );
-}
-
-export function Path({ path }: { path: string }) {
-  const folders = path.split('/').slice(0, -1);
-  return (
-    <div className="path" title={path}>
-      {folders.map((folder, index) => (
-        <span key={index} className="path-folder">
-          {folder}
-        </span>
-      ))}
-      <span className="path-file">{nameOf(path)}</span>
     </div>
   );
 }

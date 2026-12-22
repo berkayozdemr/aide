@@ -7,8 +7,9 @@ import { rankFiles } from '../src/renderer/src/fuzzy';
 import { knownLanguages, languageOf } from '../src/renderer/src/languages';
 import { toRanges } from '../src/renderer/src/Marked';
 import { strokesFor, type Stretch } from '../src/renderer/src/rhythm';
+import { fits, placeFor, sideFor, startFor, type Spot } from '../src/renderer/src/placing';
 import { ancestorsOf, changedSpan, formatSize, newLetters, tabHints } from '../src/renderer/src/text';
-import { flattenTree } from '../src/renderer/src/tree';
+import { flattenTree, withComing, type Folder } from '../src/renderer/src/tree';
 
 describe('paths', () => {
   it('stays inside the project', () => {
@@ -127,6 +128,70 @@ describe('flattenTree', () => {
     ] as const);
     const rows = flattenTree(folders as never, new Set(['a']));
     expect(rows.map((row) => [row.name, row.depth])).toEqual([['a', 0], ['Empty', 1], ['b', 0], ['z.ts', 0]]);
+  });
+});
+
+describe('withComing', () => {
+  const file = (name: string) => ({ name, dir: false });
+  const folder = (name: string) => ({ name, dir: true });
+  const names = (folders: [string, Folder][], open: string[], path: string) =>
+    flattenTree(...withComing(new Map(folders), new Set(open), path)).map((row) => `${'  '.repeat(row.depth)}${row.name}${row.coming ? ' *' : ''}`);
+  it('puts a new file where it is going to be, with the folders it needs', () => {
+    const root: [string, Folder] = ['', [folder('src'), file('a.ts'), file('c.ts')]];
+    expect(names([root], [], 'b.ts')).toEqual(['src', 'a.ts', 'b.ts *', 'c.ts']);
+    expect(names([root], [], 'page/new/index.html')).toEqual(['page *', '  new *', '    index.html *', 'src', 'a.ts', 'c.ts']);
+    expect(names([root, ['src', [file('z.ts')]]], ['src'], 'src/y.ts')).toEqual(['src', '  y.ts *', '  z.ts', 'a.ts', 'c.ts']);
+  });
+  it('leaves closed folders and files that are there alone', () => {
+    const root: [string, Folder] = ['', [folder('src'), file('a.ts')]];
+    expect(names([root], [], 'src/y.ts')).toEqual(['src', 'a.ts']);
+    expect(names([root], [], 'a.ts')).toEqual(['src', 'a.ts']);
+    expect(names([root, ['src', { error: 'no' }]], ['src'], 'src/y.ts')).toEqual(['src', '  Can’t read this folder', 'a.ts']);
+  });
+});
+
+describe('placing the cloud', () => {
+  const stage = { width: 1000, height: 700 };
+  const cloud = { width: 372, height: 240 };
+  const spot = (change: Partial<Spot> = {}): Spot => ({ height: 100, left: 50, right: 400, around: 450, under: 200, ...change });
+  const place = (of: Spot, on = stage) => {
+    const side = sideFor(on, cloud, of);
+    const top = startFor(on, cloud, of, side);
+    return { side, top, ...placeFor(on, cloud, of, side, top) };
+  };
+  it('goes beside short lines, below long ones, and in the corner when the change is tall', () => {
+    expect(place(spot()).side).toBe('beside');
+    expect(place(spot({ right: 900, around: 900 })).side).toBe('below');
+    expect(place(spot({ right: 900, around: 900, height: 600 })).side).toBe('corner');
+    expect(sideFor(stage, cloud, null)).toBe('corner');
+  });
+  it('never covers a change that fits on the screen with it', () => {
+    for (let width = 420; width <= 1600; width += 59) {
+      for (let height = 300; height <= 1000; height += 70) {
+        for (let tall = 20; tall <= 900; tall += 40) {
+          for (const right of [120, 400, 700, 1200]) {
+            const on = { width, height };
+            const of = spot({ height: tall, right: Math.min(right, width), around: Math.min(right + 200, width) });
+            const { side, top, x, y } = place(of, on);
+            if (side === 'corner') continue;
+            expect(x).toBeGreaterThanOrEqual(0);
+            expect(x + cloud.width).toBeLessThanOrEqual(width);
+            expect(y + cloud.height).toBeLessThanOrEqual(height);
+            expect(x >= of.right || y >= top + tall).toBe(true);
+            if (side === 'below') expect(fits(on, cloud, of, side, top)).toBe(true);
+          }
+        }
+      }
+    }
+  });
+  it('stays on screen and stops pointing when the change scrolls away', () => {
+    expect(place(spot()).tail).not.toBeNull();
+    for (const top of [-2000, 2000]) {
+      const { y, tail } = placeFor(stage, cloud, spot(), 'beside', top);
+      expect(tail).toBeNull();
+      expect(y).toBeGreaterThanOrEqual(0);
+      expect(y + cloud.height).toBeLessThanOrEqual(stage.height);
+    }
   });
 });
 

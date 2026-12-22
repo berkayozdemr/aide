@@ -1,3 +1,5 @@
+import type { Step } from '@shared/follow';
+
 /** Reads the "What: … Why: …" note the agent writes before a step. */
 
 export interface Note {
@@ -25,4 +27,10 @@ export function readNote(text: string): Note {
 export function headline(text: string): { title: string; more: string } {
   const [first] = /^.+?(?:[.!?。](?=\s|$)|$)/m.exec(text) ?? [''];
   return { title: first.replace(/\*\*|`/g, '').replace(/[.。]$/, ''), more: text.slice(first.length).trim() };
+}
+
+/** A step in one line: what the agent said it does, or else what it can be seen to do. */
+export function titleOf(step: Step): string {
+  const said = headline(readNote(step.note).what).title;
+  return said || (step.kind === 'edit' ? `${step.created ? 'Creates' : 'Changes'} ${step.label}` : step.label);
 }
