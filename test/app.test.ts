@@ -169,6 +169,7 @@ it('keeps the page away from the rest of the computer', async () => {
 
 it('comes back where you left off', async () => {
   const before = await tabs();
+  await command('toggle-hex');
   await page.waitForTimeout(500);
   await app.close();
   ({ app, page, command, problems } = await launch({ profile }));
@@ -179,6 +180,9 @@ it('comes back where you left off', async () => {
 it('closes and reopens the project from the start screen', async () => {
   await command('close-project');
   await page.getByRole('button', { name: 'Open folder' }).waitFor();
+  expect(await page.locator('.hex').count()).toBe(0);
+  await command('toggle-hex');
+  await page.locator('.hex').waitFor();
   await page.locator('.recent').click();
   await row('web').waitFor();
 });

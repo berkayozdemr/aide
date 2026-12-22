@@ -1,14 +1,17 @@
 import { forgetRecent, openFolder, pickFolder } from './actions';
+import { Hex } from './Hex';
 import { Icon } from './icons';
 import { keys } from './keys';
 import { useStore } from './store';
 
 export function Welcome() {
   const recents = useStore((state) => state.recents);
+  const hex = useStore((state) => state.hex);
   return (
     <main className="welcome">
       <div className="welcome-drag drag" />
       <div className="welcome-body">
+        {hex && <Hex pose="wave" />}
         <h1>
           <span className="swipe">AIDE</span>
         </h1>

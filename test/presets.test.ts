@@ -147,6 +147,7 @@ it('shows lessons and warnings with the change they came before, and takes their
   expect(await page.locator('.cloud .lesson h4').textContent()).toContain('What a tax rate is');
   expect(await page.locator('.cloud .lesson strong').textContent()).toBe('part');
   expect(await page.locator('.cloud .check').textContent()).toBe('Check thisThe rate is a guess.');
+  expect(await page.locator('.cloud > .hex').getAttribute('data-pose')).toBe('check');
   await page.locator('.cloud-top').getByRole('button', { name: 'Check' }).click();
   expect(await page.locator('.step-name').filter({ hasText: 'Adds a tax rate' }).locator('..').getByText('Check', { exact: true }).count()).toBe(1);
 

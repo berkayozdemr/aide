@@ -1,5 +1,5 @@
 import { glideFrom } from './motion';
-import { canFit, CONTEXT, fits, placeFor, roomFor, sideFor, startFor, type Side, type Size, type Spot } from './placing';
+import { canFit, CONTEXT, fits, LEAN, placeFor, roomFor, sideFor, startFor, type Side, type Size, type Spot } from './placing';
 
 /** Keeps the cloud next to the change on screen, also while the code scrolls. StepCloud.tsx says what is in it. */
 
@@ -75,7 +75,9 @@ export function fit(fresh = false): void {
     const top = change.top();
     const hidden = !fits(stage, cloud, spot, side, top);
     const whole = canFit(stage, cloud, spot, side);
-    if (fresh ? hidden || top < CONTEXT : hidden && (whole || top > 0)) change.moveTo(fresh || whole ? startFor(stage, cloud, spot, side) : 0);
+    // Lines that wrap less in a wider window can take it up out of sight, and then Next would let something go that nobody sees.
+    const gone = top + spot.height < CONTEXT;
+    if (fresh ? hidden || top < CONTEXT : hidden && (whole || top > 0 || gone)) change.moveTo(fresh || whole ? startFor(stage, cloud, spot, side) : 0);
   }
   const glides = 'placed' in node.dataset && (fresh || side !== before);
   const from = glides ? node.getBoundingClientRect() : undefined;
@@ -93,12 +95,15 @@ export function place(): void {
   node.style.setProperty('--tail', `${Math.round(tail ?? 0)}px`);
   node.dataset['side'] = side;
   node.toggleAttribute('data-points', tail !== null);
+  // A tall change needs all the room there is, so Hex stays inside.
+  node.toggleAttribute('data-tight', side === 'corner' && !!spot);
   node.dataset['placed'] = '';
 }
 
 const inside = ({ x, y }: { x: number; y: number }, stage: Size, cloud: Size) => ({
   x: Math.max(0, Math.min(x, stage.width - cloud.width)),
-  y: Math.max(0, Math.min(y, stage.height - cloud.height)),
+  // Hex would lose his hat at the very top.
+  y: Math.max(node?.querySelector('.hex') ? LEAN : 0, Math.min(y, stage.height - cloud.height)),
 });
 
 /** How far down the stage the code that is being typed may get before the rest has to scroll up. */

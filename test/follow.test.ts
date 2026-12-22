@@ -49,6 +49,8 @@ const showAll = () => page.locator('.cloud').getByRole('button', { name: /^Show 
 const code = () => typedText(page.locator('.step-code[data-ready] .modified .view-lines').last());
 const status = () => page.locator('.path-bar .facts').textContent();
 const title = () => page.locator('.cloud h3').textContent();
+/** What Hex, the wizard in the cloud, is up to. */
+const pose = () => page.locator('.cloud > .hex').getAttribute('data-pose');
 /** The list of steps is closed, but it is there. */
 const titles = () => page.locator('.step-name').allTextContents();
 const row = (name: string) => page.locator('.tree-row').filter({ has: page.getByText(name, { exact: true }) });
@@ -223,17 +225,51 @@ it('floats next to the change, never on top of it', async () => {
     expect(cloud.x + cloud.width).toBeLessThanOrEqual(stage.x + stage.width);
     expect(cloud.y + cloud.height).toBeLessThanOrEqual(stage.y + stage.height);
     // What is on top in the middle of each new letter is the code.
-    const covered = await page.locator('.step-code[data-ready] .modified .view-line').evaluateAll((lines) =>
-      lines.filter((line) => /short|long|x{9}/.test(line.textContent ?? '')).some((line) => {
+    const covered = await page.locator('.step-code[data-ready] .modified .view-line').evaluateAll((lines) => {
+      // Hex leans out of the cloud. The pointer goes through him, so he has to be measured.
+      const hex = document.querySelector('.cloud > .hex')!.getBoundingClientRect();
+      return lines.filter((line) => /short|long|x{9}/.test(line.textContent ?? '')).some((line) => {
         const { left, right, top, bottom } = line.querySelector('span')!.getBoundingClientRect();
+        if (left < hex.right && right > hex.left && top < hex.bottom && bottom > hex.top) return true;
         return [left + 1, (left + right) / 2, right - 1].some((x) => document.elementFromPoint(x, (top + bottom) / 2)?.closest('.cloud'));
-      }),
-    );
+      });
+    });
     expect(covered).toBe(false);
     await next().click();
     await step.reply;
   }
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1280, 820));
+});
+
+it('keeps the change in sight when a wider window wraps it less', async () => {
+  const resize = (width: number, height: number) =>
+    app.evaluate(({ BrowserWindow }, [width, height]) => BrowserWindow.getAllWindows()[0]!.setContentSize(width!, height!), [width, height]);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await resize(640, 760);
+  const old = (i: number) => `const line${i} = 'something that is here already ${'z'.repeat((i * 13) % 50)}';`;
+  writeFileSync(join(project, 'wide.ts'), Array.from({ length: 60 }, (_, i) => `${old(i)}\n`).join(''));
+  const wide = Array.from({ length: 8 }, (_, i) => `const wide${i} = '${'w'.repeat(40 + (i % 5) * 17)}';`);
+  await say('What: Adds wide lines.\nWhy: They wrap.');
+  const step = use('Edit', { file_path: join(project, 'wide.ts'), old_string: old(59), new_string: [old(59), ...wide].join('\n') });
+  const inSight = () =>
+    page.locator('.step-code[data-ready] .modified .view-line').evaluateAll((lines) => {
+      const stage = document.querySelector('.stage')!.getBoundingClientRect();
+      return lines.some((line) => {
+        const { top, bottom } = line.getBoundingClientRect();
+        return /wide\d|w{12}/.test(line.textContent!) && bottom > stage.top && top < stage.bottom;
+      });
+    });
+  await eventually(inSight).toBe(true);
+  await next().waitFor();
+  await page.waitForTimeout(500);
+  await resize(1000, 520);
+  await page.waitForTimeout(300);
+  await eventually(inSight).toBe(true);
+  await resize(1280, 820);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await pressNext();
+  await step.reply;
+  rmSync(join(project, 'wide.ts'));
 });
 
 it('can be dragged out of the way, until the next step', async () => {
@@ -341,11 +377,42 @@ it('types nothing when a file is written again as it was', async () => {
   await step.reply;
 });
 
+it('has a wizard in the cloud who does what is going on', async () => {
+  const step = edit('  add() {}\n', '  add() {}\n  magic(): void {}\n');
+  await eventually(pose).toBe('cast');
+  const frame = () => page.locator('.cloud > .hex').evaluate((hex: HTMLElement) => hex.style.getPropertyValue('--frame'));
+  const first = await frame();
+  await eventually(frame).not.toBe(first);
+  await skipTyping();
+  expect(await pose()).toBe('wait');
+  // He calls when the step is somewhere else.
+  await page.locator('.tree-row').filter({ hasText: 'long.ts' }).click();
+  await eventually(pose).toBe('wave');
+  await page.getByRole('button', { name: /^Go to the waiting step/ }).click();
+  await eventually(pose).toBe('wait');
+  // Not everyone likes company.
+  await command('toggle-hex');
+  await eventually(() => page.locator('.hex').count()).toBe(0);
+  await command('toggle-hex');
+  await eventually(pose).toBe('wait');
+  await pressNext();
+  await step.reply;
+  await finish();
+  await eventually(pose).toBe('think');
+});
+
 it('shows a change at once to someone who asked for less motion', async () => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const step = edit('  add() {}\n', '  add() {}\n  still(): void {}\n');
   await eventually(code).toContain('  still(): void {}');
   expect(await page.locator('.typing-caret').count()).toBe(0);
+  const moved = await page.locator('.cloud > .hex').evaluate(async (hex) => {
+    let changes = 0;
+    new MutationObserver((all) => (changes += all.length)).observe(hex, { attributes: true });
+    await new Promise((done) => setTimeout(done, 1700));
+    return changes;
+  });
+  expect(moved).toBe(0);
   await pressNext();
   await step.reply;
   await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -525,6 +592,7 @@ it('shows how each prompt ended, and goes on with the next one', async () => {
   await finish();
   await report('Stop', { last_assistant_message: 'The cart has a `total` now.' }).reply;
   await eventually(answer).toContain('The cart has a total now.');
+  expect(await pose()).toBe('cheer');
   expect(await page.locator('.turn > .prose').textContent()).toBe('The cart has a total now.');
 
   // A prompt without a single change, while the last one is still on screen, and one while it isn't.
@@ -576,6 +644,7 @@ it('keeps the Pause button of a conversation that does not wait, also when anoth
   await report('UserPromptSubmit', { prompt: 'Second', ...two }).reply;
   const working = () => page.locator('.cloud .working').textContent();
   await eventually(working).toBe('Fast-forwarding…');
+  await eventually(pose).toBe('rush');
   await page.locator('.cloud').getByRole('button', { name: 'Pause' }).click();
   await eventually(working).toBe('Claude Code is working…');
   for (const it of [one, two]) await report('Stop', { last_assistant_message: 'Done.', ...it }).reply;

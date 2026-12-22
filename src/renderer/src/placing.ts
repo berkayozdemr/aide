@@ -37,6 +37,10 @@ export const CONTEXT = 64;
 const CORNER = 24;
 /** How wide the tail is. */
 const TAIL = 16;
+/** How far Hex leans out over the top of the cloud. */
+export const LEAN = 16;
+/** How far above a change the cloud beside it reaches, with Hex. */
+export const REACH = CORNER + LEAN;
 
 export function sideFor(stage: Size, cloud: Size, spot: Spot | null): Side {
   if (!spot) return 'corner';

@@ -5,7 +5,7 @@ import { ensureLanguage } from './highlight';
 import { languageOf } from './languages';
 import { monaco } from './monaco';
 import { ARRIVE_MS, ease } from './motion';
-import type { Spot } from './placing';
+import { REACH, type Spot } from './placing';
 import { typeOut, type Change, type Typist } from './typist';
 
 /** Shows a step's change in an editor of its own: new lines are marked, and removed lines sit in between. */
@@ -303,13 +303,13 @@ function spotOf(editor: monaco.editor.IStandaloneDiffEditor, changes: Change[], 
     .filter((change) => change.originalEndLineNumber > 0)
     .map((change) => endOf(old, change.originalStartLineNumber, change.originalEndLineNumber));
   const right = Math.max(...changes.map(({ from, to }) => endOf(code, from, to)), ...removed);
-  const rows = Math.ceil(cloudHeight / code.getOption(monaco.editor.EditorOption.lineHeight));
+  const lineHeight = code.getOption(monaco.editor.EditorOption.lineHeight);
   const after = Math.max(last.to + 1, last.from);
   return {
     height: bottom - top,
     left: contentLeft,
     right,
-    around: Math.max(right, endOf(code, first.from - 2, first.from + rows)),
+    around: Math.max(right, endOf(code, first.from - Math.ceil(REACH / lineHeight), first.from + Math.ceil(cloudHeight / lineHeight))),
     under: endOf(code, after, after + 1),
   };
 }

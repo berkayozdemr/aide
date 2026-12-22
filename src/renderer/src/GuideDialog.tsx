@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { guideFor, isAdjusted, PRESETS, type Detail, type Guide } from '@shared/guide';
 import { chooseGuide } from './actions';
+import { Hex } from './Hex';
 import { useStore } from './store';
 
 const DETAILS: [Detail, string][] = [
@@ -20,6 +21,7 @@ export function guideName(guide: Guide | undefined): string {
 export function GuideDialog() {
   const project = useStore((state) => state.project)!;
   const current = useStore((state) => state.projectSettings.guide);
+  const hex = useStore((state) => state.hex);
   const [guide, setGuide] = useState<Guide | null>(() => current ?? useStore.getState().lastGuide);
   // What was chosen for another project comes along, so it has to be in sight.
   const [adjusted] = useState(() => !!guide && isAdjusted(guide));
@@ -55,8 +57,11 @@ export function GuideDialog() {
         }}
       >
         <header>
-          <h2 id="guide-title">What brings you to {project.name}?</h2>
-          <p>AIDE fits its explanations to you.</p>
+          {hex && <Hex pose="wave" />}
+          <div>
+            <h2 id="guide-title">What brings you to {project.name}?</h2>
+            <p>AIDE fits its explanations to you.</p>
+          </div>
         </header>
         <div className="presets" role="radiogroup" aria-labelledby="guide-title">
           {PRESETS.map((preset) => {
