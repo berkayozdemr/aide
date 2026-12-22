@@ -1,3 +1,5 @@
+import type { Answer, FollowState, Question, StepText } from './follow';
+
 /** Everything the window can ask the main process for. Paths are always relative to the project root, with "/". */
 
 export interface ProjectInfo {
@@ -70,7 +72,10 @@ export type Command =
   | 'toggle-wrap'
   | 'text-larger'
   | 'text-smaller'
-  | 'text-reset';
+  | 'text-reset'
+  | 'toggle-steps'
+  | 'next-step'
+  | 'disconnect';
 
 export interface AideApi {
   platform: string;
@@ -88,8 +93,21 @@ export interface AideApi {
   cancelSearch(): void;
   showMenu(path: string, dir: boolean): void;
   closeWindow(): void;
+  followState(): Promise<FollowState>;
+  /** Whether Claude Code is set up to report to AIDE. */
+  isConnected(): Promise<boolean>;
+  /** Adds AIDE to Claude Code's settings, or takes it out. Returns what went wrong, if anything did. */
+  setConnected(on: boolean): Promise<string | null>;
+  setPausing(on: boolean): void;
+  stepText(id: string): Promise<StepText | null>;
+  /** Lets a waiting step go ahead. */
+  nextStep(id: string): void;
+  ask(question: Question): void;
+  cancelQuestion(id: number): void;
   pathOfDroppedFile(file: File): string;
   onChanged(listener: (paths: ChangedPaths) => void): () => void;
   onSearch(listener: (batch: SearchBatch) => void): () => void;
+  onFollow(listener: (state: FollowState) => void): () => void;
+  onAnswer(listener: (answer: Answer) => void): () => void;
   onCommand(listener: (command: Command) => void): () => void;
 }

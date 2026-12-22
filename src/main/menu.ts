@@ -34,6 +34,8 @@ export function buildMenu(newWindow: () => void): void {
           separator,
           command('Close Tab', 'close-tab', 'CmdOrCtrl+W'),
           command('Close Project', 'close-project'),
+          separator,
+          command('Disconnect Claude Code', 'disconnect'),
           ...(mac ? [] : [separator, { role: 'quit' } satisfies MenuItemConstructorOptions]),
         ],
       },
@@ -54,6 +56,7 @@ export function buildMenu(newWindow: () => void): void {
         submenu: [
           command('Files', 'show-files', 'CmdOrCtrl+Shift+E'),
           command('Show or Hide Sidebar', 'toggle-sidebar', 'CmdOrCtrl+B'),
+          command('Show or Hide Steps', 'toggle-steps', 'CmdOrCtrl+J'),
           command('Wrap Long Lines', 'toggle-wrap', 'Alt+Z'),
           separator,
           command('Larger Text', 'text-larger', 'CmdOrCtrl+='),
@@ -72,6 +75,8 @@ export function buildMenu(newWindow: () => void): void {
       {
         label: 'Go',
         submenu: [
+          command('Next Step', 'next-step', 'CmdOrCtrl+Enter'),
+          separator,
           command('Go to File…', 'quick-open', 'CmdOrCtrl+P'),
           command('Go to Line…', 'go-to-line', 'Ctrl+G'),
           separator,

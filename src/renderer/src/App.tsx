@@ -6,6 +6,7 @@ import { Icon } from './icons';
 import { keys } from './keys';
 import { FilePicker, ProjectPicker } from './Picker';
 import { SearchPanel } from './SearchPanel';
+import { StepsPanel } from './StepsPanel';
 import { useStore } from './store';
 import { Welcome } from './Welcome';
 
@@ -29,6 +30,7 @@ function Workspace() {
   const sidebar = useStore((state) => state.sidebar);
   const sidebarOpen = useStore((state) => state.sidebarOpen);
   const width = useStore((state) => state.sidebarWidth);
+  const stepsOpen = useStore((state) => state.stepsOpen);
 
   return (
     <div className="workspace" data-sidebar={sidebarOpen ? 'open' : 'closed'}>
@@ -66,7 +68,10 @@ function Workspace() {
           <SidebarEdge width={width} />
         </aside>
       )}
-      <CodePane />
+      <div className="main">
+        <CodePane />
+        {stepsOpen && <StepsPanel />}
+      </div>
     </div>
   );
 }
