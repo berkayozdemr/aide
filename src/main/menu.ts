@@ -76,6 +76,8 @@ export function buildMenu(newWindow: () => void): void {
         label: 'Go',
         submenu: [
           command('Next Step', 'next-step', 'CmdOrCtrl+Enter'),
+          command('Fast-Forward This Step', 'forward-step', 'CmdOrCtrl+Shift+Enter'),
+          command('Fast-Forward the Whole Request', 'forward-request', 'CmdOrCtrl+Alt+Enter'),
           separator,
           command('Go to File…', 'quick-open', 'CmdOrCtrl+P'),
           command('Go to Line…', 'go-to-line', 'Ctrl+G'),

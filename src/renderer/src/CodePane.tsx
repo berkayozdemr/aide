@@ -102,7 +102,6 @@ function TabStrip() {
           </div>
         ))}
       </div>
-      <PauseSwitch />
       <button
         className="icon-button steps-toggle"
         aria-label="All steps"
@@ -113,26 +112,6 @@ function TabStrip() {
         <Icon name="steps" />
       </button>
     </div>
-  );
-}
-
-function PauseSwitch() {
-  const pausing = useStore((state) => state.follow.pausing);
-  const useful = useStore((state) => state.connected || state.follow.turns.length > 0);
-  if (!useful) return null;
-  return (
-    <label className="switch" title="Hold each change until you press Next">
-      <span className="switch-label">
-        Pause<span className="switch-more"> at each change</span>
-      </span>
-      <input
-        type="checkbox"
-        role="switch"
-        aria-label="Pause at each change"
-        checked={pausing}
-        onChange={(event) => window.aide.setPausing(event.target.checked)}
-      />
-    </label>
   );
 }
 
@@ -171,7 +150,7 @@ function Editor({ visible, covered }: { visible: boolean; covered: boolean }) {
 function NothingOpen() {
   const hints = [
     ['Go to file', keys('P'), () => runCommand('quick-open')],
-    ['Search project', keys('F', true), () => runCommand('search')],
+    ['Search project', keys('F', 'shift'), () => runCommand('search')],
   ] as const;
   return (
     <div className="nothing-open">

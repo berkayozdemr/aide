@@ -62,6 +62,11 @@ const pressNext = async () => {
   await skipTyping();
   await next().click();
 };
+const forward = async (what: 'Only this step' | 'The whole request') => {
+  await page.getByRole('button', { name: 'Fast-forward' }).click();
+  await page.waitForTimeout(400);
+  await page.getByRole('menuitem', { name: what }).click();
+};
 /**
  * The shortcut for Next, as it comes from the keyboard. The Mac's menu doesn't listen to keys pressed by a script, so
  * there the test does what the menu would.
@@ -379,15 +384,38 @@ it('goes back to the open file when someone picks one', async () => {
   await eventually(() => page.locator('.step-code').count()).toBe(0);
   await page.getByRole('button', { name: /^Go to the waiting step/ }).click();
   await eventually(status).toBe('Not in the file yet');
-  // Switching pauses off lets it go, and leaves the permission to Claude Code.
-  await page.getByRole('switch').click();
-  expect(await step.reply).toEqual({});
-  expect(await edit('  add() {}\n', '  add() {}\n  free() {}\n').reply).toEqual({});
-  await eventually(() => page.locator('.step[data-shown]').textContent()).toContain('cart.ts');
-  // The reasons are still wanted.
-  const { hookSpecificOutput: told } = await report('UserPromptSubmit', { prompt: 'Add a total' }).reply;
-  expect(told?.additionalContext).toContain('Why:');
-  expect(told?.additionalContext).not.toContain('Next');
+  await pressNext();
+  await step.reply;
+});
+
+it('fast-forwards one step, and waits again at the next', async () => {
+  const step = edit('  add() {}\n', '  add() {}\n  long(first: string, second: string, third: string): void {}\n');
+  await page.locator('.typing-caret').waitFor();
+  // The question, Next and fast-forward share a row. The cloud would grow over the code otherwise.
+  const tops = await page.locator('.cloud-foot > :is(form, button)').evaluateAll((all) => all.map((one) => Math.round(one.getBoundingClientRect().top)));
+  expect(new Set(tops).size, tops.join()).toBe(1);
+  await forward('Only this step');
+  expect((await step.reply).hookSpecificOutput?.permissionDecision).toBe('allow');
+  const following = edit('  add() {}\n', '  add() {}\n  short() {}\n');
+  await next().waitFor();
+  expect(following.waiting()).toBe(true);
+  // From here on, nothing waits.
+  await forward('The whole request');
+  expect((await following.reply).hookSpecificOutput?.permissionDecision).toBe('allow');
+});
+
+it('fast-forwards a whole request, but leaves files that Claude Code guards to Claude Code', async () => {
+  const { reply } = edit('  add() {}\n', '  add() {}\n  free() {}\n');
+  expect((await reply).hookSpecificOutput?.permissionDecision).toBe('allow');
+  expect(await use('Write', { file_path: join(project, '.mcp.json'), content: '{}' }).reply).toEqual({});
+  expect(await use('Bash', { command: 'echo x > a.txt' }).reply).toEqual({});
+  // Someone can change their mind.
+  await page.locator('.cloud').getByRole('button', { name: 'Pause' }).click();
+  const step = edit('  add() {}\n', '  add() {}\n  held() {}\n');
+  await next().or(showAll()).waitFor();
+  expect(step.waiting()).toBe(true);
+  await forward('The whole request');
+  await step.reply;
 });
 
 it('types every change in turn when the agent does not wait', async () => {
@@ -412,7 +440,15 @@ it('leaves someone alone who looks at a file while the agent goes on', async () 
   await finish();
   await page.waitForTimeout(1200);
   expect(await page.locator('.step-code').count()).toBe(0);
-  await page.getByRole('switch').click();
+});
+
+it('waits at each change again after the next prompt', async () => {
+  await report('UserPromptSubmit', { prompt: 'Something else', prompt_id: 'prompt-1b' }).reply;
+  const step = edit('  add() {}\n', '  add() {}\n  other() {}\n');
+  await next().or(showAll()).waitFor();
+  expect(step.waiting()).toBe(true);
+  await pressNext();
+  await step.reply;
 });
 
 it('comes back to the same place in a file after a step', async () => {
@@ -435,30 +471,76 @@ it('shows how each prompt ended, and goes on with the next one', async () => {
   await pressNext();
   await step.reply;
   await finish();
-  // It asks something in its own window, and then runs a command that nobody has to approve.
-  await use('AskUserQuestion', {}).reply;
+  // It asks something in its own window, and looks at a file next to that. Someone turns the question down, which only the log tells.
+  const more = { transcript_path: join(box, 'asks.jsonl') };
+  await use('AskUserQuestion', {}, undefined, more).reply;
+  const question = `tool-${calls}`;
   await eventually(() => page.locator('.cloud .working').textContent()).toBe('Asks you something in Claude Code');
-  await finish();
-  await use('Bash', { command: 'npm test', description: 'Run the tests' }).reply;
+  writeFileSync(more.transcript_path, logged({ type: 'tool_use', id: question }));
+  await use('Read', { file_path: join(project, 'cart.ts') }, undefined, more).reply;
+  await page.waitForTimeout(200);
+  expect(await page.locator('.cloud .working').textContent()).toBe('Asks you something in Claude Code');
+  const refused = { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: question, is_error: true }] } };
+  writeFileSync(more.transcript_path, `${JSON.stringify(refused)}\n${logged({ type: 'tool_use', id: `tool-${calls + 1}` })}`);
+  await use('Bash', { command: 'npm test', description: 'Run the tests' }, undefined, more).reply;
+  await eventually(() => page.locator('.cloud .working').textContent()).toBe('Claude Code is working…');
   await finish();
   await report('Stop', { last_assistant_message: 'The cart has a `total` now.' }).reply;
   await eventually(answer).toContain('The cart has a total now.');
   expect(await page.locator('.turn > .prose').textContent()).toBe('The cart has a total now.');
 
-  // A prompt without a single change.
-  const other = { prompt_id: 'prompt-2' };
-  await report('UserPromptSubmit', { prompt: 'Is it done?', ...other }).reply;
-  await page.locator('.tree-row').filter({ hasText: 'long.ts' }).click();
-  await page.locator('.cloud .working').waitFor();
-  await report('Stop', { last_assistant_message: 'Yes, it is.', ...other }).reply;
-  await eventually(answer).toContain('Yes, it is.');
+  // A prompt without a single change, while the last one is still on screen, and one while it isn't.
+  for (const [prompt_id, words] of [['prompt-2', 'Yes, it is.'], ['prompt-3', 'It really is.']] as const) {
+    await report('UserPromptSubmit', { prompt: 'Is it done?', prompt_id }).reply;
+    if (prompt_id === 'prompt-3') await page.locator('.tree-row').filter({ hasText: 'long.ts' }).click();
+    await eventually(() => page.locator('.cloud .working').textContent()).toBe('Claude Code is working…');
+    expect(await page.locator('.cloud').textContent()).not.toContain('is done');
+    await report('Stop', { last_assistant_message: words, prompt_id }).reply;
+    await eventually(answer).toContain(words);
+  }
   await page.locator('.cloud').getByRole('button', { name: 'Close' }).click();
   await eventually(() => page.locator('.cloud').count()).toBe(0);
 
-  await report('UserPromptSubmit', { prompt: 'One more', prompt_id: 'prompt-3' }).reply;
-  const following = edit('  add() {}\n', '  add() {}\n  again() {}\n', { prompt_id: 'prompt-3' });
+  await report('UserPromptSubmit', { prompt: 'One more', prompt_id: 'prompt-4' }).reply;
+  const following = edit('  add() {}\n', '  add() {}\n  again() {}\n', { prompt_id: 'prompt-4' });
   await pressNext();
   expect((await following.reply).hookSpecificOutput?.permissionDecision).toBe('allow');
+});
+
+it('keeps the words of two conversations apart', async () => {
+  const [one, two] = [{ session_id: 'one', prompt_id: 'one-1' }, { session_id: 'two', prompt_id: 'two-1' }];
+  await report('UserPromptSubmit', { prompt: 'First', ...one }).reply;
+  await report('UserPromptSubmit', { prompt: 'Second', ...two }).reply;
+  await report('MessageDisplay', { message_id: 'm-one', index: 0, final: true, delta: 'What: Adds one.\nWhy: It counts.', ...one }).reply;
+  const step = edit('  add() {}\n', '  add() {}\n  one() {}\n', one);
+  await pressNext();
+  await step.reply;
+  await finish();
+  await report('Stop', { last_assistant_message: 'The first is done.', ...one }).reply;
+  const cloud = () => page.locator('.cloud').textContent();
+  await eventually(cloud).toContain('The first is done.');
+  await report('Stop', { last_assistant_message: 'The second is done.', ...two }).reply;
+  await page.waitForTimeout(200);
+  expect(await cloud()).toContain('The first is done.');
+  expect(await cloud()).not.toContain('The second is done.');
+  await page.getByRole('button', { name: 'Close this step' }).click();
+  await eventually(cloud).toContain('The second is done.');
+});
+
+it('keeps the Pause button of a conversation that does not wait, also when another one starts', async () => {
+  const [one, two] = [{ session_id: 'one', prompt_id: 'one-2' }, { session_id: 'two', prompt_id: 'two-2' }];
+  await report('UserPromptSubmit', { prompt: 'First', ...one }).reply;
+  await report('MessageDisplay', { message_id: 'm-fast', index: 0, final: true, delta: 'What: Adds fast.\nWhy: It counts.', ...one }).reply;
+  const step = edit('  add() {}\n', '  add() {}\n  fast() {}\n', one);
+  await next().or(showAll()).waitFor();
+  await forward('The whole request');
+  await step.reply;
+  await report('UserPromptSubmit', { prompt: 'Second', ...two }).reply;
+  const working = () => page.locator('.cloud .working').textContent();
+  await eventually(working).toBe('Fast-forwarding…');
+  await page.locator('.cloud').getByRole('button', { name: 'Pause' }).click();
+  await eventually(working).toBe('Claude Code is working…');
+  for (const it of [one, two]) await report('Stop', { last_assistant_message: 'Done.', ...it }).reply;
 });
 
 it('puts the settings back when disconnected', async () => {

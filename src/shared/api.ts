@@ -75,6 +75,8 @@ export type Command =
   | 'text-reset'
   | 'toggle-steps'
   | 'next-step'
+  | 'forward-step'
+  | 'forward-request'
   | 'disconnect';
 
 export interface AideApi {
@@ -98,10 +100,11 @@ export interface AideApi {
   isConnected(): Promise<boolean>;
   /** Adds AIDE to Claude Code's settings, or takes it out. Returns what went wrong, if anything did. */
   setConnected(on: boolean): Promise<string | null>;
-  setPausing(on: boolean): void;
   stepText(id: string): Promise<StepText | null>;
   /** Lets a waiting step go ahead. */
   nextStep(id: string): void;
+  /** Lets all changes of a request go ahead without waiting, or makes them wait again. */
+  fastForward(turn: string, on: boolean): void;
   ask(question: Question): void;
   cancelQuestion(id: number): void;
   pathOfDroppedFile(file: File): string;

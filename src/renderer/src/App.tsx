@@ -39,7 +39,7 @@ function Workspace() {
           <button
             className="icon-button"
             aria-label="Files"
-            title={`Files  ${keys('E', true)}`}
+            title={`Files  ${keys('E', 'shift')}`}
             aria-pressed={sidebar === 'files'}
             onClick={() => useStore.setState({ sidebar: 'files' })}
           >
@@ -48,7 +48,7 @@ function Workspace() {
           <button
             className="icon-button"
             aria-label="Search project"
-            title={`Search project  ${keys('F', true)}`}
+            title={`Search project  ${keys('F', 'shift')}`}
             aria-pressed={sidebar === 'search'}
             onClick={() => runCommand('search')}
           >

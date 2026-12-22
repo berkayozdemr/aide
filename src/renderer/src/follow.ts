@@ -1,8 +1,8 @@
-import type { Answer, FollowState, Step } from '@shared/follow';
+import type { Answer, FollowState, Step, Turn } from '@shared/follow';
 import { openFile, revealInTree } from './actions';
 import { calm } from './motion';
 import { useStore } from './store';
-import { changedSpan } from './text';
+import { changedSpan, movedLine } from './text';
 
 /** Follows the agent: shows each step as it arrives, and lets it go ahead. */
 
@@ -25,16 +25,26 @@ let rest: ReturnType<typeof setTimeout> | undefined;
 /** Next does nothing until a change has been on screen for a moment, so nobody lets one go by accident. */
 const SETTLE_MS = 350;
 let shownAt = Infinity;
+/** When the step came up, with or without its code. */
+let cameAt = Infinity;
 
 export async function loadFollow(): Promise<void> {
   const [follow, connected] = await Promise.all([aide.followState(), aide.isConnected()]);
-  set({ connected });
+  // What ended before is old news.
+  set({ connected, follow });
   receiveFollow(follow);
 }
 
 export function receiveFollow(follow: FollowState): void {
   if (!get().project) return;
-  set({ follow });
+  const { follow: before, ended } = get();
+  const isNew = ({ id, state, closing }: Turn) => {
+    const old = before.turns.find((one) => one.id === id);
+    return state !== old?.state || closing !== old.closing;
+  };
+  const ending = follow.turns.findLast((turn) => turn.state !== 'working' && isNew(turn));
+  const starts = follow.turns.some((turn) => turn.state === 'working' && isNew(turn));
+  set({ follow, ended: ending ? { turn: ending.id, seen: false } : starts ? null : ended });
   void settleNewFile();
   bringNext();
 }
@@ -67,33 +77,32 @@ export function showComing(path: string): void {
 /** Puts the step on screen that the agent is at. */
 function bringNext(): void {
   const { follow, step } = get();
-  let next = follow.pausing ? waitingStep(follow) : undefined;
-  if (!follow.pausing) {
+  let next = waitingStep(follow);
+  if (!next) {
     // The agent can be faster than the typing. Someone who watches sees every change in turn, and someone who doesn't gets the newest.
     const watching = step?.id === brought && !calm();
     if (coming || (watching && (step?.typing || rest))) return;
-    const edits = editsOf(follow);
-    const at = watching ? edits.findIndex((one) => one.id === brought) : -1;
-    next = at === -1 ? edits.at(-1) : edits[at + 1];
+    next = forwarded(follow).at(watching ? 0 : -1);
   }
   if (!next || next.id === brought) return;
   brought = next.id;
   void showStep(next.id, true);
 }
 
-const editsOf = (follow: FollowState) => allSteps(follow).filter((step) => step.kind === 'edit');
-
-/** How many changes the agent made since the one that is being typed. */
-export function backlog(): number {
-  const { follow, step } = get();
-  return !step || follow.pausing || step.id !== brought ? 0 : backlogAfter(step.id);
+/** The changes that were made without waiting, after the step that came up last. */
+function forwarded(follow: FollowState): Step[] {
+  const steps = follow.turns.flatMap((turn) => turn.steps.map((step) => ({ step, forward: turn.forward }))).sort((a, b) => a.step.at! - b.step.at!);
+  const at = steps.findIndex(({ step }) => step.id === brought);
+  return steps.slice(at + 1).flatMap(({ step, forward }) => (forward && step.kind === 'edit' ? [step] : []));
 }
 
-function backlogAfter(id: string): number {
-  const { follow } = get();
-  if (follow.pausing) return 0;
-  const edits = editsOf(follow);
-  return edits.length - 1 - edits.findIndex((one) => one.id === id);
+export const turnOf = (follow: FollowState, id: string | undefined) => follow.turns.find((turn) => turn.steps.some((step) => step.id === id));
+
+/** How fast to type. Fast-forward goes three times as fast, and faster still when the agent gets ahead. */
+export function pace(): number {
+  const { follow, step } = get();
+  if (!step || step.id !== brought || typed.has(step.id) || !turnOf(follow, step.id)?.forward) return 1;
+  return 3 + forwarded(follow).length;
 }
 
 let latest = 0;
@@ -110,9 +119,10 @@ export async function showStep(id: string, bySelf = false): Promise<void> {
   const typing = !!text && !typed.has(id) && !calm() && (bySelf || step?.status === 'waiting');
   const before = get().step?.text?.path ?? get().active;
   // The name of the next file is only worth a stop while someone can keep up with the agent.
-  const arrives = typing && bySelf && text.path !== before && backlogAfter(id) < 2;
+  const arrives = typing && bySelf && text.path !== before && forwarded(get().follow).length < 2;
   // Code takes a moment to get on screen.
-  shownAt = text ? Infinity : performance.now();
+  cameAt = performance.now();
+  shownAt = text ? Infinity : cameAt;
   set({ step: { id, text, typing, arrives }, selected: null, target: null });
   const never = step?.created && (step.status === 'sent-back' || step.status === 'stopped' || step.status === 'failed');
   if (step?.path && !never) void revealInTree(step.path);
@@ -152,18 +162,28 @@ export function leaveStep(): void {
 }
 
 /** Puts a step away. What it wrote stays on screen, in the file itself. */
-export function closeStep(): void {
+export async function closeStep(): Promise<void> {
   const { follow, step } = get();
   const text = step?.text;
-  if (!text || allSteps(follow).find((one) => one.id === step.id)?.status !== 'done') return leaveStep();
-  const start = changedSpan(text.before, text.after)?.start ?? 0;
-  const line = text.after.slice(0, start).split('\n').length;
+  const written = allSteps(follow).filter((one) => one.path === text?.path && one.status === 'done').sort((a, b) => a.at! - b.at!);
+  const at = written.findIndex((one) => one.id === step?.id);
+  if (!text || at === -1) return leaveStep();
   // With only the changed part at hand, there is no telling where in the file it is.
-  void openFile(text.path, { preview: true, ...(text.partial ? {} : { target: { line } }) });
+  if (text.partial) return openFile(text.path, { preview: true });
+  const ticket = latest;
+  const later = await Promise.all(written.slice(at + 1).map((one) => aide.stepText(one.id)));
+  if (ticket !== latest) return;
+  const start = changedSpan(text.before, text.after)?.start ?? 0;
+  let line = text.after.slice(0, start).split('\n').length;
+  for (const one of later) if (one && !one.partial) line = movedLine(line, one.before, one.after);
+  return openFile(text.path, { preview: true, target: { line } });
 }
 
-/** Someone read, or put away, what the agent said at the end. */
-export const endingSeen = (turn: string): void => set({ endingSeen: turn });
+/** What the agent said at the end was on screen, or someone put it away. */
+export function endingSeen(turn: string): void {
+  const { ended } = get();
+  if (ended?.turn === turn && !ended.seen) set({ ended: { ...ended, seen: true } });
+}
 
 /** Someone picked something else to look at. Changes the agent made before that don't come up by themselves anymore. */
 function lookAway(): void {
@@ -171,7 +191,7 @@ function lookAway(): void {
   clearTimeout(rest);
   rest = undefined;
   const { follow } = get();
-  if (!follow.pausing) brought = editsOf(follow).at(-1)?.id;
+  if (!waitingStep(follow)) brought = forwarded(follow).at(-1)?.id ?? brought;
 }
 
 /** Another project has other steps. */
@@ -189,6 +209,25 @@ export function goOn(): void {
   if (step?.id !== waiting.id) return void showStep(waiting.id);
   if (step.typing) return finishTyping();
   if (performance.now() - shownAt > SETTLE_MS) aide.nextStep(waiting.id);
+}
+
+/** Skips the rest of the typing and lets this one step go ahead. The next one waits again. */
+export function forwardStep(): void {
+  const { follow, step } = get();
+  const waiting = waitingStep(follow);
+  if (!waiting) return;
+  if (step?.id !== waiting.id) return void showStep(waiting.id);
+  // The next step comes up in the same place, and a second press isn't meant for that one.
+  if (performance.now() - cameAt < SETTLE_MS) return;
+  finishTyping();
+  aide.nextStep(waiting.id);
+}
+
+/** Lets the agent finish the request without waiting. The next prompt waits at each change again. */
+export function forwardRequest(): void {
+  const { follow } = get();
+  const turn = turnOf(follow, waitingStep(follow)?.id) ?? follow.turns.findLast((one) => one.state === 'working');
+  if (turn) aide.fastForward(turn.id, true);
 }
 
 export async function setConnected(on: boolean): Promise<void> {

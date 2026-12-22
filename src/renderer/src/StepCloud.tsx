@@ -1,14 +1,17 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { Step, Turn } from '@shared/follow';
 import { attachCloud, dragCloud, restCloud } from './cloud';
-import { ask, cancelQuestion, closeStep, endingSeen, goOn, setConnected, waitingStep } from './follow';
+import { ask, cancelQuestion, closeStep, endingSeen, forwardRequest, forwardStep, goOn, setConnected, waitingStep } from './follow';
 import { Icon, KindIcon } from './icons';
 import { keys } from './keys';
 import { ARRIVE_MS, calm } from './motion';
 import { describe } from './note';
 import { Prose } from './Prose';
-import { useStore, type Asked } from './store';
+import { useStore, type Asked, type State } from './store';
 import { StatusMark } from './StatusMark';
+
+const isWorking = (state: State) => state.follow.turns.at(-1)?.state === 'working';
+const endedTurn = (state: State) => state.follow.turns.find((turn) => turn.id === state.ended?.turn);
 
 /** The cloud over the code. It says what the step on screen does and why, and holds Next. cloud.ts decides where it floats. */
 export function StepCloud() {
@@ -16,18 +19,20 @@ export function StepCloud() {
   const invites = useStore((state) => !state.inviteClosed && !state.listOpen);
   const justConnected = useStore((state) => state.justConnected);
   const turn = useStore((state) => state.follow.turns.find((one) => one.steps.some((step) => step.id === state.step?.id)));
-  const last = useStore((state) => state.follow.turns.at(-1));
+  const quiet = useStore((state) => state.follow.turns.length === 0);
+  const working = useStore(isWorking);
   const waiting = useStore((state) => waitingStep(state.follow));
   const shown = useStore((state) => state.step?.id);
-  const seen = useStore((state) => state.endingSeen);
+  const ended = useStore(endedTurn);
+  const seen = useStore((state) => state.ended?.seen);
 
   const step = turn?.steps.find((one) => one.id === shown);
   if (step) return <Cloud label="Step"><StepNote key={step.id} step={step} turn={turn!} /><StepFoot waiting={waiting} step={step} /></Cloud>;
   if (waiting) return <Cloud label="Waiting step"><Elsewhere step={waiting} /><StepFoot waiting={waiting} /></Cloud>;
-  if (last?.state === 'working') return <Cloud key="small" label="Claude Code" small><Working /></Cloud>;
-  if (last?.closing && last.id !== seen) return <Cloud key="ending" label="Claude Code"><Answer turn={last} /></Cloud>;
+  if (ended?.closing && !seen) return <Cloud key="ending" label="Claude Code"><Answer turn={ended} /></Cloud>;
+  if (working) return <Cloud key="small" label="Claude Code" small><Progress /></Cloud>;
   if (connected === false && invites) return <Cloud label="Connect Claude Code"><Connect onClose={() => useStore.setState({ inviteClosed: true })} /></Cloud>;
-  if (connected && justConnected && !last) return <Cloud label="Claude Code"><Ready onClose={() => useStore.setState({ justConnected: false })} /></Cloud>;
+  if (connected && justConnected && quiet) return <Cloud label="Claude Code"><Ready onClose={() => useStore.setState({ justConnected: false })} /></Cloud>;
   return null;
 }
 
@@ -98,13 +103,31 @@ export function Ready({ onClose }: { onClose?: () => void }) {
 
 /* A step */
 
-function Working() {
+function Working({ turn }: { turn: Turn | undefined }) {
   // It may be waiting itself, for an answer that someone has to give in Claude Code.
-  const doing = useStore((state) => state.follow.turns.at(-1)?.steps.findLast((one) => one.asks && one.status === 'running')?.label);
+  const doing = turn?.steps.findLast((one) => one.asks && one.status === 'running')?.label;
   return (
     <p className="working" data-busy="">
-      {doing ?? 'Claude Code is working…'}
+      {doing ?? (turn?.forward ? 'Fast-forwarding…' : 'Claude Code is working…')}
     </p>
+  );
+}
+
+function Progress() {
+  // Another conversation can start in the meantime. The one that doesn't wait still needs its Pause.
+  const turn = useStore(({ follow: { turns } }) => {
+    const current = turns.filter((turn) => turns.findLast((one) => one.session === turn.session) === turn);
+    return current.findLast((one) => one.forward && one.state === 'working') ?? turns.at(-1);
+  });
+  return (
+    <div className="cloud-progress">
+      <Working turn={turn} />
+      {turn?.forward && (
+        <button className="quiet" title="Wait at the next change again" onClick={() => window.aide.fastForward(turn.id, false)}>
+          <Icon name="pause" /> Pause
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -137,15 +160,18 @@ function StepNote({ step, turn }: { step: Step; turn: Turn }) {
   const { title, more, why } = describe(step);
   const silent = step.kind !== 'other' && !step.note.trim();
   const steps = turn.steps.filter((one) => one.kind !== 'look');
-  // Once the agent is done, its last change is where someone still is.
-  const later = steps.slice(steps.indexOf(step) + 1);
-  const over = turn.state !== 'working' && !typing && !later.some((one) => one.kind === 'edit');
+  // Someone is still at the last change when the agent is done, also after a prompt that changed nothing.
+  // Another conversation can be at work in the same project.
+  const session = useStore((state) => state.follow).turns.filter((one) => one.session === turn.session);
+  const latest = session.at(-1) ?? turn;
+  const last = session.flatMap((one) => one.steps).findLast((one) => one.kind === 'edit' || one.id === step.id);
+  const over = latest.state !== 'working' && last?.id === step.id && step.status !== 'waiting' && step.status !== 'running';
   return (
     <>
       <CloudTop step={step}>
         <span className="cloud-count">Step {steps.indexOf(step) + 1}</span>
       </CloudTop>
-      {step.status !== 'waiting' && <Close label="Close this step" onClick={closeStep} />}
+      {step.status !== 'waiting' && <Close label="Close this step" onClick={() => void closeStep()} />}
       <div className="cloud-body">
         <h3>{title}</h3>
         {step.status === 'sent-back' && <p className="step-aside">Too much at once. AIDE asked for smaller steps.</p>}
@@ -163,7 +189,7 @@ function StepNote({ step, turn }: { step: Step; turn: Turn }) {
           .map((one) => (
             <QuestionView key={one.id} asked={one} />
           ))}
-        {over && <Ending turn={turn} />}
+        {over && !typing && <Ending turn={latest} />}
       </div>
     </>
   );
@@ -176,7 +202,7 @@ function Ending({ turn }: { turn: Turn }) {
   useEffect(() => {
     box.current?.scrollIntoView({ block: 'nearest' });
     endingSeen(turn.id);
-  }, [turn.id]);
+  }, [turn.id, turn.closing]);
   return (
     <section className="cloud-part" ref={box}>
       <h4>{endingOf(turn)}</h4>
@@ -238,7 +264,7 @@ function QuestionView({ asked }: { asked: Asked }) {
 
 function StepFoot({ waiting, step }: { waiting: Step | undefined; step?: Step }) {
   const typing = useStore((state) => state.step?.typing);
-  const working = useStore((state) => state.follow.turns.at(-1)?.state === 'working');
+  const working = useStore(isWorking);
   const selected = useStore((state) => state.selected);
   const [draft, setDraft] = useState('');
   const here = !!waiting && waiting.id === step?.id;
@@ -262,8 +288,28 @@ function StepFoot({ waiting, step }: { waiting: Step | undefined; step?: Step })
           {!here ? 'Go to the waiting step' : typing ? 'Show it all' : 'Next'} <kbd>{keys('↵')}</kbd>
         </button>
       )}
+      {here && <FastForward />}
       {here && <small>To change it, press Esc in Claude Code and tell it there.</small>}
-      {!waiting && working && <Working />}
+      {!waiting && working && <Progress />}
     </footer>
+  );
+}
+
+function FastForward() {
+  return (
+    <>
+      <button className="icon-button forward" aria-label="Fast-forward" title="Fast-forward" aria-haspopup="menu" popoverTarget="forward-menu">
+        <Icon name="forward" />
+      </button>
+      <div id="forward-menu" className="menu" role="menu" aria-label="Fast-forward" popover="auto">
+        <button role="menuitem" popoverTarget="forward-menu" popoverTargetAction="hide" onClick={forwardStep}>
+          Only this step <kbd>{keys('↵', 'shift')}</kbd>
+        </button>
+        <button role="menuitem" popoverTarget="forward-menu" popoverTargetAction="hide" onClick={forwardRequest}>
+          The whole request <kbd>{keys('↵', 'alt')}</kbd>
+        </button>
+        <p>Claude Code then finishes without waiting. Your next prompt pauses at each change again.</p>
+      </div>
+    </>
   );
 }

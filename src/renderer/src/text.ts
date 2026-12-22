@@ -39,6 +39,35 @@ export interface Span {
   newEnd: number;
 }
 
+/** How many lines on each side tell a line from others with the same text. */
+const MOST_AROUND = 20;
+
+/** Where a line is after a change to the text. */
+export function movedLine(line: number, before: string, after: string): number {
+  const [old, now] = [before.split('\n'), after.split('\n')];
+  const shortest = Math.min(old.length, now.length);
+  let top = 0;
+  while (top < shortest && old[top] === now[top]) top++;
+  let tail = 0;
+  while (tail < shortest - top && old.at(-1 - tail) === now.at(-1 - tail)) tail++;
+  if (line <= top) return line;
+  if (line > old.length - tail) return line + now.length - old.length;
+  // More than one part changed, and the line can be anywhere in between. It is where most of the lines around it are the same.
+  const last = now.length - tail;
+  const near = Math.max(top + 1, Math.min(line, last));
+  let [best, most] = [near, 0];
+  const same = (index: number, step: 1 | -1) => {
+    let count = 0;
+    while (count < MOST_AROUND && old[line - 1 + count * step] !== undefined && old[line - 1 + count * step] === now[index + count * step]) count++;
+    return count;
+  };
+  for (let index = top; index < last; index++) {
+    const alike = same(index, 1) && same(index, 1) + same(index, -1);
+    if (alike > most || (alike === most && alike > 0 && Math.abs(index + 1 - near) < Math.abs(best - near))) [best, most] = [index + 1, alike];
+  }
+  return best;
+}
+
 /** The smallest run of whole lines that turns one text into the other, or null when they are equal. */
 export function changedSpan(before: string, after: string): Span | null {
   if (before === after) return null;

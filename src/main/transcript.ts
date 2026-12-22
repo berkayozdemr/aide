@@ -40,11 +40,19 @@ export function noteBefore(log: string, step: string): string | null {
   return found ? texts.join('\n') || update : null;
 }
 
+/** A helper writes a log of its own, next to the main one. */
+const logOf = ({ transcript_path: path, agent_id: helper }: HookEvent) => (helper ? path?.replace(/\.jsonl$/, `/subagents/agent-${helper}.jsonl`) : path);
+
+/** Whether a call got its answer, also when someone turned it down. */
+export async function isAnswered(event: HookEvent, call: string): Promise<boolean> {
+  const file = logOf(event);
+  return !!file && (await readEnd(file)).includes(`"tool_use_id":${JSON.stringify(call)}`);
+}
+
 export async function noteInLog(event: HookEvent): Promise<string> {
-  const { transcript_path: path, tool_use_id: step, agent_id: helper } = event;
-  if (!path || !step) return '';
-  // A helper writes a log of its own, next to the main one.
-  const file = helper ? path.replace(/\.jsonl$/, `/subagents/agent-${helper}.jsonl`) : path;
+  const { tool_use_id: step } = event;
+  const file = logOf(event);
+  if (!file || !step) return '';
   for (const wait of WAITS_MS) {
     await new Promise((done) => setTimeout(done, wait));
     const note = noteBefore(await readEnd(file), step);

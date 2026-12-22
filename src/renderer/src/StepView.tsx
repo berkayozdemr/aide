@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { StepStatus, StepText } from '@shared/follow';
 import { FileTitle } from './FileTitle';
-import { allSteps, backlog, codeShown, finishTyping, typeAgain } from './follow';
+import { allSteps, codeShown, finishTyping, pace, typeAgain } from './follow';
 import { Icon } from './icons';
 import { openStepEditor, type StepEditor } from './stepEditor';
 import { useStore } from './store';
@@ -37,7 +37,7 @@ export function StepView({ change }: { change: StepText }) {
     return () => opened.leave();
   }, [change, created]);
   useEffect(() => {
-    if (typing) editor.current?.play({ speed: () => 1 + backlog(), arrives, onDone: finishTyping });
+    if (typing) editor.current?.play({ speed: pace, arrives, onDone: finishTyping });
     else editor.current?.showAll();
   }, [typing, arrives, change, created]);
   useEffect(() => editor.current?.updateOptions(), [fontSize]);

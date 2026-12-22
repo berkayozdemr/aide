@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { withHooks, withoutHooks } from '../src/main/claudeSettings';
 import { inOrder, insideProject } from '../src/main/follower';
-import { countChanges, describeTool, previewEdit, writesFiles } from '../src/main/steps';
+import { countChanges, describeTool, isGuarded, previewEdit, writesFiles } from '../src/main/steps';
 import { noteBefore } from '../src/main/transcript';
 import { describe as describeStep, headline, readNote } from '../src/renderer/src/note';
 
@@ -55,6 +55,10 @@ describe('writesFiles', () => {
       expect(writesFiles(command), command).toBe(true);
     }
   });
+  it('knows the files that Claude Code guards', () => {
+    for (const path of ['.mcp.json', 'app/.git/hooks/pre-commit', '.vscode/tasks.json', 'lefthook.yml']) expect(isGuarded(path), path).toBe(true);
+    for (const path of ['src/cart.ts', 'a.b/c.ts', 'my-lefthook.yml', 'notes..md']) expect(isGuarded(path), path).toBe(false);
+  });
   it('lets ordinary commands through', () => {
     for (const command of ['npm test', 'npm test 2>&1 | tail -5', 'ls 2>/dev/null', 'grep -n "a > b" x.ts', "sed -n '1,5p' a.ts", 'node -e "x => x"', 'git status']) {
       expect(writesFiles(command), command).toBe(false);
@@ -103,6 +107,11 @@ describe('notes', () => {
     expect(said('What: Adds a total. It uses reduce.\nWhy: The checkout needs it.')).toEqual({ title: 'Adds a total', more: 'It uses reduce.', why: 'The checkout needs it.' });
     expect(said('Adds a total. The checkout needs it.')).toEqual({ title: 'Adds a total', more: 'The checkout needs it.', why: '' });
     expect(said('')).toEqual({ title: 'Changes cart.ts', more: '', why: '' });
+    expect(said('## Adds a total\n\nIt uses reduce.')).toEqual({ title: 'Adds a total', more: 'It uses reduce.', why: '' });
+    expect(said('### What\nAdds a total.\n### Why\nIt is needed.')).toEqual({ title: 'Adds a total', more: '', why: 'It is needed.' });
+    expect(said('1. Adds a total\n2. Uses it')).toEqual({ title: 'Changes cart.ts', more: '1. Adds a total\n2. Uses it', why: '' });
+    for (const note of ['### 1. Adds a total\n\nIt uses reduce.', '**1. Adds a total**']) expect(said(note)).toEqual({ title: 'Changes cart.ts', more: note, why: '' });
+    expect(said('Renames these:\n- what\n- why\n- who')).toEqual({ title: 'Renames these:', more: '- what\n- why\n- who', why: '' });
     // A command has a name of its own.
     expect(describeStep({ ...step, kind: 'command', label: 'Run the tests', note: 'All set. Now the tests.' })).toEqual({ title: 'Run the tests', more: 'All set. Now the tests.', why: '' });
   });

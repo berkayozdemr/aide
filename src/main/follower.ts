@@ -5,8 +5,8 @@ import type { FollowState, Step, StepText, Turn } from '@shared/follow';
 import { decodeText } from './decode';
 import type { HookEvent } from './hookServer';
 import { toPosix } from './paths';
-import { ASK_FOR_NOTE, askForSmaller, countChanges, describeTool, editedFile, howToWork, isEdit, MOST_LINES_PER_STEP, previewEdit, writesFiles } from './steps';
-import { noteInLog } from './transcript';
+import { ASK_FOR_NOTE, askForSmaller, countChanges, describeTool, editedFile, HOW_TO_WORK, isEdit, isGuarded, MOST_LINES_PER_STEP, previewEdit, writesFiles } from './steps';
+import { isAnswered, noteInLog } from './transcript';
 
 const MOST_TURNS = 30;
 const LARGEST_FILE = 2 * 1024 * 1024;
@@ -16,6 +16,9 @@ const context = (additionalContext: string) => ({ hookSpecificOutput: { hookEven
 const refuse = (permissionDecisionReason: string) => ({
   hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason },
 });
+
+/** The reply for a change that nobody looks at first. Claude Code still asks about files that it guards, and about commands. */
+const unseen = (step: Step) => (step.kind === 'edit' && !isGuarded(step.path!) ? GO_AHEAD : {});
 
 /** Some lines the agent said. Each batch comes in a request of its own, so they can arrive in any order. */
 export interface Said {
@@ -58,19 +61,19 @@ interface Details {
 /** Follows the agent's work in one open project. */
 export class Follower {
   private readonly turns: Turn[] = [];
+  private added = 0;
   private readonly details = new Map<string, Details>();
   /** Files that were already sent back once, so an edit that can't be split still gets through. */
   private readonly sentBack = new Set<string>();
 
   constructor(
     readonly root: string,
-    private pausing: boolean,
     private readonly onChange: () => void,
     private readonly onWaiting: () => void,
   ) {}
 
   get state(): FollowState {
-    return { pausing: this.pausing, turns: this.turns };
+    return { turns: this.turns };
   }
 
   text(id: string): StepText | null {
@@ -81,17 +84,18 @@ export class Follower {
     return this.details.get(id)?.conversation;
   }
 
-  setPausing(on: boolean): void {
-    this.pausing = on;
-    // Nothing is approved by switching pauses off. Claude Code asks for permission itself, as it does without AIDE.
-    if (!on) for (const step of this.steps()) this.release(step, {});
-    this.onChange();
-  }
-
   next(id: string): void {
     const step = this.steps().find((one) => one.id === id);
     // The person has just read this exact change, so Claude Code doesn't need to ask about it again.
     if (step) this.release(step, step.kind === 'edit' ? GO_AHEAD : {});
+  }
+
+  fastForward(id: string, on: boolean): void {
+    const turn = this.turns.find((one) => one.id === id);
+    if (!turn) return;
+    turn.forward = on;
+    if (on) for (const step of turn.steps) this.release(step, unseen(step));
+    this.onChange();
   }
 
   /** Lets go of everything, when the project closes. */
@@ -102,7 +106,7 @@ export class Follower {
   prompted(conversation: Conversation): object {
     this.turnOf(conversation);
     this.onChange();
-    return context(howToWork(this.pausing));
+    return context(HOW_TO_WORK);
   }
 
   /** Some lines of a note can arrive just after the step they belong to. */
@@ -136,7 +140,7 @@ export class Follower {
       preview = previewEdit(tool, input, file, current.text);
       const { added, removed } = countChanges(preview.before, preview.after);
       step = { id, kind: 'edit', status: 'running', label: basename(file), note: '', path: file, created: !current.exists, added, removed };
-      if (this.pausing && added + removed > MOST_LINES_PER_STEP && !this.sentBack.has(`${conversation.promptId}:${file}`)) {
+      if (!this.turnOf(conversation).forward && added + removed > MOST_LINES_PER_STEP && !this.sentBack.has(`${conversation.promptId}:${file}`)) {
         this.sentBack.add(`${conversation.promptId}:${file}`);
         conversation.asked.add(helper);
         step.status = 'sent-back';
@@ -154,9 +158,18 @@ export class Follower {
     const said = () => (helper ? '' : inOrder(conversation.said));
     if (step.kind !== 'look') step.note = said() || (await noteInLog(event)) || said();
 
+    // No report tells when someone turns a question or a plan down, but the log does.
+    for (const one of this.steps()) {
+      const from = one.asks && one.status === 'running' ? this.details.get(one.id) : undefined;
+      if (from?.conversation !== conversation || from.helper !== helper || !(await isAnswered(event, one.id))) continue;
+      // The report of an answer can come in while the log is read.
+      if (one.status === 'running') one.status = 'stopped';
+    }
+
     // While the agent only plans, it can't change the project.
     const changes = step.kind === 'edit' || (step.kind === 'command' && writesFiles(step.command ?? ''));
-    const pauses = this.pausing && changes && event.permission_mode !== 'plan' && !gone.aborted;
+    const { forward } = this.turnOf(conversation);
+    const pauses = !forward && changes && event.permission_mode !== 'plan' && !gone.aborted;
     if (step.kind === 'edit') {
       if (step.note) conversation.asked.delete(helper);
       else if (pauses && !conversation.asked.has(helper)) {
@@ -167,7 +180,7 @@ export class Follower {
     }
     if (pauses) step.status = 'waiting';
     this.add(step, conversation, helper, preview);
-    if (!pauses) return {};
+    if (!pauses) return forward && event.permission_mode !== 'plan' ? unseen(step) : {};
 
     this.onWaiting();
     return new Promise((release) => {
@@ -206,6 +219,7 @@ export class Follower {
     const said = helper ? [] : conversation.said;
     if (!helper) conversation.said = [];
     step.note ||= inOrder(said);
+    step.at = ++this.added;
     this.details.set(step.id, { conversation, helper, said, ...(text ? { text } : {}) });
     this.turnOf(conversation).steps.push(step);
     this.onChange();
@@ -224,7 +238,9 @@ export class Follower {
   private turnOf(conversation: Conversation): Turn {
     let turn = this.turns.find((one) => one.id === conversation.promptId);
     if (!turn) {
-      turn = { id: conversation.promptId, prompt: conversation.prompt, steps: [], state: 'working', closing: '' };
+      // Work that finished in the background belongs to the request before it.
+      const forward = conversation.prompt === null && !!this.turns.findLast((one) => one.session === conversation.id)?.forward;
+      turn = { id: conversation.promptId, prompt: conversation.prompt, steps: [], session: conversation.id, forward, state: 'working', closing: '' };
       this.turns.push(turn);
       const old = this.turns.length > MOST_TURNS ? this.turns.findIndex((one) => one.state !== 'working') : -1;
       if (old !== -1) for (const step of this.turns.splice(old, 1)[0]!.steps) this.details.delete(step.id);

@@ -91,7 +91,6 @@ async function openProject(window: BrowserWindow, path: string): Promise<Project
   const project = new Project(`p${nextProjectId++}`, root, (paths) => send('changed', paths));
   const follower = new Follower(
     root,
-    settings().pausing,
     () => send('follow', follower.state),
     () => {
       // Bounces the dock icon once, for someone who is looking at another app.
@@ -228,12 +227,9 @@ function registerIpc(): void {
   ipcMain.handle('follow-state', (event) => sessionOf(event).follower.state);
   ipcMain.handle('is-connected', () => isConnected());
   ipcMain.handle('set-connected', (_event, on: boolean) => setConnected(on));
-  ipcMain.on('set-pausing', (event, on: boolean) => {
-    saveSettings({ pausing: on });
-    sessionOf(event).follower.setPausing(on);
-  });
   ipcMain.handle('step-text', (event, id: string) => sessionOf(event).follower.text(id));
   ipcMain.on('next-step', (event, id: string) => sessionOf(event).follower.next(id));
+  ipcMain.on('fast-forward', (event, turn: string, on: boolean) => sessionOf(event).follower.fastForward(turn, on));
   ipcMain.on('ask', (event, question: Question) => {
     const { follower, asker } = sessionOf(event);
     const step = follower.state.turns.flatMap((turn) => turn.steps).find((one) => one.id === question.stepId);

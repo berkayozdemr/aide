@@ -70,11 +70,12 @@ export function fit(fresh = false): void {
   const before = side;
   spot = change?.spot(cloud.height) ?? null;
   side = sideFor(stage, cloud, spot);
-  // The code only scrolls when it has to, and when that helps.
+  // The code only scrolls when it has to, and when that helps. A change that is too tall can still use the room above it.
   if (change && spot) {
     const top = change.top();
     const hidden = !fits(stage, cloud, spot, side, top);
-    if (fresh ? hidden || top < CONTEXT : hidden && canFit(stage, cloud, spot, side)) change.moveTo(startFor(stage, cloud, spot, side));
+    const whole = canFit(stage, cloud, spot, side);
+    if (fresh ? hidden || top < CONTEXT : hidden && (whole || top > 0)) change.moveTo(fresh || whole ? startFor(stage, cloud, spot, side) : 0);
   }
   const glides = 'placed' in node.dataset && (fresh || side !== before);
   const from = glides ? node.getBoundingClientRect() : undefined;
