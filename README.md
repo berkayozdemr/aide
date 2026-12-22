@@ -48,4 +48,5 @@ What keeps it fast in large projects:
 - Files over 20 MB show their first 20 MB. Lines over 20,000 characters are not colored.
 
 Yellow always means "look here": the open file, a search match, or code that just changed. Don't use it
-for anything else. The colors live in `src/renderer/src/theme.ts` and at the top of `styles.css`.
+for anything else. The colors live in `src/renderer/src/theme.ts` and at the top of `styles.css`. Each kind of
+file in the left panel has its own hue, listed in `src/renderer/src/fileKinds.ts`.

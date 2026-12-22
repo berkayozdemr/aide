@@ -256,6 +256,24 @@ mark {
 .twist[data-open] .icon {
   transform: rotate(90deg);
 }
+/* The icon before a name. fileKinds.ts picks the hue; lightness and strength are the same for all. */
+.kind {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  margin-right: 5px;
+  color: light-dark(oklch(0.52 0.15 var(--hue)), oklch(0.78 0.11 var(--hue)));
+  font: 700 9.5px/1 var(--code);
+  font-variant-ligatures: none;
+}
+.kind .icon-folder path,
+.kind .icon-folder-open path {
+  fill: currentColor;
+}
+.tree-row[data-ignored]:not([data-active]) .kind {
+  color: light-dark(oklch(0.62 0.08 var(--hue)), oklch(0.6 0.06 var(--hue)));
+}
 .tree-name {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -348,6 +366,9 @@ input::placeholder {
 .result-file {
   gap: 7px;
   padding: 0 8px 0 24px;
+}
+.result-file .kind {
+  margin-right: -2px;
 }
 .result-file:hover,
 .result-match:hover {

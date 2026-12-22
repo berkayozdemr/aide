@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, type CSSProperties, type KeyboardEvent } from 'react';
 import { closeInTree, collapseTree, keepTab, openFile, openInTree, toggleInTree } from './actions';
 import { focusEditor } from './documents';
-import { Icon } from './icons';
+import { Icon, KindIcon } from './icons';
 import { useStore } from './store';
 import { parentOf } from './text';
 import { flattenTree, type TreeRow } from './tree';
@@ -141,6 +141,7 @@ function Row({ row, index, active, cursor }: { row: TreeRow; index: number; acti
           <Icon name="chevron" />
         </span>
       )}
+      {!row.note && <KindIcon path={row.path} folder={row.dir ? (row.open ? 'open' : 'closed') : undefined} />}
       <span className="tree-name">{row.name}</span>
     </div>
   );

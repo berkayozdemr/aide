@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { decodeText } from '../src/main/decode';
 import { describeProject, resolveInside } from '../src/main/paths';
 import { parseMatch } from '../src/main/ripgrep';
+import { fileKind, folderKind } from '../src/renderer/src/fileKinds';
 import { rankFiles } from '../src/renderer/src/fuzzy';
 import { knownLanguages, languageOf } from '../src/renderer/src/languages';
 import { toRanges } from '../src/renderer/src/Marked';
@@ -125,6 +126,28 @@ describe('flattenTree', () => {
     ] as const);
     const rows = flattenTree(folders as never, new Set(['a']));
     expect(rows.map((row) => [row.name, row.depth])).toEqual([['a', 0], ['Empty', 1], ['b', 0], ['z.ts', 0]]);
+  });
+});
+
+describe('file kinds', () => {
+  it('gives folders and common files a hue each', () => {
+    const files = ['a.ts', 'a.tsx', 'a.js', 'a.json', 'a.css', 'a.html', 'a.py', 'a.md'].map(fileKind);
+    expect(files.map((kind) => 'glyph' in kind && kind.glyph)).toEqual(['TS', 'TSX', 'JS', '{}', '#', '<>', 'PY', 'MD']);
+    expect(new Set([folderKind(true), ...files].map((kind) => kind.hue)).size).toBe(9);
+    expect(folderKind(false)).toEqual({ ...folderKind(true), icon: 'folder' });
+  });
+  it('draws images, lock files and unknown files', () => {
+    const icon = (path: string) => (fileKind(path) as { icon?: string }).icon;
+    expect(['a/logo.SVG', 'yarn.lock', 'package-lock.json', 'go.sum', 'LICENSE', '.gitignore', 'constructor'].map(icon)).toEqual([
+      'image', 'lock', 'lock', 'lock', 'file', 'file', 'file',
+    ]);
+    expect(icon('door-lock.ts')).toBeUndefined();
+  });
+  it('always gives the same ending the same hue', () => {
+    expect(fileKind('a/one.parquet')).toEqual(fileKind('b/TWO.PARQUET'));
+    expect(fileKind('a.parquet').hue).not.toBe(fileKind('a.onnx').hue);
+    // Known to the editor, without a hue of its own.
+    expect(fileKind('Main.hs')).toMatchObject({ glyph: 'HS', hue: expect.any(Number) });
   });
 });
 

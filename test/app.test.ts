@@ -36,6 +36,7 @@ beforeAll(async () => {
   put('web/data.bin', 'a\0b');
   put('index.ts', Array.from({ length: 200 }, (_, i) => `export const line${i + 1} = ${i + 1};`).join('\n'));
   put('README.md', '# Shop\n');
+  put('shop.json', '{}\n');
   symlinkSync(box, join(project, 'web/up'));
   ({ app, page, command, problems, profile } = await launch({ folder: project }));
   await row('web').waitFor();
@@ -66,6 +67,11 @@ it('colors code', async () => {
   await row('Cart.java').click();
   const colors = () => page.locator('.view-line span span').evaluateAll((spans) => new Set(spans.map((span) => getComputedStyle(span).color)).size);
   await eventually(colors).toBeGreaterThan(2);
+});
+
+it('gives folders, TypeScript and JSON icons a color each', async () => {
+  const color = (name: string) => row(name).locator('.kind').evaluate((icon) => getComputedStyle(icon).color);
+  expect(new Set(await Promise.all(['web', 'index.ts', 'shop.json'].map(color))).size).toBe(3);
 });
 
 it('goes to a file and line, even when Enter comes before the results', async () => {

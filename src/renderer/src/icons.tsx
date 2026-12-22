@@ -1,3 +1,6 @@
+import type { CSSProperties } from 'react';
+import { fileKind, folderKind } from './fileKinds';
+
 const paths = {
   chevron: 'M6 4l4 4-4 4',
   close: 'M4.5 4.5l7 7M11.5 4.5l-7 7',
@@ -5,12 +8,29 @@ const paths = {
   files: 'M2.5 4h4l1.5 1.5h5.5v7h-11z',
   sidebar: 'M2.5 3.5h11v9h-11zM6.5 3.5v9',
   collapse: 'M5 6l3-3 3 3M5 10l3 3 3-3',
+  folder: 'M2 4.2h4l1.4 1.5H14v6.8H2z',
+  'folder-open': 'M2 10.8V3.7h3.8l1.4 1.5h5.3v.9H4.2zM5.2 8.6h9.4l-1.9 4.2H3.3z',
+  file: 'M4 2.5h5l3 3v8H4zM9 2.5v3h3',
+  image: 'M2.5 3.5h11v9h-11zM3 11.5l3-3.5 2.5 2.5L10.5 9l2.5 2.5M10.5 6.2v.1',
+  lock: 'M3.5 7.5h9v6h-9zM5.5 7.5V5a2.5 2.5 0 0 1 5 0v2.5',
 } as const;
 
-export function Icon({ name }: { name: keyof typeof paths }) {
+export type IconName = keyof typeof paths;
+
+export function Icon({ name }: { name: IconName }) {
   return (
     <svg className={`icon icon-${name}`} viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
       <path d={paths[name]} fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
+  );
+}
+
+/** The colored icon in front of a name in the left panel. */
+export function KindIcon({ path, folder }: { path: string; folder?: 'open' | 'closed' | undefined }) {
+  const kind = folder ? folderKind(folder === 'open') : fileKind(path);
+  return (
+    <span className="kind" style={{ '--hue': kind.hue } as CSSProperties} aria-hidden="true">
+      {'icon' in kind ? <Icon name={kind.icon} /> : kind.glyph}
+    </span>
   );
 }

@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { openFile, setSearch, toggleSearchFile } from './actions';
-import { Icon } from './icons';
+import { Icon, KindIcon } from './icons';
 import { Marked } from './Marked';
 import { useStore, type SearchState } from './store';
 import { nameOf, parentOf } from './text';
@@ -83,6 +83,7 @@ export function SearchPanel() {
                   <span className="twist" data-open={row.open || undefined}>
                     <Icon name="chevron" />
                   </span>
+                  <KindIcon path={row.path} />
                   <span className="result-name">{nameOf(row.path)}</span>
                   <span className="result-folder">{parentOf(row.path)}</span>
                   <span className="result-count">{row.count}</span>
