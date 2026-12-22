@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { withHooks, withoutHooks } from '../src/main/claudeSettings';
 import { inOrder, insideProject } from '../src/main/follower';
 import { countChanges, describeTool, previewEdit, writesFiles } from '../src/main/steps';
-import { headline, readNote } from '../src/shared/note';
+import { headline, readNote } from '../src/renderer/src/note';
 
 describe('Claude Code settings', () => {
   const mine = { model: 'opus', hooks: { Stop: [{ hooks: [{ type: 'command', command: 'say done' }] }], Setup: [] } };
