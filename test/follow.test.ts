@@ -52,12 +52,17 @@ const pressNext = async () => {
   await page.waitForTimeout(400);
   await next().click();
 };
-/** The shortcut for Next, as it comes from the keyboard. */
+/**
+ * The shortcut for Next, as it comes from the keyboard. The Mac's menu doesn't listen to keys pressed by a script, so
+ * there the test does what the menu would.
+ */
+const mac = process.platform === 'darwin';
 const pressKeys = (...more: 'isautorepeat'[]) =>
-  app.evaluate(({ BrowserWindow }, more) => {
+  app.evaluate(({ BrowserWindow }, { mac, more }) => {
     const { webContents } = BrowserWindow.getAllWindows()[0]!;
-    webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Enter', modifiers: ['control', ...more] });
-  }, more);
+    if (mac) webContents.once('before-input-event', (event) => event.defaultPrevented || webContents.send('command', 'next-step'));
+    webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Enter', modifiers: [mac ? 'meta' : 'control', ...more] });
+  }, { mac, more });
 
 beforeAll(async () => {
   for (const folder of [project, join(box, '.claude'), join(box, 'bin'), join(box, 'elsewhere')]) mkdirSync(folder);
