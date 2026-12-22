@@ -99,6 +99,7 @@ function StepRow({ step }: { step: Step }) {
       <button className="step-title" aria-current={shown ? 'step' : undefined} onClick={() => void showStep(step.id)}>
         <StatusMark status={step.status} />
         <span className="step-name">{describe(step).title}</span>
+        {step.check && <mark className="check-tag">Check</mark>}
       </button>
       {step.path && (
         <p className="step-file" title={step.path}>

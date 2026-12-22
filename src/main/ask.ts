@@ -4,6 +4,8 @@ import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Answer, Question, Step, StepText } from '@shared/follow';
+import type { Guide } from '@shared/guide';
+import { howToAnswer } from './guide';
 
 /** Sends a reader's question to a copy of the Claude Code conversation. The original never sees it. */
 
@@ -50,7 +52,7 @@ const NO_COMMAND =
 const LONGEST_EXCERPT = 8000;
 const fence = (code: string) => `\`\`\`\n${code.length > LONGEST_EXCERPT ? `${code.slice(0, LONGEST_EXCERPT)}\n… (cut)` : code}\n\`\`\``;
 
-export function writePrompt(question: Question, step: Step, preview: StepText | null): string {
+export function writePrompt(question: Question, step: Step, preview: StepText | null, guide?: Guide): string {
   const parts = ['I am following your work in AIDE, one step at a time, to learn from it. This is a question about a step, not a new task.'];
   if (step.kind === 'edit' && step.path) {
     parts.push(
@@ -67,10 +69,7 @@ export function writePrompt(question: Question, step: Step, preview: StepText | 
   } else {
     parts.push(`The step is: ${step.label}`, ...(step.command ? [fence(step.command)] : []));
   }
-  parts.push(
-    `My question: ${question.text}`,
-    'Answer in the language of my question, in plain words for someone who is learning, in about 120 words or less. Explain any term a beginner may not know. Only explain: do not continue the task or offer to change anything.',
-  );
+  parts.push(`My question: ${question.text}`, howToAnswer(guide));
   return parts.join('\n\n');
 }
 

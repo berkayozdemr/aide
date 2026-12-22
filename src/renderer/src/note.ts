@@ -45,3 +45,17 @@ export function describe(step: Step): { title: string; more: string; why: string
   const title = step.kind === 'edit' ? `${step.created ? 'Creates' : 'Changes'} ${step.label}` : step.label;
   return { title, more: what || rest, why };
 }
+
+/** Every lesson starts with a heading. The same sign at the start of a line of code is something else. */
+export function readLessons(text: string): { title: string; body: string }[] {
+  const lessons: { title: string; body: string }[] = [];
+  let code = false;
+  for (const line of text.trim().split('\n')) {
+    if (/^\s*```/.test(line)) code = !code;
+    const heading = code ? null : /^#\s+(.+)$/.exec(line);
+    if (heading) lessons.push({ title: heading[1]!.replace(/\*\*|`/g, '').trim(), body: '' });
+    else if (lessons.length > 0) lessons.at(-1)!.body += `${line}\n`;
+    else if (line.trim()) lessons.push({ title: '', body: `${line}\n` });
+  }
+  return lessons;
+}

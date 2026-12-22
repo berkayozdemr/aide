@@ -1,4 +1,5 @@
 import type { ChangedPaths, Command, FileContent, ProjectInfo, ProjectSettings, SearchBatch } from '@shared/api';
+import type { Guide } from '@shared/guide';
 import {
   dropAllDocuments,
   dropDocument,
@@ -63,6 +64,11 @@ export function changeProjectSettings(change: ProjectSettings): void {
   aide.changeProjectSettings(change);
 }
 
+export function chooseGuide(guide: Guide): void {
+  changeProjectSettings({ guide });
+  set({ lastGuide: guide });
+}
+
 export const toggleCountdown = () => changeProjectSettings({ countdown: !get().projectSettings.countdown });
 
 const blank = {
@@ -93,7 +99,8 @@ async function enterProject(project: ProjectInfo): Promise<void> {
   else enter();
   const [root, projectSettings] = await Promise.all([readFolder(''), aide.projectSettings()]);
   if (mine !== generation) return;
-  set({ folders: new Map([['', root]]), projectSettings });
+  // Whoever opens a project for the first time says who the explanations are for.
+  set({ folders: new Map([['', root]]), projectSettings, ...(projectSettings.guide ? {} : { picker: 'guide' }) });
   void aide.recents().then((recents) => set({ recents }));
   void refreshIndex();
   void loadFollow();
@@ -364,6 +371,12 @@ export function toggleSearchFile(path: string): void {
 
 /* View */
 
+export function openGuide(): void {
+  // Someone who changes the explanations isn't reading them.
+  stay();
+  set({ picker: 'guide' });
+}
+
 const DEFAULT_FONT_SIZE = 13;
 
 function setView(change: { fontSize?: number; wrap?: boolean }): void {
@@ -375,6 +388,8 @@ setView({});
 
 const resize = (by: number) => setView({ fontSize: Math.min(28, Math.max(9, get().fontSize + by)) });
 
+const LETS_GO: ReadonlySet<Command> = new Set(['next-step', 'forward-step', 'forward-request']);
+
 export function runCommand(command: Command): void {
   const { project, active, files, sidebar, sidebarOpen } = get();
   if (command === 'open-folder') return void pickFolder();
@@ -385,6 +400,8 @@ export function runCommand(command: Command): void {
     return;
   }
   if (!project) return;
+  // The dialog is in front of the step.
+  if (get().picker === 'guide' && LETS_GO.has(command)) return;
   switch (command) {
     case 'close-project':
       return void closeProject();
@@ -418,6 +435,8 @@ export function runCommand(command: Command): void {
       return stay();
     case 'toggle-countdown':
       return toggleCountdown();
+    case 'explanations':
+      return openGuide();
     case 'disconnect':
       return void setConnected(false);
     case 'toggle-wrap':

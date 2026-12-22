@@ -19,6 +19,10 @@ export interface Step {
   label: string;
   /** What the agent said just before it, as Markdown. */
   note: string;
+  /** What is new to the reader in it, as Markdown. The first line is its title. */
+  lesson?: string;
+  /** What the reader should have a close look at, as Markdown. */
+  check?: string;
   /** Edits only. Relative to the project root, with "/". */
   path?: string;
   created?: boolean;

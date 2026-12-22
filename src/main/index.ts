@@ -20,6 +20,7 @@ import { Asker, writePrompt } from './ask';
 import { isConnected, setConnected, socketPath } from './claudeSettings';
 import { Follower, FollowHub } from './follower';
 import { listenForHooks } from './hookServer';
+import { removeAllExtras } from './lessons';
 import { buildMenu } from './menu';
 import { describeProject, resolveInside } from './paths';
 import { IMAGE_TYPES, Project } from './project';
@@ -92,10 +93,11 @@ async function openProject(window: BrowserWindow, path: string): Promise<Project
   const follower = new Follower(
     root,
     () => send('follow', follower.state),
-    () => {
-      // Bounces the dock icon once, for someone who is looking at another app. With a countdown it doesn't need them.
-      if (!window.isDestroyed() && !window.isFocused() && !projectSettings(root).countdown) window.flashFrame(true);
+    ({ check }) => {
+      // Bounces the dock icon once, for someone who is looking at another app. With a countdown only a warning needs them.
+      if (!window.isDestroyed() && !window.isFocused() && (check || !projectSettings(root).countdown)) window.flashFrame(true);
     },
+    () => projectSettings(root).guide,
   );
   sessions.set(contents.id, {
     project,
@@ -237,7 +239,7 @@ function registerIpc(): void {
     const { follower, asker } = sessionOf(event);
     const step = follower.state.turns.flatMap((turn) => turn.steps).find((one) => one.id === question.stepId);
     const conversation = follower.conversationOf(question.stepId);
-    if (step && conversation) void asker.ask(question.id, writePrompt(question, step, follower.text(step.id)), conversation);
+    if (step && conversation) void asker.ask(question.id, writePrompt(question, step, follower.text(step.id), projectSettings(follower.root).guide), conversation);
   });
   ipcMain.on('cancel-question', (event, id: number) => sessions.get(event.sender.id)?.asker.cancel(id));
   ipcMain.on('close-window', (event) => windowOf(event).close());
@@ -301,6 +303,7 @@ void app.whenReady().then(() => {
   registerIpc();
   buildMenu(() => createWindow());
   const hub = new FollowHub(() => [...sessions.values()].map(({ follower }) => follower));
+  void removeAllExtras();
   app.on('will-quit', listenForHooks(socketPath(), (event, gone) => hub.handle(event, gone)));
 
   const requested = process.argv

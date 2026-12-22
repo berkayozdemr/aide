@@ -7,7 +7,7 @@ import { ask, cancelQuestion, closeStep, endingSeen, forwardRequest, forwardStep
 import { Icon, KindIcon } from './icons';
 import { keys } from './keys';
 import { ARRIVE_MS, calm } from './motion';
-import { describe } from './note';
+import { describe, readLessons } from './note';
 import { Prose } from './Prose';
 import { useStore, type Asked, type State } from './store';
 import { StatusMark } from './StatusMark';
@@ -152,6 +152,12 @@ function CloudTop({ step, children }: { step: Step; children: ReactNode }) {
           {!!step.removed && <small>−{step.removed}</small>}
         </span>
       )}
+      {/* In a small window the warning itself can be further down. */}
+      {step.check && (
+        <button className="check-tag" title="Show what to check" onClick={(event) => event.currentTarget.closest('.cloud')?.querySelector('.check')?.scrollIntoView({ block: 'start', behavior: calm() ? 'auto' : 'smooth' })}>
+          Check
+        </button>
+      )}
     </header>
   );
 }
@@ -186,6 +192,22 @@ function StepNote({ step, turn }: { step: Step; turn: Turn }) {
           </section>
         )}
         {silent && <p className="step-aside">Claude Code didn’t say why. You can ask below.</p>}
+        {step.check && (
+          <section className="cloud-part check">
+            <h4>
+              <mark>Check this</mark>
+            </h4>
+            <Prose text={step.check} />
+          </section>
+        )}
+        {readLessons(step.lesson ?? '').map(({ title, body }, at) => (
+          <section key={at} className="cloud-part lesson">
+            <h4>
+              <Icon name="book" /> {title || 'New here'}
+            </h4>
+            <Prose text={body} />
+          </section>
+        ))}
         {asked
           .filter((one) => one.stepId === step.id)
           .map((one) => (
@@ -270,7 +292,8 @@ function StepFoot({ waiting, step }: { waiting: Step | undefined; step?: Step })
   const selected = useStore((state) => state.selected);
   const [draft, setDraft] = useState('');
   const here = !!waiting && waiting.id === step?.id;
-  const counts = useStore((state) => !!state.projectSettings.countdown && state.stay !== step?.id) && here;
+  // A warning is only worth something if someone sees it, and nobody reads behind a dialog.
+  const counts = useStore((state) => !!state.projectSettings.countdown && state.stay !== step?.id && state.picker !== 'guide') && here && !step?.check;
   const label = selected ? `Ask about ${linesOf(selected)}` : 'Ask about this step';
 
   return (

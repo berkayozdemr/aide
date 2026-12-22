@@ -1,4 +1,5 @@
 import type { Answer, FollowState, Question, StepText } from './follow';
+import type { Guide } from './guide';
 
 /** Everything the window can ask the main process for. Paths are always relative to the project root, with "/". */
 
@@ -13,6 +14,8 @@ export interface ProjectInfo {
 export interface ProjectSettings {
   /** Each step goes ahead by itself after some time to read it. */
   countdown?: boolean;
+  /** Who the explanations are for. AIDE asks for it when a project is opened for the first time. */
+  guide?: Guide;
 }
 
 export interface Entry {
@@ -85,6 +88,7 @@ export type Command =
   | 'forward-request'
   | 'stay'
   | 'toggle-countdown'
+  | 'explanations'
   | 'disconnect';
 
 export interface AideApi {
