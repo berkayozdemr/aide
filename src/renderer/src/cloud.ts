@@ -1,5 +1,5 @@
 import { glideFrom } from './motion';
-import { CONTEXT, fits, placeFor, roomFor, sideFor, startFor, type Side, type Size, type Spot } from './placing';
+import { canFit, CONTEXT, fits, placeFor, roomFor, sideFor, startFor, type Side, type Size, type Spot } from './placing';
 
 /** Keeps the cloud next to the change on screen, also while the code scrolls. StepCloud.tsx says what is in it. */
 
@@ -21,7 +21,6 @@ let side: Side = 'corner';
 let awaiting = true;
 /** Where someone dragged it. It goes back to its own place at the next step. */
 let put: { x: number; y: number } | undefined;
-let stageBefore: Size = { width: 0, height: 0 };
 
 function sizes(): [stage: Size, cloud: Size] {
   const { offsetWidth, offsetHeight, parentElement } = node!;
@@ -63,21 +62,19 @@ export function restCloud(): void {
   fit(true);
 }
 
-/** Finds the best place again: `fresh` is for another step, and otherwise something only changed size. */
+/** Finds the best place again: `fresh` is for another step, and otherwise something only changed size. That can put part of the change out of sight. */
 export function fit(fresh = false): void {
   if (!node || awaiting) return;
   const [stage, cloud] = sizes();
-  const resized = stage.width !== stageBefore.width || stage.height !== stageBefore.height;
-  stageBefore = stage;
   if (fresh) put = undefined;
   const before = side;
   spot = change?.spot(cloud.height) ?? null;
   side = sideFor(stage, cloud, spot);
-  // The code only scrolls when it has to. An answer can make the cloud grow until there is no room for it below the change.
+  // The code only scrolls when it has to, and when that helps.
   if (change && spot) {
     const top = change.top();
     const hidden = !fits(stage, cloud, spot, side, top);
-    if (fresh || resized ? hidden || top < CONTEXT : hidden && side === 'below') change.moveTo(startFor(stage, cloud, spot, side));
+    if (fresh ? hidden || top < CONTEXT : hidden && canFit(stage, cloud, spot, side)) change.moveTo(startFor(stage, cloud, spot, side));
   }
   const glides = 'placed' in node.dataset && (fresh || side !== before);
   const from = glides ? node.getBoundingClientRect() : undefined;
@@ -108,7 +105,7 @@ export function lowestCaret(): number {
   if (!node || awaiting) return Infinity;
   const [stage, cloud] = sizes();
   const still = change && spot && fits(stage, cloud, spot, side, change.top());
-  return roomFor(stage, cloud, side) * (still ? 1 : 0.75);
+  return Math.max(CONTEXT, roomFor(stage, cloud, side) * (still ? 1 : 0.75));
 }
 
 /** Lets someone move the cloud off the code it covers. Call it when the pointer goes down on its top bar. */

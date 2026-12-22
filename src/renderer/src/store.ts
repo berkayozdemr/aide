@@ -78,6 +78,8 @@ export interface State {
   } | null;
   /** The new file that the agent is about to make. It has a place in the tree before it exists. */
   coming: string | null;
+  /** The prompt whose closing words someone has seen, so they don't come up again. */
+  endingSeen: string | null;
   /** The lines selected in that change. */
   selected: Question['lines'] | null;
   asked: Asked[];
@@ -87,6 +89,7 @@ export const emptyFollow = {
   follow: { pausing: true, turns: [] } as FollowState,
   step: null,
   coming: null,
+  endingSeen: null,
   selected: null,
   asked: [],
 };

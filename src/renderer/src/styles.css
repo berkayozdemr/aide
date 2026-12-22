@@ -689,6 +689,7 @@ input::placeholder {
   flex: 1;
   min-height: 0;
   overflow: clip;
+  container-type: size;
 }
 .editor {
   position: absolute;
@@ -1110,6 +1111,7 @@ input::placeholder {
 .prose ol,
 .turn .prose ol {
   display: block;
+  margin: 0;
   padding-left: 18px;
   list-style: disc;
   user-select: text;
@@ -1128,11 +1130,6 @@ input::placeholder {
   border-radius: 4px;
   background: var(--side);
 }
-/* A command goes ahead with Next, so no part of it may sit out of sight. */
-.cloud pre {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
 :is(.steps, .cloud) pre {
   margin: 0;
   padding: 8px 10px;
@@ -1140,6 +1137,14 @@ input::placeholder {
   overflow: auto;
   border-radius: 7px;
   background: var(--side);
+}
+.cloud pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* A command goes ahead with Next, so all of it is there to read, and only the cloud itself scrolls. */
+.cloud-body > pre {
+  max-height: none;
 }
 
 /* The cloud over the code. cloud.ts moves it, and puffs lead from it to the change that it is about. */
@@ -1152,7 +1157,8 @@ input::placeholder {
   display: flex;
   flex-direction: column;
   width: min(372px, calc(100% - 32px));
-  max-height: min(460px, calc(100% - 32px));
+  /* Leaves room for some code, also in a low window. */
+  max-height: min(460px, 100% - 32px, max(150px, 100% - 170px));
   color: var(--ink);
   background: var(--raised);
   border: 1px solid var(--line);
@@ -1252,6 +1258,7 @@ input::placeholder {
 }
 .cloud-close {
   position: absolute;
+  z-index: 1;
   top: 8px;
   right: 9px;
   border-radius: 13px;
@@ -1265,7 +1272,26 @@ input::placeholder {
   overflow: hidden auto;
   padding: 8px 18px 4px;
   scrollbar-width: thin;
-  animation: appear 280ms;
+  mask: linear-gradient(#000 calc(100% - var(--fade)), transparent);
+  animation:
+    appear 280ms,
+    more-below linear;
+  animation-timeline: auto, scroll(self);
+}
+/* Text fades out at the bottom while there is more of it. Without anything to scroll, this does nothing. */
+@property --fade {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes more-below {
+  from,
+  90% {
+    --fade: 36px;
+  }
+}
+.cloud-body > * {
+  flex: none;
 }
 .cloud h3 {
   margin: 0;
@@ -1281,7 +1307,6 @@ input::placeholder {
   color: var(--ink-3);
 }
 .cloud-part {
-  flex: none;
   padding-top: 10px;
   border-top: 1px solid var(--line);
 }
@@ -1326,6 +1351,19 @@ input::placeholder {
   flex: 1 0 auto;
   justify-content: center;
   border-radius: 17px;
+}
+/* What the agent said at the end has nothing around it. */
+.cloud-body:last-child {
+  padding: 14px 18px 16px;
+}
+.cloud-body:last-child > h3 {
+  padding-right: 24px;
+}
+/* In a low window, what the step says needs the room more. */
+@container (height < 430px) {
+  .cloud-foot small {
+    display: none;
+  }
 }
 .cloud-page {
   display: flex;
@@ -1605,5 +1643,10 @@ input::placeholder {
   ::backdrop {
     animation: none !important;
     transition: none !important;
+  }
+  /* This only shows that there is more to read. */
+  .cloud-body {
+    animation: more-below linear !important;
+    animation-timeline: scroll(self) !important;
   }
 }

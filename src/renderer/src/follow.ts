@@ -2,6 +2,7 @@ import type { Answer, FollowState, Step } from '@shared/follow';
 import { openFile, revealInTree } from './actions';
 import { calm } from './motion';
 import { useStore } from './store';
+import { changedSpan } from './text';
 
 /** Follows the agent: shows each step as it arrives, and lets it go ahead. */
 
@@ -41,17 +42,26 @@ export function receiveFollow(follow: FollowState): void {
 /** Shows a new file in the tree before it exists. Once it is written it has a row like any other, and if it never is, the row goes away. */
 async function settleNewFile(): Promise<void> {
   const { follow, step, coming } = get();
-  const next = comingIn(follow);
+  const next = comingIn(follow, step?.id);
   if (coming === next) return;
   const shown = allSteps(follow).find((one) => one.id === step?.id);
   // Reads the folder first, so the row doesn't blink.
   if (coming && shown?.path === coming && shown.status === 'done') await revealInTree(coming, true);
-  if (get().coming === coming) set({ coming: comingIn(get().follow) });
+  if (get().coming === coming) set({ coming: comingIn(get().follow, get().step?.id) });
 }
 
-function comingIn(follow: FollowState): string | null {
-  const made = allSteps(follow).filter((step) => step.created && (step.status === 'waiting' || step.status === 'running'));
-  return (made.find((step) => step.status === 'waiting') ?? made.at(-1))?.path ?? null;
+const makes = (step: Step) => !!step.created && (step.status === 'waiting' || step.status === 'running');
+
+/** Helpers can each be making one. Then the one on screen counts. */
+function comingIn(follow: FollowState, shown?: string): string | null {
+  const made = allSteps(follow).filter(makes);
+  return (made.find((step) => step.id === shown) ?? made.find((step) => step.status === 'waiting') ?? made.at(-1))?.path ?? null;
+}
+
+/** There is no file to open yet, but there is the step that makes it. */
+export function showComing(path: string): void {
+  const step = allSteps(get().follow).find((one) => makes(one) && one.path === path);
+  if (step && step.id !== get().step?.id) void showStep(step.id);
 }
 
 /** Puts the step on screen that the agent is at. */
@@ -106,6 +116,7 @@ export async function showStep(id: string, bySelf = false): Promise<void> {
   set({ step: { id, text, typing, arrives }, selected: null, target: null });
   const never = step?.created && (step.status === 'sent-back' || step.status === 'stopped' || step.status === 'failed');
   if (step?.path && !never) void revealInTree(step.path);
+  void settleNewFile();
   // More may have happened in the meantime.
   if (bySelf) bringNext();
 }
@@ -143,10 +154,16 @@ export function leaveStep(): void {
 /** Puts a step away. What it wrote stays on screen, in the file itself. */
 export function closeStep(): void {
   const { follow, step } = get();
-  const path = step?.text?.path;
-  if (path && allSteps(follow).find((one) => one.id === step.id)?.status === 'done') void openFile(path, { preview: true });
-  else leaveStep();
+  const text = step?.text;
+  if (!text || allSteps(follow).find((one) => one.id === step.id)?.status !== 'done') return leaveStep();
+  const start = changedSpan(text.before, text.after)?.start ?? 0;
+  const line = text.after.slice(0, start).split('\n').length;
+  // With only the changed part at hand, there is no telling where in the file it is.
+  void openFile(text.path, { preview: true, ...(text.partial ? {} : { target: { line } }) });
 }
+
+/** Someone read, or put away, what the agent said at the end. */
+export const endingSeen = (turn: string): void => set({ endingSeen: turn });
 
 /** Someone picked something else to look at. Changes the agent made before that don't come up by themselves anymore. */
 function lookAway(): void {

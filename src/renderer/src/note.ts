@@ -31,8 +31,14 @@ export function headline(text: string): { title: string; more: string } {
   return { title: first.replace(/\*\*|`/g, '').replace(/[.。]$/, ''), more: text.slice(first.length).trim() };
 }
 
-/** A step in one line: what the agent said it does, or else what it can be seen to do. */
-export function titleOf(step: Step): string {
-  const said = headline(readNote(step.note).what).title;
-  return said || (step.kind === 'edit' ? `${step.created ? 'Creates' : 'Changes'} ${step.label}` : step.label);
+/**
+ * What a step is called, and the rest of what the agent said it does. The name of a command says what it is for, but the
+ * name of a changed file says little, so there the words come first, with or without the labels.
+ */
+export function describe(step: Step): { title: string; more: string; why: string } {
+  const { what, why, rest } = readNote(step.note);
+  const said = headline(what || (step.kind === 'edit' ? rest : ''));
+  if (said.title) return { ...said, why };
+  const title = step.kind === 'edit' ? `${step.created ? 'Creates' : 'Changes'} ${step.label}` : step.label;
+  return { title, more: what || rest, why };
 }

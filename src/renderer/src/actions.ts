@@ -164,6 +164,8 @@ export function collapseTree(): void {
 /** Opens the folders above a file, so its row can be seen. `fresh` also reads the ones that are open, for a file that was just made. */
 export async function revealInTree(path: string, fresh = false): Promise<void> {
   const mine = generation;
+  // By the time the folders are read, someone can be somewhere else.
+  if (!fresh) set({ cursor: path });
   const folders = ['', ...ancestorsOf(path)].filter((dir) => fresh || (dir !== '' && !get().open.has(dir)));
   const listed = await Promise.all(folders.map(async (dir) => [dir, await readFolder(dir)] as const));
   if (mine !== generation) return;
@@ -172,7 +174,6 @@ export async function revealInTree(path: string, fresh = false): Promise<void> {
   set((state) => ({
     folders: new Map([...state.folders, ...found]),
     open: new Set([...state.open, ...found.flatMap(([dir]) => (dir === '' ? [] : [dir]))]),
-    cursor: path,
   }));
 }
 
@@ -253,9 +254,11 @@ export function closeTab(path: string): void {
 }
 
 function stepTab(by: number): void {
-  const { tabs, active } = get();
+  const { tabs, active, step } = get();
   if (tabs.length < 2) return;
-  const index = tabs.findIndex((tab) => tab.path === active);
+  const at = (path?: string | null) => tabs.findIndex((tab) => tab.path === path);
+  // Counts from the tab that is marked, which is the one of the step on screen.
+  const index = Math.max(at(step?.text?.path), step?.text ? -1 : at(active));
   selectTab(tabs[(index + by + tabs.length) % tabs.length]!.path);
 }
 

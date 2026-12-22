@@ -5,7 +5,7 @@ import { withHooks, withoutHooks } from '../src/main/claudeSettings';
 import { inOrder, insideProject } from '../src/main/follower';
 import { countChanges, describeTool, previewEdit, writesFiles } from '../src/main/steps';
 import { noteBefore } from '../src/main/transcript';
-import { headline, readNote } from '../src/renderer/src/note';
+import { describe as describeStep, headline, readNote } from '../src/renderer/src/note';
 
 describe('Claude Code settings', () => {
   const mine = { model: 'opus', hooks: { Stop: [{ hooks: [{ type: 'command', command: 'say done' }] }], Setup: [] } };
@@ -96,6 +96,15 @@ describe('notes', () => {
     expect(headline('Changes `cart.ts` to add a total. It uses reduce.')).toEqual({ title: 'Changes cart.ts to add a total', more: 'It uses reduce.' });
     expect(headline('No full stop')).toEqual({ title: 'No full stop', more: '' });
     expect(headline('')).toEqual({ title: '', more: '' });
+  });
+  it('shows a reason without labels as clearly as one with them', () => {
+    const step = { id: '1', kind: 'edit' as const, status: 'waiting' as const, label: 'cart.ts' };
+    const said = (note: string) => describeStep({ ...step, note });
+    expect(said('What: Adds a total. It uses reduce.\nWhy: The checkout needs it.')).toEqual({ title: 'Adds a total', more: 'It uses reduce.', why: 'The checkout needs it.' });
+    expect(said('Adds a total. The checkout needs it.')).toEqual({ title: 'Adds a total', more: 'The checkout needs it.', why: '' });
+    expect(said('')).toEqual({ title: 'Changes cart.ts', more: '', why: '' });
+    // A command has a name of its own.
+    expect(describeStep({ ...step, kind: 'command', label: 'Run the tests', note: 'All set. Now the tests.' })).toEqual({ title: 'Run the tests', more: 'All set. Now the tests.', why: '' });
   });
   it('puts lines in order, whatever order they arrive in', () => {
     const [what, why] = [{ message: 'm', index: 0, text: 'What: a\n' }, { message: 'm', index: 1, text: 'Why: b' }];

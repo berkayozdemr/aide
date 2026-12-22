@@ -2,7 +2,8 @@ import { useEffect, useRef } from 'react';
 import type { Step, Turn } from '@shared/follow';
 import { showStep, waitingStep } from './follow';
 import { KindIcon } from './icons';
-import { titleOf } from './note';
+import { calm } from './motion';
+import { describe } from './note';
 import { Prose } from './Prose';
 import { StatusMark } from './StatusMark';
 import { Connect, Ready } from './StepCloud';
@@ -20,10 +21,10 @@ export function StepsPanel({ open }: { open: boolean }) {
 
   // Keeps up with the newest step, and stays put while someone reads an older one.
   useEffect(() => {
-    if (shown) list.current?.querySelector(`[data-step="${CSS.escape(shown)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    if (shown) list.current?.querySelector(`[data-step="${CSS.escape(shown)}"]`)?.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' });
   }, [shown, waiting, open]);
   useEffect(() => {
-    if (!waiting) list.current?.scrollTo({ top: list.current.scrollHeight, behavior: 'smooth' });
+    if (!waiting) list.current?.scrollTo({ top: list.current.scrollHeight, behavior: calm() ? 'auto' : 'smooth' });
   }, [count, last?.state, waiting]);
 
   if (connected === null) return <aside className="steps" />;
@@ -97,7 +98,7 @@ function StepRow({ step }: { step: Step }) {
     <li className="step" data-step={step.id} data-shown={shown || undefined}>
       <button className="step-title" aria-current={shown ? 'step' : undefined} onClick={() => void showStep(step.id)}>
         <StatusMark status={step.status} />
-        <span className="step-name">{titleOf(step)}</span>
+        <span className="step-name">{describe(step).title}</span>
       </button>
       {step.path && (
         <p className="step-file" title={step.path}>

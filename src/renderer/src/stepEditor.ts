@@ -54,6 +54,8 @@ export function openStepEditor(container: HTMLElement, change: StepText, { creat
     ...viewOptions(),
     ...WRAPPED,
     renderSideBySide: false,
+    // Moving code in or out can change what it does.
+    ignoreTrimWhitespace: false,
     // Leaves out the old line numbers.
     compactMode: true,
     originalEditable: false,
@@ -70,6 +72,8 @@ export function openStepEditor(container: HTMLElement, change: StepText, { creat
   const from = last?.path === change.path ? last.top : scrollTopOf(change.path);
 
   let typist: Typist | undefined;
+  /** Untyped lines are hidden and take no room then. */
+  let typing = false;
   let caretLine = 0;
   let play: (() => void) | undefined;
   let ready = false;
@@ -91,27 +95,28 @@ export function openStepEditor(container: HTMLElement, change: StepText, { creat
   /** While code is typed, keeps the caret in sight and out from under the cloud. */
   const keepUp = (line: number) => {
     const lowest = Math.min(lowestCaret(), code.getLayoutInfo().height);
-    const top = code.getTopForLineNumber(line);
+    // A long line takes more than one row, and old lines that go away sit right below the caret.
+    const [top, bottom] = [code.getTopForLineNumber(line), bottomOf(code, line)];
     const start = code.getScrollTop();
-    if (code.getBottomForLineNumber(line) > start + lowest) scrollTo(top - lowest * 0.8, true);
+    if (bottom > start + lowest && top > start) scrollTo(Math.min(top, Math.max(top - lowest * 0.8, bottom - lowest)), true);
     else if (top < start) scrollTo(Math.max(0, top - lowest / 2), true);
   };
 
   const changes = (): Change[] => (created ? [allOf(code.getModel()!)] : (editor.getLineChanges()?.map(toChange) ?? []));
-  /** Untyped lines are hidden and take no room, so while code is typed this keeps what it was before. */
   let spot: Spot | null = null;
   let first = 1;
   const following = {
     spot(cloudHeight: number) {
       const all = changes();
-      if (!typist) spot = all.length > 0 ? spotOf(editor, all, cloudHeight) : null;
       first = all[0]?.from ?? 1;
+      const now = all.length > 0 ? spotOf(editor, all, cloudHeight) : null;
+      spot = now && spot && typing ? { ...now, height: spot.height } : now;
       return spot;
     },
     top: () => topOf(code, first) - code.getScrollTop(),
     moveTo(top: number) {
       scrollTo(Math.max(0, topOf(code, first) - top), smoothly);
-      if (typist && caretLine) keepUp(caretLine);
+      if (typing && caretLine) keepUp(caretLine);
     },
   };
   /** The first time, the code just is where it should be, unless it was on screen before. */
@@ -151,13 +156,18 @@ export function openStepEditor(container: HTMLElement, change: StepText, { creat
     if (!ready) return appear();
     smoothly = false;
     // It took long to find out what changed, or the text wraps in another way now.
-    if (!typist) fit(!spot);
+    if (!typing) fit(!spot);
     begin();
   });
-  const resized = code.onDidLayoutChange(() => {
+  const refit = () => {
+    if (!ready) return;
     smoothly = false;
-    if (ready) fit();
-  });
+    fit();
+    if (typing && caretLine) keepUp(caretLine);
+  };
+  const resized = code.onDidLayoutChange(refit);
+  // Old lines wrap again a moment after the rest does.
+  const grown = code.onDidContentSizeChange(({ contentHeightChanged }) => contentHeightChanged && !typing && refit());
   const scrolled = code.onDidScrollChange(({ scrollTopChanged }) => ready && !gone && scrollTopChanged && place());
 
   const picked = code.onDidChangeCursorSelection(({ selection }) => {
@@ -176,7 +186,7 @@ export function openStepEditor(container: HTMLElement, change: StepText, { creat
     looking.abort();
     stopScroll();
     letGo();
-    for (const one of [compared, resized, scrolled, picked, editor, ...texts]) one.dispose();
+    for (const one of [compared, resized, grown, scrolled, picked, editor, ...texts]) one.dispose();
     layer.remove();
   };
 
@@ -187,6 +197,7 @@ export function openStepEditor(container: HTMLElement, change: StepText, { creat
         const typed = changes();
         layer.dataset['typing'] = '';
         caretLine = 0;
+        typing = true;
         typist = typeOut(code, typed, {
           // The name of a file that just came up flies over the code first.
           ...(arrives ? { wait: ARRIVE_MS } : {}),
@@ -207,11 +218,12 @@ export function openStepEditor(container: HTMLElement, change: StepText, { creat
       if (!typist) return;
       typist.stop();
       typist = undefined;
+      typing = false;
       fit();
     },
     updateOptions() {
       editor.updateOptions({ ...viewOptions(), ...WRAPPED });
-      if (ready) fit();
+      refit();
     },
     leave() {
       // Nobody saw it yet, so what is underneath can stay.
@@ -219,6 +231,7 @@ export function openStepEditor(container: HTMLElement, change: StepText, { creat
       picked.dispose();
       scrolled.dispose();
       resized.dispose();
+      grown.dispose();
       letGo();
       last = { path: change.path, top: code.getScrollTop() };
       this.showAll();
@@ -246,19 +259,27 @@ function toChange(change: monaco.editor.ILineChange): Change {
 const topOf = (code: monaco.editor.ICodeEditor, line: number) =>
   line > 1 ? code.getBottomForLineNumber(line - 1) : code.getTopForLineNumber(1, true);
 
+/** Letters as wide as two others, as in Chinese, Japanese and Korean. An emoji already counts as two. */
+const WIDE = /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6]/g;
+
+/** Where a line ends, with the old lines that are drawn below it. The editor can tell, but its types leave that out. */
+const bottomOf = (code: monaco.editor.ICodeEditor & { getBottomForLineNumber(line: number, withOldLines?: boolean): number }, line: number) =>
+  code.getBottomForLineNumber(line, true);
+
 function spotOf(editor: monaco.editor.IStandaloneDiffEditor, changes: Change[], cloudHeight: number): Spot {
   const code = editor.getModifiedEditor();
   const [text, old] = [code.getModel()!, editor.getOriginalEditor().getModel()!];
   const { contentLeft, contentWidth } = code.getLayoutInfo();
-  const letter = code.getOption(monaco.editor.EditorOption.fontInfo).typicalHalfwidthCharacterWidth;
-  /** Every letter is as wide as the next one, so there is no need to measure lines that aren't on screen. */
+  const { typicalHalfwidthCharacterWidth: letter, typicalFullwidthCharacterWidth: wide } = code.getOption(monaco.editor.EditorOption.fontInfo);
+  /** There are only two widths of letters, so there is no need to measure lines that aren't on screen. */
   const endOf = (model: monaco.editor.ITextModel, from: number, to: number) => {
     let longest = 0;
     for (let line = Math.max(1, from); line <= Math.min(to, model.getLineCount()); line++) {
-      const tabs = model.getLineContent(line).split('\t').length - 1;
-      longest = Math.max(longest, model.getLineMaxColumn(line) + tabs * (model.getOptions().tabSize - 1));
+      const text = model.getLineContent(line);
+      const tabs = text.split('\t').length - 1;
+      longest = Math.max(longest, (text.length + 1 + tabs * (model.getOptions().tabSize - 1)) * letter + (text.match(WIDE)?.length ?? 0) * (wide - letter));
     }
-    return contentLeft + Math.min(contentWidth, longest * letter);
+    return contentLeft + Math.min(contentWidth, longest);
   };
   const [first, last] = [changes[0]!, changes.at(-1)!];
   const top = topOf(code, first.from);

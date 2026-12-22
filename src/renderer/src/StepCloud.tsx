@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { Step, Turn } from '@shared/follow';
 import { attachCloud, dragCloud, restCloud } from './cloud';
-import { ask, cancelQuestion, closeStep, goOn, setConnected, waitingStep } from './follow';
+import { ask, cancelQuestion, closeStep, endingSeen, goOn, setConnected, waitingStep } from './follow';
 import { Icon, KindIcon } from './icons';
 import { keys } from './keys';
 import { ARRIVE_MS, calm } from './motion';
-import { headline, readNote, titleOf } from './note';
+import { describe } from './note';
 import { Prose } from './Prose';
 import { useStore, type Asked } from './store';
 import { StatusMark } from './StatusMark';
@@ -19,11 +19,13 @@ export function StepCloud() {
   const last = useStore((state) => state.follow.turns.at(-1));
   const waiting = useStore((state) => waitingStep(state.follow));
   const shown = useStore((state) => state.step?.id);
+  const seen = useStore((state) => state.endingSeen);
 
   const step = turn?.steps.find((one) => one.id === shown);
   if (step) return <Cloud label="Step"><StepNote key={step.id} step={step} turn={turn!} /><StepFoot waiting={waiting} step={step} /></Cloud>;
   if (waiting) return <Cloud label="Waiting step"><Elsewhere step={waiting} /><StepFoot waiting={waiting} /></Cloud>;
-  if (last?.state === 'working') return <Cloud label="Claude Code" small><Working /></Cloud>;
+  if (last?.state === 'working') return <Cloud key="small" label="Claude Code" small><Working /></Cloud>;
+  if (last?.closing && last.id !== seen) return <Cloud key="ending" label="Claude Code"><Answer turn={last} /></Cloud>;
   if (connected === false && invites) return <Cloud label="Connect Claude Code"><Connect onClose={() => useStore.setState({ inviteClosed: true })} /></Cloud>;
   if (connected && justConnected && !last) return <Cloud label="Claude Code"><Ready onClose={() => useStore.setState({ justConnected: false })} /></Cloud>;
   return null;
@@ -96,11 +98,15 @@ export function Ready({ onClose }: { onClose?: () => void }) {
 
 /* A step */
 
-const Working = () => (
-  <p className="working" data-busy="">
-    Claude Code is working…
-  </p>
-);
+function Working() {
+  // It may be waiting itself, for an answer that someone has to give in Claude Code.
+  const doing = useStore((state) => state.follow.turns.at(-1)?.steps.findLast((one) => one.status === 'running' && one.kind === 'other')?.label);
+  return (
+    <p className="working" data-busy="">
+      {doing ?? 'Claude Code is working…'}
+    </p>
+  );
+}
 
 /** The line at the top, which is also what you drag the cloud by. */
 function CloudTop({ step, children }: { step: Step; children: ReactNode }) {
@@ -128,12 +134,12 @@ function CloudTop({ step, children }: { step: Step; children: ReactNode }) {
 function StepNote({ step, turn }: { step: Step; turn: Turn }) {
   const asked = useStore((state) => state.asked);
   const typing = useStore((state) => state.step?.typing);
-  const { what, why, rest } = readNote(step.note);
-  const { more } = headline(what);
-  const silent = step.kind !== 'other' && !what && !why && !rest;
+  const { title, more, why } = describe(step);
+  const silent = step.kind !== 'other' && !step.note.trim();
   const steps = turn.steps.filter((one) => one.kind !== 'look');
-  // Once the agent is done, its last step is where someone still is.
-  const over = turn.state !== 'working' && steps.at(-1) === step && !typing;
+  // Once the agent is done, its last change is where someone still is.
+  const later = steps.slice(steps.indexOf(step) + 1);
+  const over = turn.state !== 'working' && !typing && !later.some((one) => one.kind === 'edit');
   return (
     <>
       <CloudTop step={step}>
@@ -141,7 +147,7 @@ function StepNote({ step, turn }: { step: Step; turn: Turn }) {
       </CloudTop>
       {step.status !== 'waiting' && <Close label="Close this step" onClick={closeStep} />}
       <div className="cloud-body">
-        <h3>{titleOf(step)}</h3>
+        <h3>{title}</h3>
         {step.status === 'sent-back' && <p className="step-aside">Too much at once. AIDE asked for smaller steps.</p>}
         {step.command && <pre>{step.command}</pre>}
         {more && <Prose text={more} />}
@@ -151,7 +157,6 @@ function StepNote({ step, turn }: { step: Step; turn: Turn }) {
             <Prose text={why} />
           </section>
         )}
-        {!what && !why && rest && <Prose text={rest} />}
         {silent && <p className="step-aside">Claude Code didn’t say why. You can ask below.</p>}
         {asked
           .filter((one) => one.stepId === step.id)
@@ -164,14 +169,32 @@ function StepNote({ step, turn }: { step: Step; turn: Turn }) {
   );
 }
 
+const endingOf = (turn: Turn) => (turn.state === 'done' ? 'Claude Code is done' : 'Claude Code stopped');
+
 function Ending({ turn }: { turn: Turn }) {
   const box = useRef<HTMLElement>(null);
-  useEffect(() => box.current?.scrollIntoView({ block: 'nearest' }), []);
+  useEffect(() => {
+    box.current?.scrollIntoView({ block: 'nearest' });
+    endingSeen(turn.id);
+  }, [turn.id]);
   return (
     <section className="cloud-part" ref={box}>
-      <h4>{turn.state === 'done' ? 'Claude Code is done' : 'Claude Code stopped'}</h4>
+      <h4>{endingOf(turn)}</h4>
       {turn.closing && <Prose text={turn.closing} />}
     </section>
+  );
+}
+
+/** What the agent said at the end, when there is no step on screen to add it to. */
+function Answer({ turn }: { turn: Turn }) {
+  return (
+    <>
+      <Close label="Close" onClick={() => endingSeen(turn.id)} />
+      <div className="cloud-body">
+        <h3>{endingOf(turn)}</h3>
+        <Prose text={turn.closing} />
+      </div>
+    </>
   );
 }
 
@@ -183,7 +206,7 @@ function Elsewhere({ step }: { step: Step }) {
         <span className="cloud-count">Waiting for you</span>
       </CloudTop>
       <div className="cloud-body">
-        <h3>{titleOf(step)}</h3>
+        <h3>{describe(step).title}</h3>
       </div>
     </>
   );

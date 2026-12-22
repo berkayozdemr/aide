@@ -7,7 +7,7 @@ import { rankFiles } from '../src/renderer/src/fuzzy';
 import { knownLanguages, languageOf } from '../src/renderer/src/languages';
 import { toRanges } from '../src/renderer/src/Marked';
 import { strokesFor, type Stretch } from '../src/renderer/src/rhythm';
-import { fits, placeFor, sideFor, startFor, type Spot } from '../src/renderer/src/placing';
+import { canFit, fits, placeFor, sideFor, startFor, type Spot } from '../src/renderer/src/placing';
 import { ancestorsOf, changedSpan, formatSize, newLetters, tabHints } from '../src/renderer/src/text';
 import { flattenTree, withComing, type Folder } from '../src/renderer/src/tree';
 
@@ -178,7 +178,7 @@ describe('placing the cloud', () => {
             expect(x + cloud.width).toBeLessThanOrEqual(width);
             expect(y + cloud.height).toBeLessThanOrEqual(height);
             expect(x >= of.right || y >= top + tall).toBe(true);
-            if (side === 'below') expect(fits(on, cloud, of, side, top)).toBe(true);
+            if (canFit(on, cloud, of, side)) expect(fits(on, cloud, of, side, top)).toBe(true);
           }
         }
       }

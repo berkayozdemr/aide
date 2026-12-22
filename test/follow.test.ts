@@ -137,7 +137,8 @@ it('finds a note that Claude Code only wrote in its log', async () => {
   // The log can be a little behind.
   await page.waitForTimeout(150);
   writeFileSync(log, logged({ type: 'thinking', thinking: note }, { type: 'tool_use', id: 'in-log' }));
-  await eventually(() => page.locator('.cloud-body').textContent()).toContain(note);
+  // Without labels, the words themselves are the title.
+  await eventually(title).toBe(note.slice(0, -1));
   // The next step must not get this note too.
   await say(note);
   await pressNext();
@@ -428,9 +429,36 @@ it('comes back to the same place in a file after a step', async () => {
   await eventually(code).toContain('line200;');
 });
 
-it('shows how the prompt ended', async () => {
+it('shows how each prompt ended, and goes on with the next one', async () => {
+  const answer = () => page.locator('.cloud-body').textContent();
+  const step = edit('  add() {}\n', '  add() {}\n  last() {}\n');
+  await pressNext();
+  await step.reply;
+  await finish();
+  // It asks something in its own window, and then runs a command that nobody has to approve.
+  await use('AskUserQuestion', {}).reply;
+  await eventually(() => page.locator('.cloud .working').textContent()).toBe('Asks you something in Claude Code');
+  await finish();
+  await use('Bash', { command: 'npm test', description: 'Run the tests' }).reply;
+  await finish();
   await report('Stop', { last_assistant_message: 'The cart has a `total` now.' }).reply;
-  await eventually(() => page.locator('.turn > .prose').textContent()).toBe('The cart has a total now.');
+  await eventually(answer).toContain('The cart has a total now.');
+  expect(await page.locator('.turn > .prose').textContent()).toBe('The cart has a total now.');
+
+  // A prompt without a single change.
+  const other = { prompt_id: 'prompt-2' };
+  await report('UserPromptSubmit', { prompt: 'Is it done?', ...other }).reply;
+  await page.locator('.tree-row').filter({ hasText: 'long.ts' }).click();
+  await page.locator('.cloud .working').waitFor();
+  await report('Stop', { last_assistant_message: 'Yes, it is.', ...other }).reply;
+  await eventually(answer).toContain('Yes, it is.');
+  await page.locator('.cloud').getByRole('button', { name: 'Close' }).click();
+  await eventually(() => page.locator('.cloud').count()).toBe(0);
+
+  await report('UserPromptSubmit', { prompt: 'One more', prompt_id: 'prompt-3' }).reply;
+  const following = edit('  add() {}\n', '  add() {}\n  again() {}\n', { prompt_id: 'prompt-3' });
+  await pressNext();
+  expect((await following.reply).hookSpecificOutput?.permissionDecision).toBe('allow');
 });
 
 it('puts the settings back when disconnected', async () => {

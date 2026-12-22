@@ -2,6 +2,7 @@ import type { Turn } from '@shared/follow';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { closeInTree, collapseTree, openFile, openInTree, toggleInTree } from './actions';
 import { focusEditor } from './documents';
+import { showComing } from './follow';
 import { Icon, KindIcon } from './icons';
 import { MOVE_MS } from './motion';
 import { useStore } from './store';
@@ -131,7 +132,8 @@ const createdIn = (turn: Turn | undefined): string =>
 
 function activate(row: TreeRow, preview: boolean): void {
   useStore.setState({ cursor: row.path });
-  if (row.note || row.coming) return;
+  if (row.note) return;
+  if (row.coming) return row.dir ? undefined : showComing(row.path);
   if (row.dir) toggleInTree(row.path);
   else void openFile(row.path, { preview });
 }

@@ -75,7 +75,7 @@ A step has no panel of its own. Its explanation and Next float over the code, ne
 
 | File in `src/renderer/src` | What it does |
 | --- | --- |
-| `StepCloud.tsx` | What is in the cloud: a step, a question, the way back to a waiting step, or the button to connect |
+| `StepCloud.tsx` | What is in the cloud: a step, a question, what Claude Code said at the end, the way back to a waiting step, or the button to connect |
 | `placing.ts` | Finds a place for it: beside the change, else below it, else in the corner |
 | `cloud.ts` | Moves it along with the code, and lets someone drag it |
 | `FileTitle.tsx` | The name of the open file, above the code |
@@ -95,7 +95,7 @@ the pace of someone typing, so the colors are right from the first letter. Stopp
 | `rhythm.ts` | Decides when each letter lands: about 30 a second, and faster for long changes, so none takes over 20 seconds |
 | `typist.ts` | Hides what isn't typed yet, moves the caret and counts the line numbers up |
 | `stepEditor.ts` | Shows a step with its new and removed lines, and keeps the caret in sight |
-| `motion.ts` | Page changes, slides and scrolling. Everything else that moves is in `styles.css` |
+| `motion.ts` | Page changes, slides, scrolling and names that fly in. `cloud.ts` moves the cloud, and `styles.css` has the rest |
 
 - Next only approves a change that is on screen in full. Holding the keys down doesn't count as a second press.
 - With "Pause at each change" off, changes are typed one after another. The typing speeds up when Claude Code gets ahead.

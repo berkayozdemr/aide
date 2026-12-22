@@ -48,15 +48,20 @@ export function sideFor(stage: Size, cloud: Size, spot: Spot | null): Side {
 /** How much of the stage's height the code can use. */
 export const roomFor = (stage: Size, cloud: Size, side: Side) => stage.height - (side === 'beside' ? 0 : cloud.height + GAP);
 
+/** Whether all of the change can be in sight at once, clear of its cloud. */
+export const canFit = (stage: Size, cloud: Size, spot: Spot, side: Side): boolean => spot.height + MARGIN <= roomFor(stage, cloud, side);
+
 /** How far from the top of the stage a change should start, so that it and its cloud sit in the middle together. */
 export function startFor(stage: Size, cloud: Size, spot: Spot, side: Side): number {
   const middle = (height: number, room: number) => (room - height) / 2;
+  const room = roomFor(stage, cloud, side);
+  const context = canFit(stage, cloud, spot, side) ? Math.min(CONTEXT, room - spot.height - MARGIN) : CONTEXT;
   if (side === 'below') return Math.max(MARGIN, middle(spot.height + GAP + cloud.height, stage.height));
-  if (side === 'beside') return Math.max(CONTEXT, middle(Math.max(spot.height, cloud.height), stage.height));
-  return Math.max(CONTEXT, middle(spot.height, roomFor(stage, cloud, side)));
+  if (side === 'beside') return Math.max(context, middle(Math.max(spot.height, cloud.height), room));
+  return Math.max(context, middle(spot.height, room));
 }
 
-/** Whether all of the change is in sight, clear of its cloud. From here on, `top` is where the change starts now, from the top of the stage. */
+/** Whether all of the change is in sight now, clear of its cloud. From here on, `top` is where the change starts now, from the top of the stage. */
 export const fits = (stage: Size, cloud: Size, spot: Spot, side: Side, top: number): boolean =>
   top >= 0 && top + spot.height + MARGIN <= roomFor(stage, cloud, side);
 
