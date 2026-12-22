@@ -100,7 +100,7 @@ export function Ready({ onClose }: { onClose?: () => void }) {
 
 function Working() {
   // It may be waiting itself, for an answer that someone has to give in Claude Code.
-  const doing = useStore((state) => state.follow.turns.at(-1)?.steps.findLast((one) => one.status === 'running' && one.kind === 'other')?.label);
+  const doing = useStore((state) => state.follow.turns.at(-1)?.steps.findLast((one) => one.asks && one.status === 'running')?.label);
   return (
     <p className="working" data-busy="">
       {doing ?? 'Claude Code is working…'}

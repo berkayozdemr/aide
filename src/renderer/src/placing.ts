@@ -53,12 +53,13 @@ export const canFit = (stage: Size, cloud: Size, spot: Spot, side: Side): boolea
 
 /** How far from the top of the stage a change should start, so that it and its cloud sit in the middle together. */
 export function startFor(stage: Size, cloud: Size, spot: Spot, side: Side): number {
-  const middle = (height: number, room: number) => (room - height) / 2;
   const room = roomFor(stage, cloud, side);
-  const context = canFit(stage, cloud, spot, side) ? Math.min(CONTEXT, room - spot.height - MARGIN) : CONTEXT;
-  if (side === 'below') return Math.max(MARGIN, middle(spot.height + GAP + cloud.height, stage.height));
-  if (side === 'beside') return Math.max(context, middle(Math.max(spot.height, cloud.height), room));
-  return Math.max(context, middle(spot.height, room));
+  const wanted =
+    side === 'below'
+      ? Math.max(MARGIN, (stage.height - spot.height - GAP - cloud.height) / 2)
+      : Math.max(CONTEXT, (room - (side === 'beside' ? Math.max(spot.height, cloud.height) : spot.height)) / 2);
+  // The end of the change matters more than what is above it.
+  return canFit(stage, cloud, spot, side) ? Math.min(wanted, room - spot.height - MARGIN) : wanted;
 }
 
 /** Whether all of the change is in sight now, clear of its cloud. From here on, `top` is where the change starts now, from the top of the stage. */

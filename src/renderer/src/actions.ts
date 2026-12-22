@@ -256,9 +256,10 @@ export function closeTab(path: string): void {
 function stepTab(by: number): void {
   const { tabs, active, step } = get();
   if (tabs.length < 2) return;
-  const at = (path?: string | null) => tabs.findIndex((tab) => tab.path === path);
-  // Counts from the tab that is marked, which is the one of the step on screen.
-  const index = Math.max(at(step?.text?.path), step?.text ? -1 : at(active));
+  const at = (path: string | null) => tabs.findIndex((tab) => tab.path === path);
+  // Counts from the tab that is marked, which is the one of the step on screen when it has one.
+  const covering = at(step?.text?.path ?? null);
+  const index = covering === -1 ? at(active) : covering;
   selectTab(tabs[(index + by + tabs.length) % tabs.length]!.path);
 }
 

@@ -11,7 +11,7 @@ export const isEdit = (tool: string) => EDIT_TOOLS.has(tool);
 export const editedFile = (input: Input) => text(input['file_path']) || text(input['notebook_path']);
 
 /** A step that isn't an edit. */
-export function describeTool(tool: string, input: Input): Pick<Step, 'kind' | 'label' | 'command'> {
+export function describeTool(tool: string, input: Input): Pick<Step, 'kind' | 'label' | 'command' | 'asks'> {
   const look = (label: string) => ({ kind: 'look' as const, label });
   const other = (label: string) => ({ kind: 'other' as const, label });
   switch (tool) {
@@ -31,9 +31,9 @@ export function describeTool(tool: string, input: Input): Pick<Step, 'kind' | 'l
     case 'Task':
       return other(`Hands work to a helper: ${text(input['description'])}`);
     case 'AskUserQuestion':
-      return other('Asks you something in Claude Code');
+      return { ...other('Asks you something in Claude Code'), asks: true };
     case 'ExitPlanMode':
-      return other('Shows you a plan in Claude Code');
+      return { ...other('Shows you a plan in Claude Code'), asks: true };
     case 'TodoWrite':
     case 'TaskCreate':
     case 'TaskUpdate':

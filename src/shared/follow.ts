@@ -26,6 +26,8 @@ export interface Step {
   removed?: number;
   /** Commands only. */
   command?: string;
+  /** The agent waits for an answer that has to be given in its own window. */
+  asks?: true;
 }
 
 export interface Turn {
