@@ -5,7 +5,7 @@ import type { FollowState, Step, StepText, Turn } from '@shared/follow';
 import { decodeText } from './decode';
 import type { HookEvent } from './hookServer';
 import { toPosix } from './paths';
-import { ASK_FOR_NOTE, askForSmaller, countChanges, describeTool, editedFile, HOW_TO_WORK, isEdit, MOST_LINES_PER_STEP, previewEdit, writesFiles } from './steps';
+import { ASK_FOR_NOTE, askForSmaller, countChanges, describeTool, editedFile, howToWork, isEdit, MOST_LINES_PER_STEP, previewEdit, writesFiles } from './steps';
 import { noteInLog } from './transcript';
 
 const MOST_TURNS = 30;
@@ -102,7 +102,7 @@ export class Follower {
   prompted(conversation: Conversation): object {
     this.turnOf(conversation);
     this.onChange();
-    return this.pausing ? context(HOW_TO_WORK) : {};
+    return context(howToWork(this.pausing));
   }
 
   /** Some lines of a note can arrive just after the step they belong to. */

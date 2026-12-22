@@ -291,6 +291,10 @@ it('goes back to the open file when someone picks one', async () => {
   expect(await step.reply).toEqual({});
   expect(await edit('  add() {}\n', '  add() {}\n  free() {}\n').reply).toEqual({});
   await eventually(() => page.locator('.step[data-shown]').textContent()).toContain('cart.ts');
+  // The reasons are still wanted.
+  const { hookSpecificOutput: told } = await report('UserPromptSubmit', { prompt: 'Add a total' }).reply;
+  expect(told?.additionalContext).toContain('Why:');
+  expect(told?.additionalContext).not.toContain('Next');
 });
 
 it('types every change in turn when the agent does not wait', async () => {
