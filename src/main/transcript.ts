@@ -1,4 +1,4 @@
-import { open } from 'node:fs/promises';
+import { type FileHandle, open } from 'node:fs/promises';
 import type { HookEvent } from './hookServer';
 
 /**
@@ -63,8 +63,9 @@ function parse(line: string): { type?: string; message?: { content?: Block[] | s
 }
 
 async function readEnd(path: string): Promise<string> {
+  let file: FileHandle | undefined;
   try {
-    await using file = await open(path);
+    file = await open(path);
     const { size } = await file.stat();
     const length = Math.min(size, TAIL);
     const { buffer, bytesRead } = await file.read(Buffer.alloc(length), 0, length, size - length);
@@ -72,5 +73,7 @@ async function readEnd(path: string): Promise<string> {
   } catch {
     // A new conversation has no log yet.
     return '';
+  } finally {
+    await file?.close();
   }
 }
