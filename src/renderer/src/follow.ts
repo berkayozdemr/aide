@@ -100,11 +100,11 @@ function forwarded(follow: FollowState): Step[] {
 
 export const turnOf = (follow: FollowState, id: string | undefined) => follow.turns.find((turn) => turn.steps.some((step) => step.id === id));
 
-/** How fast to type. Fast-forward goes three times as fast, and faster still when the agent gets ahead. */
+/** How fast to type. Fast-forward goes five times as fast, and faster still when the agent gets ahead. */
 export function pace(): number {
   const { follow, step } = get();
   if (!step || step.id !== brought || typed.has(step.id) || !turnOf(follow, step.id)?.forward) return 1;
-  return 3 + forwarded(follow).length;
+  return 5 + forwarded(follow).length;
 }
 
 let latest = 0;
