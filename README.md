@@ -4,8 +4,8 @@ A quiet desktop IDE for watching and learning what your coding agent does. You k
 agent app; AIDE is the screen next to it.
 
 It opens a project of any size and shows it. With Claude Code connected, it also shows each change before it is
-made. The code is typed out letter by letter, the way a person would write it, with a note on what it does and why,
-and Claude Code waits until you press Next. AIDE never changes your project's files.
+made. The code is typed out letter by letter, the way a person would write it. A cloud next to it says what it does and
+why, and Claude Code waits until you press Next there. AIDE never changes your project's files.
 
 ## Run it
 
@@ -31,7 +31,7 @@ You need Node 22.12 or later.
 | ⌃G | Go to line |
 | ⌘F, ⇧⌘F | Find in file, search project |
 | ⌘B | Show or hide the sidebar |
-| ⌘J | Show or hide the steps |
+| ⌘J | Show or hide the list of all steps |
 | ⌘↵ | Show the rest of a change that is being typed. Then Next: let the waiting step go ahead |
 | ⌘W | Close tab |
 | ⇧⌘], ⇧⌘[ | Next tab, previous tab |
@@ -65,6 +65,22 @@ the hooks do nothing. **File > Disconnect Claude Code** takes them out again.
 - If a hold lasts 24 hours, or AIDE quits, Claude Code carries on by its normal rules.
 - Steps are kept in memory, so they are gone when you close the project.
 
+### The cloud and the file names
+
+A step has no panel of its own. Its explanation and Next float over the code, next to the change.
+
+| File in `src/renderer/src` | What it does |
+| --- | --- |
+| `StepCloud.tsx` | What is in the cloud: a step, a question, the way back to a waiting step, or the button to connect |
+| `placing.ts` | Finds a place for it: beside the change, else below it, else in the corner |
+| `cloud.ts` | Moves it along with the code, and lets someone drag it |
+| `FileTitle.tsx` | The name of the open file, above the code |
+| `StepsPanel.tsx` | The list of all steps, to look back. It is closed until someone opens it |
+
+- The cloud never covers a change that fits on the screen with it. In the corner, for a longer change, the code scrolls clear of it.
+- When Claude Code moves on to another file, its name shows up large and flies to its place. The typing waits for it.
+- A new file has a row in the left panel before it exists, in the place where it is going to be (`withComing` in `tree.ts`).
+
 ### Typing and motion
 
 Claude Code hands over a change in one piece. AIDE puts the finished text in the editor, hides it, and lets it appear at
@@ -88,6 +104,6 @@ the pace of someone typing, so the colors are right from the first letter. Stopp
 - File names are matched in a background worker.
 - Files over 20 MB show their first 20 MB. Lines over 20,000 characters are not colored.
 
-Yellow always means "look here": the open file, a search match, a waiting step, or code that is new. Don't use it
+Yellow always means "look here": the open file, a new file, a search match, a waiting step, or code that is new. Don't use it
 for anything else. The colors live in `src/renderer/src/theme.ts` and at the top of `styles.css`. Each kind of
 file in the left panel has its own hue, listed in `src/renderer/src/fileKinds.ts`.
