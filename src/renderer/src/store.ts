@@ -1,4 +1,4 @@
-import type { Entry, ProjectInfo, SearchMatch } from '@shared/api';
+import type { Entry, ProjectInfo, ProjectSettings, SearchMatch } from '@shared/api';
 import type { FollowState, Question, StepText } from '@shared/follow';
 import { create } from 'zustand';
 import type { Target } from './documents';
@@ -40,6 +40,7 @@ export interface State {
   started: boolean;
   project: ProjectInfo | null;
   recents: ProjectInfo[];
+  projectSettings: ProjectSettings;
   folders: ReadonlyMap<string, Folder>;
   open: ReadonlySet<string>;
   /** The row the keyboard is on. */
@@ -135,6 +136,7 @@ export const useStore = create<State>()(() => ({
   started: false,
   project: null,
   recents: [],
+  projectSettings: {},
   folders: new Map<string, Entry[]>(),
   open: new Set<string>(),
   cursor: null,

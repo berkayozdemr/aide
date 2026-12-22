@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { app, type Rectangle } from 'electron';
-import type { Appearance } from '@shared/api';
+import type { Appearance, ProjectSettings } from '@shared/api';
 
 interface Settings {
   recents: string[];
@@ -9,9 +9,11 @@ interface Settings {
   lastProject: string | null;
   bounds?: Rectangle;
   appearance: Appearance;
+  /** By root folder. */
+  projects: Record<string, ProjectSettings>;
 }
 
-const defaults: Settings = { recents: [], lastProject: null, appearance: 'system' };
+const defaults: Settings = { recents: [], lastProject: null, appearance: 'system', projects: {} };
 const file = () => join(app.getPath('userData'), 'settings.json');
 let cache: Settings | undefined;
 
@@ -33,4 +35,16 @@ export function saveSettings(change: Partial<Settings>): void {
   } catch (error) {
     console.error('Could not save settings', error);
   }
+}
+
+export const projectSettings = (root: string): ProjectSettings => settings().projects[root] ?? {};
+
+export function saveProjectSettings(root: string, change: ProjectSettings): void {
+  saveSettings({ projects: { ...settings().projects, [root]: { ...projectSettings(root), ...change } } });
+}
+
+export function forgetProject(root: string): void {
+  const { recents, projects } = settings();
+  const { [root]: _, ...others } = projects;
+  saveSettings({ recents: recents.filter((recent) => recent !== root), projects: others });
 }

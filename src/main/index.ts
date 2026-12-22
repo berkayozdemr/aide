@@ -14,7 +14,7 @@ import {
   type IpcMainEvent,
   type IpcMainInvokeEvent,
 } from 'electron';
-import type { ProjectInfo, SearchOptions } from '@shared/api';
+import type { ProjectInfo, ProjectSettings, SearchOptions } from '@shared/api';
 import type { Question } from '@shared/follow';
 import { Asker, writePrompt } from './ask';
 import { isConnected, setConnected, socketPath } from './claudeSettings';
@@ -24,7 +24,7 @@ import { buildMenu } from './menu';
 import { describeProject, resolveInside } from './paths';
 import { IMAGE_TYPES, Project } from './project';
 import { listFiles, Searcher } from './ripgrep';
-import { saveSettings, settings } from './settings';
+import { forgetProject, projectSettings, saveProjectSettings, saveSettings, settings } from './settings';
 
 const RENDERER = join(import.meta.dirname, '../renderer');
 const DEV_URL = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL'];
@@ -216,9 +216,11 @@ function registerIpc(): void {
   });
   ipcMain.handle('recents', listRecents);
   ipcMain.handle('forget-recent', (_event, root: string) => {
-    saveSettings({ recents: settings().recents.filter((recent) => recent !== root) });
+    forgetProject(root);
     return listRecents();
   });
+  ipcMain.handle('project-settings', (event) => projectSettings(sessionOf(event).project.root));
+  ipcMain.on('change-project-settings', (event, change: ProjectSettings) => saveProjectSettings(sessionOf(event).project.root, change));
   ipcMain.handle('list', (event, dir: string) => sessionOf(event).project.list(dir));
   ipcMain.handle('read', (event, path: string) => sessionOf(event).project.read(path));
   ipcMain.handle('file-index', (event) => listFiles(sessionOf(event).project.root));

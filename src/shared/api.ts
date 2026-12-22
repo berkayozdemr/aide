@@ -9,6 +9,12 @@ export interface ProjectInfo {
   location: string;
 }
 
+/** What someone chose for one project. A field that isn't there was never chosen. */
+export interface ProjectSettings {
+  /** Each step goes ahead by itself after some time to read it. */
+  countdown?: boolean;
+}
+
 export interface Entry {
   name: string;
   dir: boolean;
@@ -87,6 +93,8 @@ export interface AideApi {
   closeProject(): Promise<void>;
   recents(): Promise<ProjectInfo[]>;
   forgetRecent(root: string): Promise<ProjectInfo[]>;
+  projectSettings(): Promise<ProjectSettings>;
+  changeProjectSettings(change: ProjectSettings): void;
   list(dir: string): Promise<Entry[]>;
   read(path: string): Promise<FileContent>;
   /** Every file that is not git-ignored, joined with "\0". */
