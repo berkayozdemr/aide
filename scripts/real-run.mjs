@@ -1,0 +1,65 @@
+// Shows how your own Claude Code behaves with AIDE: how small its steps are and what it says about them.
+// Works in a throwaway project and presses Next by itself. It uses some of your Claude usage, and leaves your settings alone.
+// Usage: npm run build && node scripts/real-run.mjs ["a prompt"]
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { withHooks } from '../src/main/claudeSettings.ts';
+import { launch } from './drive.mjs';
+
+const prompt = process.argv[2] ?? 'Add discount codes to the cart: a code takes a percentage off and can expire. Add a small checkout summary that uses it.';
+const box = realpathSync(mkdtempSync('/tmp/aide-real-'));
+const project = join(box, 'shop');
+mkdirSync(join(project, 'src'), { recursive: true });
+writeFileSync(join(project, 'package.json'), '{ "name": "shop", "type": "module" }\n');
+writeFileSync(
+  join(project, 'src/cart.ts'),
+  `export interface Item {\n  name: string;\n  price: number;\n  quantity: number;\n}\n\nexport class Cart {\n  private items: Item[] = [];\n\n  add(item: Item): void {\n    this.items.push(item);\n  }\n}\n`,
+);
+execFileSync('git', ['init', '-q', project]);
+
+const { app, page, problems, command } = await launch({ folder: project, env: { HOME: homedir() } });
+const state = () => page.evaluate(() => window.aide.followState());
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+const started = Date.now();
+const seconds = () => ((Date.now() - started) / 1000).toFixed(0).padStart(4);
+
+const claude = spawn('claude', ['--print', '--settings', JSON.stringify(withHooks({})), prompt], { cwd: project, stdio: ['ignore', 'inherit', 'inherit'] });
+let running = true;
+const ended = new Promise((done) => claude.on('close', done)).finally(() => (running = false));
+const limit = setTimeout(() => claude.kill(), 8 * 60_000);
+
+let held = 0;
+let asked = false;
+while (running) {
+  await pause(300);
+  const waiting = (await state()).turns.flatMap((turn) => turn.steps).find((step) => step.status === 'waiting');
+  if (!waiting) continue;
+  await page.getByRole('button', { name: /^Next/ }).waitFor();
+  await pause(600);
+  held++;
+  await page.screenshot({ path: join(box, `step-${held}.png`) });
+  if (!asked && waiting.kind === 'edit') {
+    asked = true;
+    const before = Date.now();
+    await page.locator('#step-question').fill('Why is this needed, in one sentence?');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.querySelector('.question') && !document.querySelector('.question .icon-button'), null, { timeout: 90_000 });
+    console.log(`${seconds()}s  question answered in ${((Date.now() - before) / 1000).toFixed(1)}s: ${await page.locator('.question').innerText()}`);
+    await page.screenshot({ path: join(box, 'question.png') });
+  }
+  await command('next-step');
+  await page.waitForFunction((id) => window.aide.followState().then(({ turns }) => turns.flatMap((turn) => turn.steps).find((step) => step.id === id).status !== 'waiting'), waiting.id);
+}
+await ended;
+clearTimeout(limit);
+
+for (const turn of (await state()).turns) {
+  for (const step of turn.steps) {
+    const size = step.kind === 'edit' ? ` +${step.added} -${step.removed}` : '';
+    console.log(`\n[${step.kind}, ${step.status}] ${step.path ?? step.label}${size}\n${step.note.replace(/^/gm, '    ')}`);
+  }
+}
+console.log(`\nHeld ${held} steps in ${seconds().trim()}s. Problems: ${JSON.stringify(problems)}. Pictures and the project are in ${box}`);
+await app.close();
