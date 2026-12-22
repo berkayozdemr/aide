@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
-import { closeInTree, collapseTree, keepTab, openFile, openInTree, toggleInTree } from './actions';
+import { closeInTree, collapseTree, openFile, openInTree, toggleInTree } from './actions';
 import { focusEditor } from './documents';
 import { Icon, KindIcon } from './icons';
 import { MOVE_MS } from './motion';
@@ -140,7 +140,7 @@ function Row({ row, index, active, cursor }: { row: TreeRow; index: number; acti
       style={{ top: index * ROW, height: ROW, '--depth': row.depth } as CSSProperties}
       title={row.note ? undefined : row.path}
       onClick={() => activate(row, true)}
-      onDoubleClick={() => !row.dir && !row.note && keepTab(row.path)}
+      onDoubleClick={() => !row.dir && !row.note && void openFile(row.path)}
       onContextMenu={(event) => {
         event.preventDefault();
         if (row.note) return;

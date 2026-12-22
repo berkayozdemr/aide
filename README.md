@@ -84,7 +84,6 @@ the pace of someone typing, so the colors are right from the first letter. Stopp
 
 ### Large projects
 
-
 - Folders are read when you open them, and only the rows on screen are drawn.
 - File names are matched in a background worker.
 - Files over 20 MB show their first 20 MB. Lines over 20,000 characters are not colored.

@@ -682,6 +682,7 @@ input::placeholder {
 .step-code .line-delete,
 .step-code .inline-deleted-margin-view-zone,
 .step-code .char-delete,
+.step-code .char-insert,
 .step-code .delete-sign {
   transition:
     background-color 200ms,
@@ -690,6 +691,10 @@ input::placeholder {
 .step-code[data-typing] .line-delete:not(.gone),
 .step-code[data-typing] .line-delete:not(.gone) .char-delete,
 .step-code[data-typing] .inline-deleted-margin-view-zone:not(.gone) {
+  background-color: transparent;
+}
+/* The new part of a line stands out once it is typed. Until then the mark would run on into the line before. */
+.step-code[data-typing] .char-insert {
   background-color: transparent;
 }
 .step-code[data-typing] .inline-deleted-margin-view-zone:not(.gone) .delete-sign {
