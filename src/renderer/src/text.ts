@@ -39,6 +39,15 @@ export interface Span {
   newEnd: number;
 }
 
+/** Where a line is after a change to the text. */
+export function movedLine(line: number, before: string, after: string): number {
+  const span = changedSpan(before, after);
+  if (!span) return line;
+  const lineAt = (text: string, end: number) => text.slice(0, end).split('\n').length;
+  const next = lineAt(before, span.oldEnd);
+  return line < next ? line : line + lineAt(after, span.newEnd) - next;
+}
+
 /** The smallest run of whole lines that turns one text into the other, or null when they are equal. */
 export function changedSpan(before: string, after: string): Span | null {
   if (before === after) return null;

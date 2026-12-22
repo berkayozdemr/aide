@@ -11,7 +11,9 @@ export interface Note {
 
 /** Both labels can also share a line. */
 const NEXT_LABEL = /(?<=[.!?。])\s+(?=[*_]*(?:what|why)[*_]*\s*:)/gi;
-const LABEL = /^[\s>*_#-]*(what|why)[*_]*\s*:[*_]*\s*/i;
+const LABEL = /^[\s>*_#-]*(what|why)[*_]*\s*(?::[*_]*\s*|$)/i;
+/** Lists, tables and blocks of code. Their first line says little without the rest. */
+const BLOCK = /^\s*(?:[-*+•]\s|\d+[.)]\s|```|---|\|)/;
 
 export function readNote(text: string): Note {
   const note: Note = { what: '', why: '', rest: '' };
@@ -28,7 +30,7 @@ export function readNote(text: string): Note {
 /** The first sentence as a plain title, and what comes after it. A dot inside a name like "cart.ts" doesn't end it. */
 export function headline(text: string): { title: string; more: string } {
   const [first] = /^.+?(?:[.!?。](?=\s|$)|$)/m.exec(text) ?? [''];
-  return { title: first.replace(/\*\*|`/g, '').replace(/[.。]$/, ''), more: text.slice(first.length).trim() };
+  return { title: first.replace(/^\s*[#>]+\s+|\*\*|`/g, '').replace(/[.。]$/, ''), more: text.slice(first.length).trim() };
 }
 
 /**
@@ -37,8 +39,9 @@ export function headline(text: string): { title: string; more: string } {
  */
 export function describe(step: Step): { title: string; more: string; why: string } {
   const { what, why, rest } = readNote(step.note);
-  const said = headline(what || (step.kind === 'edit' ? rest : ''));
-  if (said.title) return { ...said, why };
+  const words = what || (step.kind === 'edit' ? rest : '');
+  const said = headline(words);
+  if (said.title && !BLOCK.test(words)) return { ...said, why };
   const title = step.kind === 'edit' ? `${step.created ? 'Creates' : 'Changes'} ${step.label}` : step.label;
   return { title, more: what || rest, why };
 }

@@ -1,8 +1,8 @@
-import type { Answer, FollowState, Step } from '@shared/follow';
+import type { Answer, FollowState, Step, Turn } from '@shared/follow';
 import { openFile, revealInTree } from './actions';
 import { calm } from './motion';
 import { useStore } from './store';
-import { changedSpan } from './text';
+import { changedSpan, movedLine } from './text';
 
 /** Follows the agent: shows each step as it arrives, and lets it go ahead. */
 
@@ -28,13 +28,21 @@ let shownAt = Infinity;
 
 export async function loadFollow(): Promise<void> {
   const [follow, connected] = await Promise.all([aide.followState(), aide.isConnected()]);
-  set({ connected });
+  // What ended before is old news.
+  set({ connected, follow });
   receiveFollow(follow);
 }
 
 export function receiveFollow(follow: FollowState): void {
   if (!get().project) return;
-  set({ follow });
+  const { follow: before, ended } = get();
+  const isNew = ({ id, state, closing }: Turn) => {
+    const old = before.turns.find((one) => one.id === id);
+    return state !== old?.state || closing !== old.closing;
+  };
+  const ending = follow.turns.findLast((turn) => turn.state !== 'working' && isNew(turn));
+  const starts = follow.turns.some((turn) => turn.state === 'working' && isNew(turn));
+  set({ follow, ended: ending ? { turn: ending.id, seen: false } : starts ? null : ended });
   void settleNewFile();
   bringNext();
 }
@@ -152,18 +160,28 @@ export function leaveStep(): void {
 }
 
 /** Puts a step away. What it wrote stays on screen, in the file itself. */
-export function closeStep(): void {
+export async function closeStep(): Promise<void> {
   const { follow, step } = get();
   const text = step?.text;
-  if (!text || allSteps(follow).find((one) => one.id === step.id)?.status !== 'done') return leaveStep();
-  const start = changedSpan(text.before, text.after)?.start ?? 0;
-  const line = text.after.slice(0, start).split('\n').length;
+  const written = editsOf(follow).filter((one) => one.path === text?.path && one.status === 'done');
+  const at = written.findIndex((one) => one.id === step?.id);
+  if (!text || at === -1) return leaveStep();
   // With only the changed part at hand, there is no telling where in the file it is.
-  void openFile(text.path, { preview: true, ...(text.partial ? {} : { target: { line } }) });
+  if (text.partial) return openFile(text.path, { preview: true });
+  const ticket = latest;
+  const later = await Promise.all(written.slice(at + 1).map((one) => aide.stepText(one.id)));
+  if (ticket !== latest) return;
+  const start = changedSpan(text.before, text.after)?.start ?? 0;
+  let line = text.after.slice(0, start).split('\n').length;
+  for (const one of later) if (one && !one.partial) line = movedLine(line, one.before, one.after);
+  return openFile(text.path, { preview: true, target: { line } });
 }
 
-/** Someone read, or put away, what the agent said at the end. */
-export const endingSeen = (turn: string): void => set({ endingSeen: turn });
+/** What the agent said at the end was on screen, or someone put it away. */
+export function endingSeen(): void {
+  const { ended } = get();
+  if (ended && !ended.seen) set({ ended: { ...ended, seen: true } });
+}
 
 /** Someone picked something else to look at. Changes the agent made before that don't come up by themselves anymore. */
 function lookAway(): void {

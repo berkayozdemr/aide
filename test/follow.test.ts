@@ -435,28 +435,30 @@ it('shows how each prompt ended, and goes on with the next one', async () => {
   await pressNext();
   await step.reply;
   await finish();
-  // It asks something in its own window, and then runs a command that nobody has to approve.
+  // It asks something in its own window. Someone turns that down, which nothing reports, and it runs a command that nobody has to approve.
   await use('AskUserQuestion', {}).reply;
   await eventually(() => page.locator('.cloud .working').textContent()).toBe('Asks you something in Claude Code');
-  await finish();
   await use('Bash', { command: 'npm test', description: 'Run the tests' }).reply;
+  await eventually(() => page.locator('.cloud .working').textContent()).toBe('Claude Code is working…');
   await finish();
   await report('Stop', { last_assistant_message: 'The cart has a `total` now.' }).reply;
   await eventually(answer).toContain('The cart has a total now.');
   expect(await page.locator('.turn > .prose').textContent()).toBe('The cart has a total now.');
 
-  // A prompt without a single change.
-  const other = { prompt_id: 'prompt-2' };
-  await report('UserPromptSubmit', { prompt: 'Is it done?', ...other }).reply;
-  await page.locator('.tree-row').filter({ hasText: 'long.ts' }).click();
-  await page.locator('.cloud .working').waitFor();
-  await report('Stop', { last_assistant_message: 'Yes, it is.', ...other }).reply;
-  await eventually(answer).toContain('Yes, it is.');
+  // A prompt without a single change, while the last one is still on screen, and one while it isn't.
+  for (const [prompt_id, words] of [['prompt-2', 'Yes, it is.'], ['prompt-3', 'It really is.']] as const) {
+    await report('UserPromptSubmit', { prompt: 'Is it done?', prompt_id }).reply;
+    if (prompt_id === 'prompt-3') await page.locator('.tree-row').filter({ hasText: 'long.ts' }).click();
+    await eventually(() => page.locator('.cloud .working').textContent()).toBe('Claude Code is working…');
+    expect(await page.locator('.cloud').textContent()).not.toContain('is done');
+    await report('Stop', { last_assistant_message: words, prompt_id }).reply;
+    await eventually(answer).toContain(words);
+  }
   await page.locator('.cloud').getByRole('button', { name: 'Close' }).click();
   await eventually(() => page.locator('.cloud').count()).toBe(0);
 
-  await report('UserPromptSubmit', { prompt: 'One more', prompt_id: 'prompt-3' }).reply;
-  const following = edit('  add() {}\n', '  add() {}\n  again() {}\n', { prompt_id: 'prompt-3' });
+  await report('UserPromptSubmit', { prompt: 'One more', prompt_id: 'prompt-4' }).reply;
+  const following = edit('  add() {}\n', '  add() {}\n  again() {}\n', { prompt_id: 'prompt-4' });
   await pressNext();
   expect((await following.reply).hookSpecificOutput?.permissionDecision).toBe('allow');
 });
