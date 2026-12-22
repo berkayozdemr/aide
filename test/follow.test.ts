@@ -471,10 +471,18 @@ it('shows how each prompt ended, and goes on with the next one', async () => {
   await pressNext();
   await step.reply;
   await finish();
-  // It asks something in its own window. Someone turns that down, which nothing reports, and it runs a command that nobody has to approve.
-  await use('AskUserQuestion', {}).reply;
+  // It asks something in its own window, and looks at a file next to that. Someone turns the question down, which only the log tells.
+  const more = { transcript_path: join(box, 'asks.jsonl') };
+  await use('AskUserQuestion', {}, undefined, more).reply;
+  const question = `tool-${calls}`;
   await eventually(() => page.locator('.cloud .working').textContent()).toBe('Asks you something in Claude Code');
-  await use('Bash', { command: 'npm test', description: 'Run the tests' }).reply;
+  writeFileSync(more.transcript_path, logged({ type: 'tool_use', id: question }));
+  await use('Read', { file_path: join(project, 'cart.ts') }, undefined, more).reply;
+  await page.waitForTimeout(200);
+  expect(await page.locator('.cloud .working').textContent()).toBe('Asks you something in Claude Code');
+  const refused = { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: question, is_error: true }] } };
+  writeFileSync(more.transcript_path, `${JSON.stringify(refused)}\n${logged({ type: 'tool_use', id: `tool-${calls + 1}` })}`);
+  await use('Bash', { command: 'npm test', description: 'Run the tests' }, undefined, more).reply;
   await eventually(() => page.locator('.cloud .working').textContent()).toBe('Claude Code is working…');
   await finish();
   await report('Stop', { last_assistant_message: 'The cart has a `total` now.' }).reply;
@@ -497,6 +505,42 @@ it('shows how each prompt ended, and goes on with the next one', async () => {
   const following = edit('  add() {}\n', '  add() {}\n  again() {}\n', { prompt_id: 'prompt-4' });
   await pressNext();
   expect((await following.reply).hookSpecificOutput?.permissionDecision).toBe('allow');
+});
+
+it('keeps the words of two conversations apart', async () => {
+  const [one, two] = [{ session_id: 'one', prompt_id: 'one-1' }, { session_id: 'two', prompt_id: 'two-1' }];
+  await report('UserPromptSubmit', { prompt: 'First', ...one }).reply;
+  await report('UserPromptSubmit', { prompt: 'Second', ...two }).reply;
+  await report('MessageDisplay', { message_id: 'm-one', index: 0, final: true, delta: 'What: Adds one.\nWhy: It counts.', ...one }).reply;
+  const step = edit('  add() {}\n', '  add() {}\n  one() {}\n', one);
+  await pressNext();
+  await step.reply;
+  await finish();
+  await report('Stop', { last_assistant_message: 'The first is done.', ...one }).reply;
+  const cloud = () => page.locator('.cloud').textContent();
+  await eventually(cloud).toContain('The first is done.');
+  await report('Stop', { last_assistant_message: 'The second is done.', ...two }).reply;
+  await page.waitForTimeout(200);
+  expect(await cloud()).toContain('The first is done.');
+  expect(await cloud()).not.toContain('The second is done.');
+  await page.getByRole('button', { name: 'Close this step' }).click();
+  await eventually(cloud).toContain('The second is done.');
+});
+
+it('keeps the Pause button of a conversation that does not wait, also when another one starts', async () => {
+  const [one, two] = [{ session_id: 'one', prompt_id: 'one-2' }, { session_id: 'two', prompt_id: 'two-2' }];
+  await report('UserPromptSubmit', { prompt: 'First', ...one }).reply;
+  await report('MessageDisplay', { message_id: 'm-fast', index: 0, final: true, delta: 'What: Adds fast.\nWhy: It counts.', ...one }).reply;
+  const step = edit('  add() {}\n', '  add() {}\n  fast() {}\n', one);
+  await next().or(showAll()).waitFor();
+  await forward('The whole request');
+  await step.reply;
+  await report('UserPromptSubmit', { prompt: 'Second', ...two }).reply;
+  const working = () => page.locator('.cloud .working').textContent();
+  await eventually(working).toBe('Fast-forwarding…');
+  await page.locator('.cloud').getByRole('button', { name: 'Pause' }).click();
+  await eventually(working).toBe('Claude Code is working…');
+  for (const it of [one, two]) await report('Stop', { last_assistant_message: 'Done.', ...it }).reply;
 });
 
 it('puts the settings back when disconnected', async () => {

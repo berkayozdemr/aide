@@ -110,6 +110,8 @@ describe('notes', () => {
     expect(said('## Adds a total\n\nIt uses reduce.')).toEqual({ title: 'Adds a total', more: 'It uses reduce.', why: '' });
     expect(said('### What\nAdds a total.\n### Why\nIt is needed.')).toEqual({ title: 'Adds a total', more: '', why: 'It is needed.' });
     expect(said('1. Adds a total\n2. Uses it')).toEqual({ title: 'Changes cart.ts', more: '1. Adds a total\n2. Uses it', why: '' });
+    for (const note of ['### 1. Adds a total\n\nIt uses reduce.', '**1. Adds a total**']) expect(said(note)).toEqual({ title: 'Changes cart.ts', more: note, why: '' });
+    expect(said('Renames these:\n- what\n- why\n- who')).toEqual({ title: 'Renames these:', more: '- what\n- why\n- who', why: '' });
     // A command has a name of its own.
     expect(describeStep({ ...step, kind: 'command', label: 'Run the tests', note: 'All set. Now the tests.' })).toEqual({ title: 'Run the tests', more: 'All set. Now the tests.', why: '' });
   });

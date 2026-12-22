@@ -91,7 +91,7 @@ function bringNext(): void {
 
 /** The changes that were made without waiting, after the step that came up last. */
 function forwarded(follow: FollowState): Step[] {
-  const steps = follow.turns.flatMap((turn) => turn.steps.map((step) => ({ step, forward: turn.forward })));
+  const steps = follow.turns.flatMap((turn) => turn.steps.map((step) => ({ step, forward: turn.forward }))).sort((a, b) => a.step.at! - b.step.at!);
   const at = steps.findIndex(({ step }) => step.id === brought);
   return steps.slice(at + 1).flatMap(({ step, forward }) => (forward && step.kind === 'edit' ? [step] : []));
 }
@@ -165,7 +165,7 @@ export function leaveStep(): void {
 export async function closeStep(): Promise<void> {
   const { follow, step } = get();
   const text = step?.text;
-  const written = allSteps(follow).filter((one) => one.path === text?.path && one.status === 'done');
+  const written = allSteps(follow).filter((one) => one.path === text?.path && one.status === 'done').sort((a, b) => a.at! - b.at!);
   const at = written.findIndex((one) => one.id === step?.id);
   if (!text || at === -1) return leaveStep();
   // With only the changed part at hand, there is no telling where in the file it is.
@@ -180,9 +180,9 @@ export async function closeStep(): Promise<void> {
 }
 
 /** What the agent said at the end was on screen, or someone put it away. */
-export function endingSeen(): void {
+export function endingSeen(turn: string): void {
   const { ended } = get();
-  if (ended && !ended.seen) set({ ended: { ...ended, seen: true } });
+  if (ended?.turn === turn && !ended.seen) set({ ended: { ...ended, seen: true } });
 }
 
 /** Someone picked something else to look at. Changes the agent made before that don't come up by themselves anymore. */

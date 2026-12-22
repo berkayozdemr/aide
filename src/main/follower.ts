@@ -6,7 +6,7 @@ import { decodeText } from './decode';
 import type { HookEvent } from './hookServer';
 import { toPosix } from './paths';
 import { ASK_FOR_NOTE, askForSmaller, countChanges, describeTool, editedFile, HOW_TO_WORK, isEdit, isGuarded, MOST_LINES_PER_STEP, previewEdit, writesFiles } from './steps';
-import { noteInLog } from './transcript';
+import { isAnswered, noteInLog } from './transcript';
 
 const MOST_TURNS = 30;
 const LARGEST_FILE = 2 * 1024 * 1024;
@@ -61,6 +61,7 @@ interface Details {
 /** Follows the agent's work in one open project. */
 export class Follower {
   private readonly turns: Turn[] = [];
+  private added = 0;
   private readonly details = new Map<string, Details>();
   /** Files that were already sent back once, so an edit that can't be split still gets through. */
   private readonly sentBack = new Set<string>();
@@ -157,6 +158,14 @@ export class Follower {
     const said = () => (helper ? '' : inOrder(conversation.said));
     if (step.kind !== 'look') step.note = said() || (await noteInLog(event)) || said();
 
+    // No report tells when someone turns a question or a plan down, but the log does.
+    for (const one of this.steps()) {
+      const from = one.asks && one.status === 'running' ? this.details.get(one.id) : undefined;
+      if (from?.conversation !== conversation || from.helper !== helper || !(await isAnswered(event, one.id))) continue;
+      // The report of an answer can come in while the log is read.
+      if (one.status === 'running') one.status = 'stopped';
+    }
+
     // While the agent only plans, it can't change the project.
     const changes = step.kind === 'edit' || (step.kind === 'command' && writesFiles(step.command ?? ''));
     const { forward } = this.turnOf(conversation);
@@ -210,11 +219,7 @@ export class Follower {
     const said = helper ? [] : conversation.said;
     if (!helper) conversation.said = [];
     step.note ||= inOrder(said);
-    // Nothing tells when someone turns a question or a plan down. The agent just goes on with something else.
-    for (const one of this.steps()) {
-      const from = one.asks && one.status === 'running' ? this.details.get(one.id) : undefined;
-      if (from?.conversation === conversation && from.helper === helper) one.status = 'stopped';
-    }
+    step.at = ++this.added;
     this.details.set(step.id, { conversation, helper, said, ...(text ? { text } : {}) });
     this.turnOf(conversation).steps.push(step);
     this.onChange();

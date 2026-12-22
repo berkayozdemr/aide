@@ -9,11 +9,11 @@ export interface Note {
   rest: string;
 }
 
-/** Both labels can also share a line. */
+/** Both labels can also share a line. A label can go without a colon, but not in a list, where it's just an item. */
 const NEXT_LABEL = /(?<=[.!?。])\s+(?=[*_]*(?:what|why)[*_]*\s*:)/gi;
-const LABEL = /^[\s>*_#-]*(what|why)[*_]*\s*(?::[*_]*\s*|$)/i;
+const LABEL = /^(?!\s*[-*+]\s[^:]*$)[\s>*_#-]*(what|why)[*_]*\s*(?::[*_]*\s*|$)/i;
 /** Lists, tables and blocks of code. Their first line says little without the rest. */
-const BLOCK = /^\s*(?:[-*+•]\s|\d+[.)]\s|```|---|\|)/;
+const BLOCK = /^\s*(?:[-*+•]\s|[#>*_\s]*\d+[.)]\s|```|---|\|)/;
 
 export function readNote(text: string): Note {
   const note: Note = { what: '', why: '', rest: '' };

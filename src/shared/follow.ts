@@ -28,6 +28,8 @@ export interface Step {
   command?: string;
   /** The agent waits for an answer that has to be given in its own window. */
   asks?: true;
+  /** Counts up over all conversations, which the order of the turns doesn't. */
+  at?: number;
 }
 
 export interface Turn {
