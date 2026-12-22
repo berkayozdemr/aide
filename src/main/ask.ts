@@ -44,6 +44,9 @@ function findClaude(env: Environment): string | null {
   return null;
 }
 
+const NO_COMMAND =
+  'Questions need the “claude” command, and this computer doesn’t have it. It is separate from the Claude desktop app. Install it from code.claude.com, run “claude” once in Terminal to sign in, then ask again.';
+
 const LONGEST_EXCERPT = 8000;
 const fence = (code: string) => `\`\`\`\n${code.length > LONGEST_EXCERPT ? `${code.slice(0, LONGEST_EXCERPT)}\n… (cut)` : code}\n\`\`\``;
 
@@ -96,7 +99,7 @@ export class Asker {
     const env = await shellEnvironment();
     const claude = findClaude(env);
     if (!current()) return;
-    if (!claude) return finish('', 'AIDE couldn’t find the “claude” command on this computer, so it can’t ask.');
+    if (!claude) return finish('', NO_COMMAND);
 
     const child = spawn(
       claude,

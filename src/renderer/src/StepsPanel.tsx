@@ -20,7 +20,11 @@ export function StepsPanel() {
   // Keeps up with the newest step, and stays put while someone reads an older one.
   useEffect(() => {
     const target = shown && list.current?.querySelector(`[data-step="${CSS.escape(shown)}"]`);
-    if (target) target.scrollIntoView({ block: 'nearest' });
+    if (!target) return;
+    // Reports once at the start, and again when the window changes size.
+    const size = new ResizeObserver(() => target.scrollIntoView({ block: 'nearest' }));
+    size.observe(list.current!);
+    return () => size.disconnect();
   }, [shown, waiting]);
   useEffect(() => {
     if (!waiting) list.current?.scrollTo({ top: list.current.scrollHeight });

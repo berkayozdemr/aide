@@ -60,6 +60,7 @@ the hooks do nothing. **File > Disconnect Claude Code** takes them out again.
 
 - Next approves the edit on screen, so Claude Code doesn't ask again. Your own deny and ask rules still apply.
 - A change of more than 60 lines is sent back once per file and prompt, with a request for smaller steps.
+- It works with Claude Code in a terminal and in the Claude desktop app. Questions also need the `claude` command, installed and signed in, because the desktop app keeps its own copy to itself.
 - Shell commands that seem to write files are held too. Next lets them go on to Claude Code's own permission check.
 - If a hold lasts 24 hours, or AIDE quits, Claude Code carries on by its normal rules.
 - Steps are kept in memory, so they are gone when you close the project.
