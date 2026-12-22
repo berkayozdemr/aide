@@ -6,6 +6,9 @@ import { dirname } from 'node:path';
 export interface HookEvent {
   hook_event_name: string;
   session_id: string;
+  transcript_path?: string;
+  /** Set when a helper does this, not the agent itself. */
+  agent_id?: string;
   cwd: string;
   prompt_id?: string;
   permission_mode?: string;

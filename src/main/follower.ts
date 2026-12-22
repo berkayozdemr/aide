@@ -5,7 +5,8 @@ import type { FollowState, Step, StepText, Turn } from '@shared/follow';
 import { decodeText } from './decode';
 import type { HookEvent } from './hookServer';
 import { toPosix } from './paths';
-import { askForSmaller, countChanges, describeTool, editedFile, HOW_TO_WORK, isEdit, MOST_LINES_PER_STEP, previewEdit, writesFiles } from './steps';
+import { ASK_FOR_NOTE, askForSmaller, countChanges, describeTool, editedFile, HOW_TO_WORK, isEdit, MOST_LINES_PER_STEP, previewEdit, writesFiles } from './steps';
+import { noteInLog } from './transcript';
 
 const MOST_TURNS = 30;
 const LARGEST_FILE = 2 * 1024 * 1024;
@@ -39,6 +40,8 @@ interface Conversation {
   promptId: string;
   /** What the agent said since its last step. */
   said: Said[];
+  /** Who was asked for a note and hasn't given one since: the agent itself (''), or a helper. Asking twice in a row is no use. */
+  asked: Set<string>;
 }
 
 interface Details {
@@ -46,6 +49,8 @@ interface Details {
   /** What the note is made of. */
   said: Said[];
   conversation: Conversation;
+  /** Which helper took the step. Empty for the agent itself. */
+  helper: string;
   /** Set while the agent waits for Next. */
   release?: (reply: object) => void;
 }
@@ -102,10 +107,12 @@ export class Follower {
 
   /** Some lines of a note can arrive just after the step they belong to. */
   said(part: Said, conversation: Conversation): void {
-    const step = this.turnOf(conversation).steps.at(-1);
+    const step = this.turnOf(conversation).steps.findLast((one) => !this.details.get(one.id)?.helper);
     const details = step && this.details.get(step.id);
+    // The step already has these words from the log.
+    if (step && details?.said.length === 0 && step.note.includes(part.text.trim())) return;
     const active = step?.status === 'waiting' || step?.status === 'running';
-    if (!step || !details || !(details.said.some((one) => one.message === part.message) || (active && details.said.length === 0))) {
+    if (!step || !details || !(details.said.some((one) => one.message === part.message) || (active && !step.note))) {
       conversation.said.push(part);
       return;
     }
@@ -118,6 +125,7 @@ export class Follower {
     const tool = event.tool_name ?? '';
     const input = event.tool_input ?? {};
     const id = event.tool_use_id ?? crypto.randomUUID();
+    const helper = event.agent_id ?? '';
     const file = isEdit(tool) ? insideProject(this.root, editedFile(input)) : null;
 
     let step: Step;
@@ -130,8 +138,9 @@ export class Follower {
       step = { id, kind: 'edit', status: 'running', label: basename(file), note: '', path: file, created: !current.exists, added, removed };
       if (this.pausing && added + removed > MOST_LINES_PER_STEP && !this.sentBack.has(`${conversation.promptId}:${file}`)) {
         this.sentBack.add(`${conversation.promptId}:${file}`);
+        conversation.asked.add(helper);
         step.status = 'sent-back';
-        this.add(step, conversation, preview);
+        this.add(step, conversation, helper, preview);
         return refuse(askForSmaller(added + removed));
       }
     } else {
@@ -141,11 +150,23 @@ export class Follower {
       step = { id, status: 'running', note: '', ...what };
     }
 
+    // Only the agent itself reports what it says. A helper can be at work at the same time.
+    const said = () => (helper ? '' : inOrder(conversation.said));
+    if (step.kind !== 'look') step.note = said() || (await noteInLog(event)) || said();
+
     // While the agent only plans, it can't change the project.
     const changes = step.kind === 'edit' || (step.kind === 'command' && writesFiles(step.command ?? ''));
     const pauses = this.pausing && changes && event.permission_mode !== 'plan' && !gone.aborted;
+    if (step.kind === 'edit') {
+      if (step.note) conversation.asked.delete(helper);
+      else if (pauses && !conversation.asked.has(helper)) {
+        // The same change comes right back, so this one doesn't become a step.
+        conversation.asked.add(helper);
+        return refuse(ASK_FOR_NOTE);
+      }
+    }
     if (pauses) step.status = 'waiting';
-    this.add(step, conversation, preview);
+    this.add(step, conversation, helper, preview);
     if (!pauses) return {};
 
     this.onWaiting();
@@ -181,10 +202,11 @@ export class Follower {
     return this.turns.flatMap((turn) => turn.steps);
   }
 
-  private add(step: Step, conversation: Conversation, text?: StepText): void {
-    step.note = inOrder(conversation.said);
-    this.details.set(step.id, { conversation, said: conversation.said, ...(text ? { text } : {}) });
-    conversation.said = [];
+  private add(step: Step, conversation: Conversation, helper: string, text?: StepText): void {
+    const said = helper ? [] : conversation.said;
+    if (!helper) conversation.said = [];
+    step.note ||= inOrder(said);
+    this.details.set(step.id, { conversation, helper, said, ...(text ? { text } : {}) });
     this.turnOf(conversation).steps.push(step);
     this.onChange();
   }
@@ -226,7 +248,9 @@ export class FollowHub {
       case 'UserPromptSubmit':
         return follower?.prompted(conversation) ?? {};
       case 'MessageDisplay':
-        follower?.said({ message: event.message_id ?? '', index: event.index ?? 0, text: event.delta ?? '' }, conversation);
+        if (!event.agent_id) {
+          follower?.said({ message: event.message_id ?? '', index: event.index ?? 0, text: event.delta ?? '' }, conversation);
+        }
         return {};
       case 'PreToolUse':
         return follower?.starting(event, conversation, gone) ?? {};
@@ -251,7 +275,7 @@ export class FollowHub {
   private conversationOf(event: HookEvent): Conversation {
     let conversation = this.conversations.get(event.session_id);
     if (!conversation) {
-      conversation = { id: event.session_id, cwd: event.cwd, prompt: null, promptId: event.prompt_id ?? event.session_id, said: [] };
+      conversation = { id: event.session_id, cwd: event.cwd, prompt: null, promptId: event.prompt_id ?? event.session_id, said: [], asked: new Set() };
       this.conversations.set(event.session_id, conversation);
     }
     conversation.cwd = event.cwd;
