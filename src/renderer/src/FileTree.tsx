@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, type CSSProperties, type KeyboardEvent } from 'react';
-import { closeInTree, collapseTree, keepTab, openFile, openInTree, toggleInTree } from './actions';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { closeInTree, collapseTree, openFile, openInTree, toggleInTree } from './actions';
 import { focusEditor } from './documents';
 import { Icon, KindIcon } from './icons';
+import { MOVE_MS } from './motion';
 import { useStore } from './store';
 import { parentOf } from './text';
 import { flattenTree, type TreeRow } from './tree';
@@ -16,7 +17,17 @@ export function FileTree() {
   const active = useStore((state) => state.step?.text?.path ?? state.active);
   const rows = useMemo(() => flattenTree(folders, open), [folders, open]);
   const at = useMemo(() => rows.findIndex((row) => row.path === cursor), [rows, cursor]);
+  const marked = useMemo(() => rows.findIndex((row) => row.path === active), [rows, active]);
   const { ref, onScroll, first, last, height, scrollToRow } = useVirtual(rows.length, ROW);
+
+  // Rows unfold when a folder opens. Rows that come into view by scrolling are just there.
+  const [settled, setSettled] = useState(open);
+  const unfolding = settled !== open;
+  useEffect(() => {
+    if (!unfolding) return;
+    const timer = setTimeout(() => setSettled(open), MOVE_MS);
+    return () => clearTimeout(timer);
+  }, [open, unfolding]);
 
   const visible = at !== -1;
   useEffect(() => {
@@ -89,7 +100,8 @@ export function FileTree() {
         onScroll={onScroll}
         onKeyDown={onKeyDown}
       >
-        <div className="rows" style={{ height }}>
+        <div className="rows" style={{ height }} data-unfolding={unfolding || undefined}>
+          {marked !== -1 && <div className="tree-marker" style={{ top: marked * ROW, height: ROW }} />}
           {rows.slice(first, last).map((row, offset) => (
             <Row
               key={row.path}
@@ -128,7 +140,7 @@ function Row({ row, index, active, cursor }: { row: TreeRow; index: number; acti
       style={{ top: index * ROW, height: ROW, '--depth': row.depth } as CSSProperties}
       title={row.note ? undefined : row.path}
       onClick={() => activate(row, true)}
-      onDoubleClick={() => !row.dir && !row.note && keepTab(row.path)}
+      onDoubleClick={() => !row.dir && !row.note && void openFile(row.path)}
       onContextMenu={(event) => {
         event.preventDefault();
         if (row.note) return;

@@ -1,4 +1,4 @@
-import type { ElectronApplication, Page } from 'playwright-core';
+import type { ElectronApplication, Locator, Page } from 'playwright-core';
 
 export function launch(options?: {
   folder?: string;
@@ -17,3 +17,6 @@ export function launch(options?: {
   command: (name: string) => Promise<void>;
   started: number;
 }>;
+
+/** The code in an editor, without the letters that are still to be typed. */
+export function typedText(lines: Locator): Promise<string>;

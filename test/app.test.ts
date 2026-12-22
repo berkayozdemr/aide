@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ElectronApplication, Page } from 'playwright-core';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { launch } from '../scripts/drive.mjs';
+import { launch, typedText } from '../scripts/drive.mjs';
 
 /** Drives the built app on a small project. Needs `npm run build` first. */
 
@@ -20,7 +20,7 @@ let profile: string;
 const row = (name: string) => page.locator('.tree-row').filter({ has: page.getByText(name, { exact: true }) }).first();
 const tabs = () => page.locator('.tab-label span').allTextContents();
 const activeTab = () => page.locator('.tab[data-active] .tab-label span').textContent();
-const code = async () => (await page.locator('.view-lines').innerText()).replaceAll('\u00a0', ' ');
+const code = () => typedText(page.locator('.view-lines'));
 const openPicker = async (name: string) => {
   await command(name);
   await page.locator('.picker input').waitFor();
@@ -106,6 +106,11 @@ it('searches the project and jumps to the match', async () => {
   await eventually(activeTab).toBe('Cart.java');
   const marked = async () => (await page.locator('.target-mark').allTextContents()).join('').replaceAll('\u00a0', ' ');
   await eventually(marked).toBe('return 42');
+  // It takes the keyboard again when the sidebar was closed in the meantime.
+  await command('toggle-sidebar');
+  await page.waitForTimeout(400);
+  await command('search');
+  await eventually(() => page.evaluate(() => document.activeElement?.id)).toBe('search-query');
   await command('show-files');
 });
 
@@ -118,8 +123,17 @@ it('refuses to edit', async () => {
 
 it('follows edits, new files and deletions made by another program', async () => {
   put('src/main/java/shop/Cart.java', 'class Cart {\n  int total() {\n    return 42;\n  }\n  int count() {\n    return 7;\n  }\n}\n');
+  // The open file is being watched, so the new lines are typed.
+  await page.locator('.typing-caret').waitFor();
+  expect(await code()).not.toContain('return 7;');
   await eventually(code).toContain('return 7;');
-  expect(await page.locator('.just-changed').count()).toBe(3);
+  await eventually(() => page.locator('.just-changed').count()).toBe(3);
+  expect(await page.locator('.typing-caret').count()).toBe(0);
+  // In a line that was there before, only the new letters are typed. The rest of the file stays where it is.
+  put('src/main/java/shop/Cart.java', 'class Cart {\n  int total() {\n    return 42 + 1;\n  }\n  int count() {\n    return 7;\n  }\n}\n');
+  await page.locator('.typing-caret').waitFor();
+  expect(await code()).toMatch(/total\(\) \{\n {4}return 42.*;\n/);
+  await eventually(code).toContain('return 42 + 1;');
   put('src/main/java/shop/New.java', 'class New {}\n');
   await row('New.java').click();
   await eventually(activeTab).toBe('New.java');

@@ -3,11 +3,12 @@ import type { Step, Turn } from '@shared/follow';
 import { ask, cancelQuestion, goOn, setConnected, showStep, waitingStep } from './follow';
 import { Icon, KindIcon } from './icons';
 import { keys } from './keys';
+import { ease, MOVE_MS, useLinger } from './motion';
 import { headline, readNote } from './note';
 import { Prose } from './Prose';
 import { useStore, type Asked } from './store';
 
-export function StepsPanel() {
+export function StepsPanel({ open }: { open: boolean }) {
   const connected = useStore((state) => state.connected);
   const turns = useStore((state) => state.follow.turns);
   const pausing = useStore((state) => state.follow.pausing);
@@ -21,18 +22,23 @@ export function StepsPanel() {
   useEffect(() => {
     const target = shown && list.current?.querySelector(`[data-step="${CSS.escape(shown)}"]`);
     if (!target) return;
+    const follow = () => target.scrollIntoView({ block: 'nearest' });
+    const stop = ease(MOVE_MS, follow);
     // Reports once at the start, and again when the window changes size.
-    const size = new ResizeObserver(() => target.scrollIntoView({ block: 'nearest' }));
+    const size = new ResizeObserver(follow);
     size.observe(list.current!);
-    return () => size.disconnect();
+    return () => {
+      stop();
+      size.disconnect();
+    };
   }, [shown, waiting]);
   useEffect(() => {
-    if (!waiting) list.current?.scrollTo({ top: list.current.scrollHeight });
+    if (!waiting) list.current?.scrollTo({ top: list.current.scrollHeight, behavior: 'smooth' });
   }, [count, last?.state, waiting]);
 
   if (connected === null) return <aside className="steps" />;
   return (
-    <aside className="steps" aria-label="Steps">
+    <aside className="steps" aria-label="Steps" inert={!open}>
       <header className="steps-top">
         <h2>Claude Code</h2>
         {(connected || turns.length > 0) && (
@@ -119,7 +125,7 @@ function TurnView({ turn }: { turn: Turn }) {
           ),
         )}
       </ol>
-      {idle && <p className="working">Claude Code is working…</p>}
+      {idle && <p className="working" data-busy="">Claude Code is working…</p>}
       {turn.state === 'stopped' && <p className="working">Stopped.</p>}
       {turn.closing && <Prose text={turn.closing} />}
     </section>
@@ -144,6 +150,7 @@ const STATUS = {
 
 function StepRow({ step }: { step: Step }) {
   const shown = useStore((state) => state.step?.id === step.id);
+  const unfolded = useLinger(shown, MOVE_MS);
   const note = readNote(step.note);
   const title =
     headline(note.what).title || (step.kind === 'edit' ? `${step.created ? 'Creates' : 'Changes'} ${step.label}` : step.label);
@@ -166,7 +173,11 @@ function StepRow({ step }: { step: Step }) {
         </p>
       )}
       {step.status === 'sent-back' && <p className="step-aside">Too much at once. AIDE asked for smaller steps.</p>}
-      {shown && <StepDetails step={step} />}
+      {unfolded && (
+        <div className="step-fold" data-folding={!shown || undefined}>
+          <StepDetails step={step} />
+        </div>
+      )}
     </li>
   );
 }
@@ -215,7 +226,7 @@ function QuestionView({ asked }: { asked: Asked }) {
         )}
       </h4>
       {asked.lines && <p className="step-aside">About {linesOf(asked.lines)}</p>}
-      {asked.answer ? <Prose text={asked.answer} /> : !asked.done && <p className="working">Asking a copy of this conversation…</p>}
+      {asked.answer ? <Prose text={asked.answer} /> : !asked.done && <p className="working" data-busy="">Asking a copy of this conversation…</p>}
       {asked.error && <p role="alert">{asked.error}</p>}
     </section>
   );
@@ -224,6 +235,7 @@ function QuestionView({ asked }: { asked: Asked }) {
 function Footer() {
   const waiting = useStore((state) => waitingStep(state.follow));
   const shown = useStore((state) => state.step?.id);
+  const typing = useStore((state) => state.step?.typing);
   const selected = useStore((state) => state.selected);
   const [draft, setDraft] = useState('');
   if (!waiting && !shown) return null;
@@ -251,8 +263,8 @@ function Footer() {
       )}
       {waiting && (
         <>
-          <button className="primary next" onClick={goOn}>
-            {here ? 'Next' : 'Go to the waiting step'} <kbd>{keys('↵')}</kbd>
+          <button className="primary next" onClick={goOn} onKeyDown={(event) => event.repeat && event.preventDefault()}>
+            {!here ? 'Go to the waiting step' : typing ? 'Show it all' : 'Next'} <kbd>{keys('↵')}</kbd>
           </button>
           {here && <small>Want it done differently? Press Esc in Claude Code and tell it there.</small>}
         </>

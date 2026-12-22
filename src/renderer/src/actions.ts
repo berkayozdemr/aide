@@ -8,7 +8,8 @@ import {
   type Target,
 } from './documents';
 import { markIndexStale, refreshIndex, resetIndex } from './fileIndex';
-import { goOn, leaveStep, loadFollow, setConnected } from './follow';
+import { forgetSteps, goOn, leaveStep, loadFollow, setConnected } from './follow';
+import { changePage } from './motion';
 import { emptyFollow, emptySearch, recall, useStore, type FileInfo, type SearchState } from './store';
 import { ancestorsOf, parentOf } from './text';
 import type { Folder } from './tree';
@@ -41,10 +42,15 @@ export async function openFolder(path: string): Promise<void> {
 }
 
 export async function closeProject(): Promise<void> {
-  generation++;
+  const mine = ++generation;
   await aide.closeProject();
-  dropAllDocuments();
-  set({ ...blank, project: null, recents: await aide.recents() });
+  const recents = await aide.recents();
+  if (mine !== generation) return;
+  await changePage(() => {
+    dropAllDocuments();
+    forgetSteps();
+    set({ ...blank, project: null, recents });
+  });
 }
 
 export async function forgetRecent(root: string): Promise<void> {
@@ -68,10 +74,15 @@ const blank = {
 
 async function enterProject(project: ProjectInfo): Promise<void> {
   const mine = ++generation;
-  dropAllDocuments();
-  resetIndex();
   const before = recall(project.root);
-  set({ ...blank, project });
+  const enter = () => {
+    dropAllDocuments();
+    resetIndex();
+    forgetSteps();
+    set({ ...blank, project });
+  };
+  if (get().started) await changePage(enter);
+  else enter();
   const root = await readFolder('');
   if (mine !== generation) return;
   set({ folders: new Map([['', root]]) });
@@ -168,7 +179,10 @@ export async function revealInTree(path: string): Promise<void> {
 function receive(path: string, content: FileContent): FileInfo {
   if (content.kind !== 'text') return content;
   const { size, shown } = content;
-  return { kind: 'text', size, shown, lines: putDocument(path, content.text) };
+  const { active, step } = get();
+  // Someone who is looking at the file sees the change being typed.
+  const watched = path === active && !step?.text;
+  return { kind: 'text', size, shown, lines: putDocument(path, content.text, watched) };
 }
 
 let latestOpen = 0;
@@ -203,7 +217,8 @@ export async function openFile(path: string, how: { preview?: boolean; target?: 
       next = tabs.toSpliced(after === -1 ? tabs.length : after + 1, 0, tab);
     }
   }
-  set({ tabs: next, active: path, target, step: null });
+  leaveStep();
+  set({ tabs: next, active: path, target });
   await revealInTree(path);
 }
 
@@ -366,7 +381,8 @@ export function runCommand(command: Command): void {
     case 'previous-tab':
       return stepTab(-1);
     case 'find':
-      return findInDocument();
+      // The file can't be seen while a step covers it.
+      return get().step?.text ? undefined : findInDocument();
     case 'go-to-line':
       return active && files.get(active)?.kind === 'text' ? set({ picker: 'line' }) : undefined;
     case 'search':

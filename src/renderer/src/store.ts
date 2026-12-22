@@ -63,7 +63,12 @@ export interface State {
   follow: FollowState;
   stepsOpen: boolean;
   /** The step on screen. Its change covers the open file until someone picks a file. */
-  step: { id: string; text: StepText | null } | null;
+  step: {
+    id: string;
+    text: StepText | null;
+    /** True until all of the change is on screen. */
+    typing: boolean;
+  } | null;
   /** The lines selected in that change. */
   selected: Question['lines'] | null;
   asked: Asked[];

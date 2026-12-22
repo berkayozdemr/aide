@@ -23,3 +23,11 @@ export async function launch({ folder, profile = mkdtempSync(join(tmpdir(), 'aid
     app.evaluate(({ BrowserWindow }, name) => BrowserWindow.getAllWindows()[0].webContents.send('command', name), name);
   return { app, page, problems, profile, command, started };
 }
+
+/** The code in an editor, without the letters that are still to be typed. */
+export const typedText = (lines) =>
+  lines.evaluate((element) => {
+    const rows = [...element.querySelectorAll('.view-line')].sort((a, b) => parseFloat(a.style.top) - parseFloat(b.style.top));
+    const typed = (row) => [...row.querySelectorAll('span > span:not(.untyped)')].map((span) => span.textContent).join('');
+    return rows.map(typed).join('\n').replaceAll('\u00a0', ' ');
+  });

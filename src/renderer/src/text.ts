@@ -63,6 +63,16 @@ export function changedSpan(before: string, after: string): Span | null {
   return { start, oldEnd: before.length - tail, newEnd: after.length - tail };
 }
 
+/** The part of a line that wasn't in the line it replaces. */
+export function newLetters(before: string, after: string): { start: number; end: number } {
+  const shortest = Math.min(before.length, after.length);
+  let start = 0;
+  while (start < shortest && before[start] === after[start]) start++;
+  let tail = 0;
+  while (tail < shortest - start && before.at(-1 - tail) === after.at(-1 - tail)) tail++;
+  return { start, end: after.length - tail };
+}
+
 export function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   const units = ['KB', 'MB', 'GB', 'TB'];

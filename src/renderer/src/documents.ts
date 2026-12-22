@@ -1,7 +1,9 @@
-import { ensureLanguage } from './highlight';
+import { ensureLanguage, isLoaded } from './highlight';
 import { languageOf } from './languages';
 import { monaco } from './monaco';
-import { changedSpan } from './text';
+import { calm } from './motion';
+import { changedSpan, newLetters } from './text';
+import { typeOut, type Typist } from './typist';
 
 /** Owns the one editor on screen and the text of every open tab. */
 
@@ -19,6 +21,8 @@ let editor: monaco.editor.IStandaloneCodeEditor | undefined;
 let shown: string | null = null;
 /** Highlights the search match someone just jumped to. */
 let mark: monaco.editor.IEditorDecorationsCollection | undefined;
+/** Types what just changed in the open file. */
+let typist: Typist | undefined;
 let options = { fontSize: 13, wrap: false };
 
 /** How any code on screen looks and behaves, whether it is a file or a step. */
@@ -59,14 +63,14 @@ export function attachEditor(container: HTMLElement): () => void {
     model: null,
     showFoldingControls: 'mouseover',
     renderLineHighlight: 'line',
-    smoothScrolling: !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    smoothScrolling: !calm(),
     find: { addExtraSpaceOnTop: false },
   });
   editor = created;
   mark = created.createDecorationsCollection();
   void document.fonts.load(`13px ${FONT}`).then(() => monaco.editor.remeasureFonts());
   return () => {
-    // A step covers the file for a while. Coming back must land on the same line.
+    stopTyping();
     const view = created.saveViewState();
     if (shown && view) views.set(shown, view);
     editor = undefined;
@@ -82,17 +86,22 @@ export function setViewOptions(next: typeof options): void {
 
 export function createText(text: string, path: string, uri?: monaco.Uri): monaco.editor.ITextModel {
   const language = languageOf(path);
-  const model = monaco.editor.createModel(text, 'plaintext', uri);
+  const model = monaco.editor.createModel(text, isLoaded(language) ? language : 'plaintext', uri);
   model.updateOptions({ bracketColorizationOptions: { enabled: false, independentColorPoolPerBracketType: false } });
   // Text appears at once; colors follow when the grammar is ready.
-  void ensureLanguage(language).then(() => {
-    if (!model.isDisposed()) monaco.editor.setModelLanguage(model, language);
-  });
+  if (!isLoaded(language)) {
+    void ensureLanguage(language).then(() => {
+      if (!model.isDisposed()) monaco.editor.setModelLanguage(model, language);
+    });
+  }
   return model;
 }
 
-/** Loads text into a tab, or updates it in place so the scroll position and folds survive. Returns its line count. */
-export function putDocument(path: string, text: string): number {
+/**
+ * Loads text into a tab, or updates it in place so the scroll position and folds survive. Types the change when someone is
+ * watching. Returns the line count.
+ */
+export function putDocument(path: string, text: string, watched = false): number {
   const model = models.get(path);
   if (!model) {
     const created = createText(text, path, monaco.Uri.from({ scheme: 'project', path: `/${path}` }));
@@ -101,11 +110,17 @@ export function putDocument(path: string, text: string): number {
   }
   const span = changedSpan(model.getValue(), text);
   if (span) {
+    if (shown === path) stopTyping();
+    const old = model.getValue().slice(span.start, span.oldEnd);
     const from = model.getPositionAt(span.start);
     model.applyEdits([
       { range: monaco.Range.fromPositions(from, model.getPositionAt(span.oldEnd)), text: text.slice(span.start, span.newEnd) },
     ]);
-    if (span.newEnd > span.start) flash(model, from.lineNumber, model.getPositionAt(span.newEnd - 1).lineNumber);
+    if (span.newEnd > span.start) {
+      const to = model.getPositionAt(span.newEnd - 1).lineNumber;
+      if (watched && shown === path && editor && !calm()) typeLines(editor, model, from.lineNumber, to, old);
+      else flash(model, from.lineNumber, to);
+    }
   }
   return countLines(model);
 }
@@ -122,6 +137,42 @@ function pinsUsefulLines(model: monaco.editor.ITextModel): boolean {
     if (model.getLineLength(line) < 80 && model.getLineContent(line).trim() === '{') return false;
   }
   return true;
+}
+
+/** Longer changes come from things like switching branches. */
+const MOST_LINES_TYPED = 200;
+
+/** Types lines that just changed on disk, when they are in sight. It never scrolls away from what someone is reading. */
+function typeLines(editor: monaco.editor.ICodeEditor, model: monaco.editor.ITextModel, from: number, to: number, old: string): void {
+  const inSight = editor.getVisibleRanges().some((range) => range.startLineNumber <= from && from <= range.endLineNumber);
+  if (!inSight || to - from >= MOST_LINES_TYPED) return flash(model, from, to);
+  const marks = editor.createDecorationsCollection([
+    { range: new monaco.Range(from, 1, to, 1), options: { isWholeLine: true, className: 'being-typed' } },
+  ]);
+  const end = () => {
+    marks.clear();
+    flash(model, from, to);
+  };
+  // A line that was there before stays, and only its new letters are typed.
+  const { start, end: until } = newLetters(old.replace(/\n$/, ''), model.getLineContent(from));
+  const parts = from === to && old ? [new monaco.Range(from, start + 1, from, until + 1)] : undefined;
+  const running = typeOut(editor, [{ from, to, removed: 0, ...(parts ? { parts } : {}) }], {
+    onDone: () => {
+      typist = undefined;
+      end();
+    },
+  });
+  typist = {
+    stop() {
+      running.stop();
+      end();
+    },
+  };
+}
+
+function stopTyping(): void {
+  typist?.stop();
+  typist = undefined;
 }
 
 /** Marks lines that just changed on disk, then lets the mark fade. */
@@ -142,6 +193,7 @@ function flash(model: monaco.editor.ITextModel, startLine: number, endLine: numb
 
 export function dropDocument(path: string): void {
   if (shown === path) {
+    stopTyping();
     shown = null;
     editor?.setModel(null);
   }
@@ -156,6 +208,8 @@ export function dropAllDocuments(): void {
 
 export function showDocument(path: string | null, target?: Target): void {
   if (!editor) return;
+  const jump = path === shown;
+  if (!jump || target) stopTyping();
   if (path !== shown) {
     const view = shown ? editor.saveViewState() : null;
     if (shown && view) views.set(shown, view);
@@ -174,14 +228,18 @@ export function showDocument(path: string | null, target?: Target): void {
       const range = new monaco.Range(target.line, column, target.line, target.endColumn);
       mark?.set([{ range, options: { inlineClassName: 'target-mark' } }]);
     }
-    editor.revealLineInCenter(target.line, monaco.editor.ScrollType.Immediate);
+    editor.revealLineInCenter(target.line, jump ? monaco.editor.ScrollType.Smooth : monaco.editor.ScrollType.Immediate);
   }
 }
 
 export const focusEditor = () => editor?.focus();
 
+/** How far the open file is scrolled, when it is this one. */
+export const scrollTopOf = (path: string) => (shown === path ? editor?.getScrollTop() : undefined);
+
 export function findInDocument(): void {
   if (!shown) return;
+  stopTyping();
   editor?.focus();
   void editor?.getAction('actions.find')?.run();
 }

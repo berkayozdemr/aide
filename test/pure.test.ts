@@ -6,7 +6,8 @@ import { fileKind, folderKind } from '../src/renderer/src/fileKinds';
 import { rankFiles } from '../src/renderer/src/fuzzy';
 import { knownLanguages, languageOf } from '../src/renderer/src/languages';
 import { toRanges } from '../src/renderer/src/Marked';
-import { ancestorsOf, changedSpan, formatSize, tabHints } from '../src/renderer/src/text';
+import { strokesFor, type Stretch } from '../src/renderer/src/rhythm';
+import { ancestorsOf, changedSpan, formatSize, newLetters, tabHints } from '../src/renderer/src/text';
 import { flattenTree } from '../src/renderer/src/tree';
 
 describe('paths', () => {
@@ -163,5 +164,37 @@ describe('languages', () => {
   it('only names grammars that exist', async () => {
     const { bundledLanguages } = await import('shiki/langs');
     expect([...knownLanguages()].filter((id) => !(id in bundledLanguages))).toEqual([]);
+  });
+});
+
+describe('typing', () => {
+  const lines = (...texts: string[]): Stretch[] => texts.map((text, i) => ({ line: i + 1, from: 1, to: text.length + 1, text, arrives: i === 0 }));
+  it('lands every letter once, in order', () => {
+    const strokes = strokesFor(lines('ab', '  c'));
+    expect(strokes.map(({ stretch, column }) => [stretch, column])).toEqual([[0, 1], [0, 1], [0, 2], [0, 3], [1, 3], [1, 4]]);
+    const times = strokes.map(({ at }) => at);
+    expect(times).toEqual(times.toSorted((a, b) => a - b));
+  });
+  it('types small changes at a human pace and never takes long for big ones', () => {
+    const seconds = (count: number) => strokesFor(lines(...Array.from({ length: count }, () => 'const total = price * quantity;'))).at(-1)!.at / 1000;
+    expect(seconds(1)).toBeGreaterThan(0.8);
+    expect(seconds(1)).toBeLessThan(2);
+    expect(seconds(4)).toBeGreaterThan(seconds(1) * 2);
+    expect(seconds(1000)).toBeLessThanOrEqual(20);
+  });
+  it('has nothing to type for a change that only removes code', () => {
+    expect(strokesFor([{ line: 3, from: 9, to: 9, text: '', arrives: true }]).every(({ column }) => column === 9)).toBe(true);
+    expect(strokesFor([])).toEqual([]);
+  });
+  it('finds the new letters in a line', () => {
+    const typed = (before: string, after: string) => {
+      const { start, end } = newLetters(before, after);
+      return after.slice(start, end);
+    };
+    expect(typed('add(a)', 'add(a, b)')).toBe(', b');
+    expect(typed('let a', 'let ab')).toBe('b');
+    expect(typed('aa', 'aaa')).toBe('a');
+    expect(typed('old', 'new')).toBe('new');
+    expect(typed('gone', '')).toBe('');
   });
 });

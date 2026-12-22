@@ -161,6 +161,10 @@ function createWindow(folder?: string): void {
     return { action: 'deny' };
   });
   contents.on('will-navigate', (event) => event.preventDefault());
+  // Holding the shortcut for Next down sends it over and over. Only a press of its own may let a change go.
+  contents.on('before-input-event', (event, { isAutoRepeat, key, meta, control }) => {
+    if (isAutoRepeat && key === 'Enter' && (meta || control)) event.preventDefault();
+  });
   contents.on('context-menu', (_event, params) => {
     if (params.selectionText.trim() || params.isEditable) {
       Menu.buildFromTemplate([

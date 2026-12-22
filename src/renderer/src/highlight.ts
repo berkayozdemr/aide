@@ -30,7 +30,11 @@ const highlighter = createHighlighterCore({
 const LONGEST_COLORED_LINE = 20_000;
 
 const ready = new Map<string, Promise<void>>();
+const loaded = new Set(['plaintext']);
 const providers = new Map<string, monaco.IDisposable>();
+
+/** Whether text in this language can have its colors right away. */
+export const isLoaded = (id: string) => loaded.has(id);
 
 export function ensureLanguage(id: string): Promise<void> {
   if (id === 'plaintext') return Promise.resolve();
@@ -56,6 +60,7 @@ async function loadLanguage(id: string): Promise<void> {
   const shiki = await highlighter;
   await shiki.loadLanguage(grammar);
   provideTokens(shiki, id);
+  loaded.add(id);
 }
 
 function provideTokens(shiki: HighlighterCore, id: string): void {
