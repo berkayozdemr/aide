@@ -29,6 +29,8 @@ function report(event: string, fields: object = {}, cwd = project) {
   const child = spawn('sh', ['-c', hook], { detached: true, env: { ...process.env, HOME: box, http_proxy: 'http://127.0.0.1:9' } });
   let output = '';
   child.stdout.on('data', (chunk) => (output += chunk));
+  // Without AIDE, the hook ends before it has read this.
+  child.stdin.on('error', () => {});
   child.stdin.end(input);
   let settled = false;
   const reply = new Promise<Reply>((done) => child.on('close', () => ((settled = true), done(output ? JSON.parse(output) : {}))));
