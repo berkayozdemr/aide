@@ -59,6 +59,8 @@ export function buildMenu(newWindow: () => void): void {
           command('Show or Hide Steps', 'toggle-steps', 'CmdOrCtrl+J'),
           command('Wrap Long Lines', 'toggle-wrap', 'Alt+Z'),
           separator,
+          command('Explanations…', 'explanations', 'CmdOrCtrl+,'),
+          separator,
           command('Larger Text', 'text-larger', 'CmdOrCtrl+='),
           command('Smaller Text', 'text-smaller', 'CmdOrCtrl+-'),
           command('Default Text Size', 'text-reset', 'CmdOrCtrl+0'),

@@ -462,7 +462,7 @@ it('counts down when asked to, and stops for someone who wants to stay', async (
   expect(step.waiting()).toBe(true);
   expect((await step.reply).hookSpecificOutput?.permissionDecision).toBe('allow');
   const saved = join(await app.evaluate(({ app }) => app.getPath('userData')), 'settings.json');
-  expect(JSON.parse(readFileSync(saved, 'utf8')).projects[project]).toEqual({ countdown: true });
+  expect(JSON.parse(readFileSync(saved, 'utf8')).projects[project]).toMatchObject({ countdown: true });
 
   // Nobody said yes to this one, and Claude Code guards the file.
   expect(await use('Write', { file_path: join(project, '.mcp.json'), content: '{}' }).reply).toEqual({});

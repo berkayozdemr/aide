@@ -86,8 +86,8 @@ function bringNext(): void {
   }
   if (!next || next.id === brought) return;
   brought = next.id;
-  // Nobody can read it now, so the countdown doesn't run.
-  if (next.status === 'waiting' && get().projectSettings.countdown && document.hidden) aide.callBack();
+  // Nobody can read it now, so the countdown doesn't run. For a warning the main process calls.
+  if (next.status === 'waiting' && !next.check && get().projectSettings.countdown && document.hidden) aide.callBack();
   void showStep(next.id, true);
 }
 

@@ -1,7 +1,8 @@
 import { useEffect, useState, type CSSProperties, type DragEvent } from 'react';
-import { openFolder, runCommand } from './actions';
+import { openFolder, openGuide, runCommand } from './actions';
 import { CodePane } from './CodePane';
 import { FileTree } from './FileTree';
+import { GuideDialog, guideName } from './GuideDialog';
 import { Icon } from './icons';
 import { keys } from './keys';
 import { FilePicker, ProjectPicker } from './Picker';
@@ -21,6 +22,7 @@ export function App() {
       {project ? <Workspace /> : started ? <Welcome /> : null}
       {(picker === 'files' || picker === 'line') && <FilePicker key={picker} start={picker === 'line' ? ':' : ''} />}
       {picker === 'projects' && <ProjectPicker />}
+      {picker === 'guide' && project && <GuideDialog key={project.root} />}
     </div>
   );
 }
@@ -31,6 +33,7 @@ function Workspace() {
   const sidebarOpen = useStore((state) => state.sidebarOpen);
   const width = useStore((state) => state.sidebarWidth);
   const listOpen = useStore((state) => state.listOpen);
+  const guide = useStore((state) => state.projectSettings.guide);
 
   return (
     <div className="workspace" data-sidebar={sidebarOpen ? 'open' : 'closed'} data-steps={listOpen ? 'open' : 'closed'}>
@@ -64,6 +67,10 @@ function Workspace() {
           <Icon name="chevron" />
         </button>
         {sidebar === 'files' ? <FileTree /> : <SearchPanel />}
+        <button className="guide-name" title={`Change the explanations  ${keys(',')}`} onClick={openGuide}>
+          <Icon name="book" />
+          <span>{guideName(guide)}</span>
+        </button>
         <SidebarEdge width={width} />
       </aside>
       <div className="main">

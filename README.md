@@ -8,6 +8,20 @@ made. The code is typed out letter by letter, the way a person would write it. A
 why, and Claude Code waits until you press Next there. When you have seen enough, fast-forward one step or the rest of
 the request, or turn on a countdown that goes on by itself. AIDE never changes your project's files.
 
+## Who the explanations are for
+
+AIDE asks this the first time you open a project, and remembers the answer for that project.
+
+| You choose | Each step explains |
+| --- | --- |
+| I'm new to coding | What and why in everyday words, and a short lesson for every new word and idea |
+| I code, and I'm learning a new tech | What and why, and what is particular to that tech, compared with what you know |
+| I code, and I'm keeping an eye on the AI | What and why in a line each, and a yellow "Check this" for what you didn't ask for, guesses and risks |
+
+Under **Adjust** you can change how much is taught, turn "Check this" on or off, and add anything about yourself in your own
+words. Change it at any time at the bottom left, also in the middle of a request. "Check this" comes from the same AI that
+writes the code, so it helps you look, but it doesn't find every mistake.
+
 ## Run it
 
 You need Node 22.12 or later.
@@ -31,6 +45,7 @@ You need Node 22.12 or later.
 | ⌘P | Go to file. Add `:42` for a line |
 | ⌃G | Go to line |
 | ⌘F, ⇧⌘F | Find in file, search project |
+| ⌘, | Change the explanations |
 | ⌘B | Show or hide the sidebar |
 | ⌘J | Show or hide the list of all steps |
 | ⌘↵ | Show the rest of a change that is being typed. Then Next: let the waiting step go ahead |
@@ -60,16 +75,20 @@ the hooks do nothing. **File > Disconnect Claude Code** takes them out again.
 | `hookServer.ts` | Listens on the socket |
 | `follower.ts` | Turns events into steps, holds the ones that change files |
 | `transcript.ts` | Finds the note for a step in Claude Code's log of the conversation |
-| `steps.ts` | Works out the file after an edit, and holds the text that asks for small steps |
+| `guide.ts` | Writes what Claude Code is told about the reader, the small steps and the notes |
+| `lessons.ts` | Takes the lessons and warnings that come with a change |
+| `steps.ts` | Works out the file after an edit, and says what a command or another tool does |
 | `ask.ts` | Sends a question to a copy of the conversation, which can only read files |
 
 - Next approves the edit on screen, so Claude Code doesn't ask again. Your own deny and ask rules still apply.
 - Newer Claude models send a note of more than a sentence or two as a [progress update](https://platform.claude.com/docs/en/build-with-claude/thinking), which hooks don't report. AIDE then reads it from the conversation's log.
+- Such a progress update is also shortened and reworded. So the note is two sentences for everyone, and Claude Code writes a longer lesson or a warning into a small file in `~/.aide/notes`, right before the change. AIDE shows it with the change and deletes the file. You see these files go by in Claude Code.
+- A change of preset reaches Claude Code with its next step, through the reply of the hook.
 - A change without a note is sent back with a request for one. AIDE never asks twice in a row, so a change can't get stuck.
 - A change of more than 60 lines is sent back once per file and prompt, with a request for smaller steps.
 - Fast-forward skips the rest of one step, or lets Claude Code finish the whole request. Then nothing is held or sent back, and AIDE approves the changes to files. Pause goes back to one at a time, and the next prompt always starts that way.
 - With "Go on after a countdown" in the fast-forward menu, each step goes ahead by itself after some time to read it. `reading.ts` works that out from the length of the note and the change. It is off at first, and remembered per project.
-- The countdown starts when the change is typed, and stands still while the window can't be seen. Asking something, selecting lines or the pause button keep that one step until Next. Scrolling leaves at least five seconds.
+- The countdown starts when the change is typed, and stands still while the window can't be seen. Asking something, selecting lines or the pause button keep that one step until Next, and so does a warning. Scrolling leaves at least five seconds.
 - When a countdown or a fast-forward lets go, shell commands and files that can change how your tools run (`isGuarded` in `steps.ts`) are left to Claude Code's own permission check.
 - It works with Claude Code in a terminal and in the Claude desktop app. Questions also need the `claude` command, installed and signed in, because the desktop app keeps its own copy to itself.
 - Shell commands that seem to write files are held too. Next lets them go on to Claude Code's own permission check.
@@ -87,6 +106,7 @@ A step has no panel of its own. Its explanation and Next float over the code, ne
 | `cloud.ts` | Moves it along with the code, and lets someone drag it |
 | `FileTitle.tsx` | The name of the open file, above the code |
 | `StepsPanel.tsx` | The list of all steps, to look back. It is closed until someone opens it |
+| `GuideDialog.tsx` | Asks who the explanations are for |
 
 - The cloud never covers a change that fits on the screen with it. In the corner, for a longer change, the code scrolls clear of it.
 - When Claude Code moves on to another file, its name shows up large and flies to its place. The typing waits for it.
@@ -115,6 +135,6 @@ the pace of someone typing, so the colors are right from the first letter. Stopp
 - File names are matched in a background worker.
 - Files over 20 MB show their first 20 MB. Lines over 20,000 characters are not colored.
 
-Yellow always means "look here": the open file, a new file, a search match, a waiting step, or code that is new. Don't use it
-for anything else. The colors live in `src/renderer/src/theme.ts` and at the top of `styles.css`. Each kind of
-file in the left panel has its own hue, listed in `src/renderer/src/fileKinds.ts`.
+Yellow always means "look here": the open file, a new file, a search match, a waiting step, a warning, or code that is
+new. Don't use it for anything else. The colors live in `src/renderer/src/theme.ts` and at the top of `styles.css`. Each
+kind of file in the left panel has its own hue, listed in `src/renderer/src/fileKinds.ts`.

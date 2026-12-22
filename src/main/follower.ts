@@ -2,23 +2,29 @@ import { realpathSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { basename, dirname, join, relative, sep } from 'node:path';
 import type { FollowState, Step, StepText, Turn } from '@shared/follow';
+import type { Guide } from '@shared/guide';
 import { decodeText } from './decode';
+import { howToWork } from './guide';
 import type { HookEvent } from './hookServer';
+import { addExtras, extraIn, lessonsFolder, removeExtra, type Extra } from './lessons';
 import { toPosix } from './paths';
-import { ASK_FOR_NOTE, askForSmaller, countChanges, describeTool, editedFile, HOW_TO_WORK, isEdit, isGuarded, MOST_LINES_PER_STEP, previewEdit, writesFiles } from './steps';
+import { ASK_FOR_NOTE, askForSmaller, countChanges, describeTool, editedFile, isEdit, isGuarded, MOST_LINES_PER_STEP, previewEdit, writesFiles } from './steps';
 import { isAnswered, noteInLog } from './transcript';
 
 const MOST_TURNS = 30;
 const LARGEST_FILE = 2 * 1024 * 1024;
 
-const GO_AHEAD = { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow' } };
-const context = (additionalContext: string) => ({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext } });
-const refuse = (permissionDecisionReason: string) => ({
+interface Reply {
+  hookSpecificOutput?: { hookEventName: string; permissionDecision?: 'allow' | 'deny'; permissionDecisionReason?: string; additionalContext?: string };
+}
+
+const GO_AHEAD: Reply = { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow' } };
+const refuse = (permissionDecisionReason: string): Reply => ({
   hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason },
 });
 
 /** The reply for a change that nobody approved one by one. Claude Code still asks about files that it guards, and about commands. */
-const unseen = (step: Step) => (step.kind === 'edit' && !isGuarded(step.path!) ? GO_AHEAD : {});
+const unseen = (step: Step): Reply => (step.kind === 'edit' && !isGuarded(step.path!) ? GO_AHEAD : {});
 
 /** Some lines the agent said. Each batch comes in a request of its own, so they can arrive in any order. */
 export interface Said {
@@ -45,6 +51,12 @@ interface Conversation {
   said: Said[];
   /** Who was asked for a note and hasn't given one since: the agent itself (''), or a helper. Asking twice in a row is no use. */
   asked: Set<string>;
+  /** Lessons and warnings for the next change, by who wrote them and by file. */
+  extras: Map<string, Map<string, Extra>>;
+  /** A note that came before those, when only the log has it. */
+  noted: Map<string, string>;
+  /** What the agent and its helpers were told last about how to work, by project and by who it is. */
+  told: Map<string, string>;
 }
 
 interface Details {
@@ -55,7 +67,7 @@ interface Details {
   /** Which helper took the step. Empty for the agent itself. */
   helper: string;
   /** Set while the agent waits for Next. */
-  release?: (reply: object) => void;
+  release?: (reply: Reply) => void;
 }
 
 /** Follows the agent's work in one open project. */
@@ -69,7 +81,8 @@ export class Follower {
   constructor(
     readonly root: string,
     private readonly onChange: () => void,
-    private readonly onWaiting: () => void,
+    private readonly onWaiting: (step: Step) => void,
+    private readonly guide: () => Guide | undefined = () => undefined,
   ) {}
 
   get state(): FollowState {
@@ -103,10 +116,21 @@ export class Follower {
     for (const step of this.steps()) this.release(step, {});
   }
 
-  prompted(conversation: Conversation): object {
+  prompted(conversation: Conversation): Reply {
     this.turnOf(conversation);
     this.onChange();
-    return context(HOW_TO_WORK);
+    const additionalContext = this.news(conversation, '') ?? howToWork(this.guide(), lessonsFolder());
+    return { hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext } };
+  }
+
+  /** What someone at work has to be told about how to work, or nothing when they know already. */
+  private news(conversation: Conversation, helper: string): string | undefined {
+    const who = `${this.root}\n${helper}`;
+    const before = conversation.told.get(who);
+    const now = howToWork(this.guide(), lessonsFolder());
+    if (before === now) return undefined;
+    conversation.told.set(who, now);
+    return before ? `The user just changed how they want things explained. From the next change on, this replaces what they asked for before:\n${now}` : now;
   }
 
   /** Some lines of a note can arrive just after the step they belong to. */
@@ -125,7 +149,16 @@ export class Follower {
     this.onChange();
   }
 
-  async starting(event: HookEvent, conversation: Conversation, gone: AbortSignal): Promise<object> {
+  async starting(event: HookEvent, conversation: Conversation, gone: AbortSignal): Promise<Reply> {
+    const reply = await this.decide(event, conversation, gone);
+    // Prompts only reach the agent itself, so a helper hears it at its first change. Many helpers never make one.
+    if (gone.aborted || (event.agent_id && !isEdit(event.tool_name ?? ''))) return reply;
+    // Someone may have changed how AIDE explains things while this step waited, or opened the project after the prompt.
+    const additionalContext = this.news(conversation, event.agent_id ?? '');
+    return additionalContext ? { hookSpecificOutput: { hookEventName: 'PreToolUse', ...reply.hookSpecificOutput, additionalContext } } : reply;
+  }
+
+  private async decide(event: HookEvent, conversation: Conversation, gone: AbortSignal): Promise<Reply> {
     const tool = event.tool_name ?? '';
     const input = event.tool_input ?? {};
     const id = event.tool_use_id ?? crypto.randomUUID();
@@ -156,7 +189,7 @@ export class Follower {
 
     // Only the agent itself reports what it says. A helper can be at work at the same time.
     const said = () => (helper ? '' : inOrder(conversation.said));
-    if (step.kind !== 'look') step.note = said() || (await noteInLog(event)) || said();
+    if (step.kind !== 'look') step.note = said() || (await noteInLog(event)) || conversation.noted.get(helper) || said();
 
     // No report tells when someone turns a question or a plan down, but the log does.
     for (const one of this.steps()) {
@@ -166,8 +199,9 @@ export class Follower {
       if (one.status === 'running') one.status = 'stopped';
     }
 
-    // While the agent only plans, it can't change the project.
-    const changes = step.kind === 'edit' || (step.kind === 'command' && writesFiles(step.command ?? ''));
+    // A command that comes with a lesson or a warning is worth a look, whatever it does. While the agent only plans, it can't change the project.
+    const extras = conversation.extras.get(helper);
+    const changes = step.kind === 'edit' || (step.kind === 'command' && (!!extras?.size || writesFiles(step.command ?? '')));
     const { forward } = this.turnOf(conversation);
     const pauses = !forward && changes && event.permission_mode !== 'plan' && !gone.aborted;
     if (step.kind === 'edit') {
@@ -179,10 +213,15 @@ export class Follower {
       }
     }
     if (pauses) step.status = 'waiting';
+    if (changes || isEdit(tool)) {
+      addExtras(step, extras?.values() ?? []);
+      conversation.extras.delete(helper);
+      conversation.noted.delete(helper);
+    }
     this.add(step, conversation, helper, preview);
     if (!pauses) return forward && event.permission_mode !== 'plan' ? unseen(step) : {};
 
-    this.onWaiting();
+    this.onWaiting(step);
     return new Promise((release) => {
       this.details.get(id)!.release = release;
       gone.addEventListener('abort', () => {
@@ -225,7 +264,7 @@ export class Follower {
     this.onChange();
   }
 
-  private release(step: Step, reply: object): void {
+  private release(step: Step, reply: Reply): void {
     const details = this.details.get(step.id);
     if (!details?.release) return;
     const { release } = details;
@@ -268,12 +307,18 @@ export class FollowHub {
           follower?.said({ message: event.message_id ?? '', index: event.index ?? 0, text: event.delta ?? '' }, conversation);
         }
         return {};
-      case 'PreToolUse':
+      case 'PreToolUse': {
+        const extra = extraIn(event);
+        if (extra) return this.keep(extra, event, conversation);
         return follower?.starting(event, conversation, gone) ?? {};
+      }
       case 'PostToolUse':
-      case 'PostToolUseFailure':
+      case 'PostToolUseFailure': {
+        const extra = extraIn(event);
+        if (extra) await removeExtra(extra);
         for (const one of this.followers()) one.finished(event, event.hook_event_name === 'PostToolUse');
         return {};
+      }
       case 'Stop':
       case 'StopFailure':
       case 'Interrupt':
@@ -288,10 +333,18 @@ export class FollowHub {
     }
   }
 
+  /** Holds on to a lesson or a warning until its change comes, whichever project that is in. */
+  private async keep(extra: Extra, event: HookEvent, { extras, noted, said }: Conversation): Promise<Reply> {
+    const helper = event.agent_id ?? '';
+    extras.set(helper, (extras.get(helper) ?? new Map<string, Extra>()).set(extra.file, extra));
+    if (helper || said.length === 0) noted.set(helper, (await noteInLog(event)) || (noted.get(helper) ?? ''));
+    return GO_AHEAD;
+  }
+
   private conversationOf(event: HookEvent): Conversation {
     let conversation = this.conversations.get(event.session_id);
     if (!conversation) {
-      conversation = { id: event.session_id, cwd: event.cwd, prompt: null, promptId: event.prompt_id ?? event.session_id, said: [], asked: new Set() };
+      conversation = { id: event.session_id, cwd: event.cwd, prompt: null, promptId: event.prompt_id ?? event.session_id, said: [], asked: new Set(), extras: new Map(), noted: new Map(), told: new Map() };
       this.conversations.set(event.session_id, conversation);
     }
     conversation.cwd = event.cwd;
@@ -301,6 +354,9 @@ export class FollowHub {
       conversation.prompt = typed ? (event.prompt ?? '') : null;
       conversation.promptId = event.prompt_id ?? crypto.randomUUID();
       conversation.said = [];
+      // A helper can be in the middle of its work.
+      conversation.extras.delete('');
+      conversation.noted.delete('');
     }
     return conversation;
   }

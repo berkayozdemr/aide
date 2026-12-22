@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { app, type Rectangle } from 'electron';
 import type { Appearance, ProjectSettings } from '@shared/api';
+import { readGuide } from '@shared/guide';
 
 interface Settings {
   recents: string[];
@@ -37,7 +38,11 @@ export function saveSettings(change: Partial<Settings>): void {
   }
 }
 
-export const projectSettings = (root: string): ProjectSettings => settings().projects[root] ?? {};
+export function projectSettings(root: string): ProjectSettings {
+  const { guide: saved, ...others } = settings().projects[root] ?? {};
+  const guide = readGuide(saved);
+  return guide ? { ...others, guide } : others;
+}
 
 export function saveProjectSettings(root: string, change: ProjectSettings): void {
   saveSettings({ projects: { ...settings().projects, [root]: { ...projectSettings(root), ...change } } });

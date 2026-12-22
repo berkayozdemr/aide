@@ -1,5 +1,6 @@
 import type { Entry, ProjectInfo, ProjectSettings, SearchMatch } from '@shared/api';
 import type { FollowState, Question, StepText } from '@shared/follow';
+import { readGuide, type Guide } from '@shared/guide';
 import { create } from 'zustand';
 import type { Target } from './documents';
 import type { Folder } from './tree';
@@ -53,7 +54,10 @@ export interface State {
   sidebar: 'files' | 'search';
   sidebarOpen: boolean;
   sidebarWidth: number;
-  picker: 'files' | 'line' | 'projects' | null;
+  /** The dialog on top of everything. */
+  picker: 'files' | 'line' | 'projects' | 'guide' | null;
+  /** What someone chose last, in any project. A new project starts from there. */
+  lastGuide: Guide | null;
   search: SearchState;
   fontSize: number;
   wrap: boolean;
@@ -116,6 +120,7 @@ interface Preferences {
   wrap: boolean;
   listOpen: boolean;
   inviteClosed: boolean;
+  lastGuide: Guide | null;
 }
 
 function load<T>(key: string, fallback: T): T {
@@ -133,6 +138,7 @@ const preferences = load<Preferences>('preferences', {
   wrap: false,
   listOpen: false,
   inviteClosed: false,
+  lastGuide: null,
 });
 
 export const useStore = create<State>()(() => ({
@@ -155,6 +161,7 @@ export const useStore = create<State>()(() => ({
   justConnected: false,
   ...emptyFollow,
   ...preferences,
+  lastGuide: readGuide(preferences.lastGuide) ?? null,
 }));
 
 /** What to bring back when a project is opened again. */
@@ -170,8 +177,8 @@ let saveTimer: ReturnType<typeof setTimeout> | undefined;
 useStore.subscribe((state) => {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    const { sidebarOpen, sidebarWidth, fontSize, wrap, listOpen, inviteClosed, project, tabs, active, open } = state;
-    const preferences: Preferences = { sidebarOpen, sidebarWidth, fontSize, wrap, listOpen, inviteClosed };
+    const { sidebarOpen, sidebarWidth, fontSize, wrap, listOpen, inviteClosed, lastGuide, project, tabs, active, open } = state;
+    const preferences: Preferences = { sidebarOpen, sidebarWidth, fontSize, wrap, listOpen, inviteClosed, lastGuide };
     localStorage.setItem('preferences', JSON.stringify(preferences));
     if (project) {
       const remembered: Remembered = { tabs: tabs.map((tab) => tab.path), active, open: [...open].slice(0, 500) };

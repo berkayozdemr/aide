@@ -1,7 +1,10 @@
+import type { Guide } from '../src/shared/guide';
 import type { ElectronApplication, Locator, Page } from 'playwright-core';
 
 export function launch(options?: {
   folder?: string;
+  /** Who the explanations are for. Null lets AIDE ask, as it does for a new project. */
+  guide?: Guide | null;
   profile?: string;
   dark?: boolean;
   size?: [number, number];
