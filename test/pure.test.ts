@@ -8,7 +8,7 @@ import { knownLanguages, languageOf } from '../src/renderer/src/languages';
 import { toRanges } from '../src/renderer/src/Marked';
 import { strokesFor, type Stretch } from '../src/renderer/src/rhythm';
 import { canFit, fits, placeFor, sideFor, startFor, type Spot } from '../src/renderer/src/placing';
-import { ancestorsOf, changedSpan, formatSize, newLetters, tabHints } from '../src/renderer/src/text';
+import { ancestorsOf, changedSpan, formatSize, movedLine, newLetters, tabHints } from '../src/renderer/src/text';
 import { flattenTree, withComing, type Folder } from '../src/renderer/src/tree';
 
 describe('paths', () => {
@@ -57,6 +57,13 @@ describe('search results', () => {
 });
 
 describe('changedSpan', () => {
+  it('follows a line through a later change', () => {
+    const before = 'a\nb\nc\nd\n';
+    expect(movedLine(3, before, `new\nlines\n${before}`)).toBe(5);
+    expect(movedLine(3, before, 'b\nc\nd\n')).toBe(2);
+    expect(movedLine(3, before, 'a\nb\nc\nmore\nd\n')).toBe(3);
+    expect(movedLine(3, before, before)).toBe(3);
+  });
   const apply = (before: string, after: string) => {
     const span = changedSpan(before, after)!;
     return before.slice(0, span.start) + after.slice(span.start, span.newEnd) + before.slice(span.oldEnd);
@@ -173,7 +180,12 @@ describe('placing the cloud', () => {
             const on = { width, height };
             const of = spot({ height: tall, right: Math.min(right, width), around: Math.min(right + 200, width) });
             const { side, top, x, y } = place(of, on);
-            if (side === 'corner') continue;
+            if (side === 'corner' && !canFit(on, cloud, of, side)) {
+              // Too tall for both, so at least its start is there, and not far down.
+              expect(top).toBeGreaterThanOrEqual(0);
+              expect(top).toBeLessThanOrEqual(height / 4);
+              continue;
+            }
             expect(x).toBeGreaterThanOrEqual(0);
             expect(x + cloud.width).toBeLessThanOrEqual(width);
             expect(y + cloud.height).toBeLessThanOrEqual(height);

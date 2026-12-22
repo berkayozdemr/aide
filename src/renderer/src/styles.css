@@ -1239,14 +1239,14 @@ input::placeholder {
 }
 /* Text fades out at the bottom while there is more of it. Without anything to scroll, this does nothing. */
 @property --fade {
-  syntax: '<length>';
+  syntax: '<length-percentage>';
   inherits: false;
   initial-value: 0px;
 }
 @keyframes more-below {
   from,
   90% {
-    --fade: 36px;
+    --fade: min(36px, 30%);
   }
 }
 .cloud-body > * {
@@ -1383,8 +1383,21 @@ input::placeholder {
 }
 /* In a low window, what the step says needs the room more. */
 @container (height < 430px) {
-  .cloud-foot small {
+  .cloud-foot small,
+  .cloud-foot > button kbd {
     display: none;
+  }
+  .cloud-foot {
+    padding: 6px 10px 10px;
+  }
+  .cloud-foot form {
+    flex-basis: 90px;
+  }
+  .cloud-top {
+    padding-block: 8px 0;
+  }
+  .cloud-body {
+    padding-top: 4px;
   }
 }
 .cloud-page {

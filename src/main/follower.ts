@@ -210,6 +210,11 @@ export class Follower {
     const said = helper ? [] : conversation.said;
     if (!helper) conversation.said = [];
     step.note ||= inOrder(said);
+    // Nothing tells when someone turns a question or a plan down. The agent just goes on with something else.
+    for (const one of this.steps()) {
+      const from = one.asks && one.status === 'running' ? this.details.get(one.id) : undefined;
+      if (from?.conversation === conversation && from.helper === helper) one.status = 'stopped';
+    }
     this.details.set(step.id, { conversation, helper, said, ...(text ? { text } : {}) });
     this.turnOf(conversation).steps.push(step);
     this.onChange();
