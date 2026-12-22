@@ -9,11 +9,9 @@ interface Settings {
   lastProject: string | null;
   bounds?: Rectangle;
   appearance: Appearance;
-  /** Hold the agent before each change until someone presses Next. */
-  pausing: boolean;
 }
 
-const defaults: Settings = { recents: [], lastProject: null, appearance: 'system', pausing: true };
+const defaults: Settings = { recents: [], lastProject: null, appearance: 'system' };
 const file = () => join(app.getPath('userData'), 'settings.json');
 let cache: Settings | undefined;
 

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { withHooks, withoutHooks } from '../src/main/claudeSettings';
 import { inOrder, insideProject } from '../src/main/follower';
-import { countChanges, describeTool, previewEdit, writesFiles } from '../src/main/steps';
+import { countChanges, describeTool, isGuarded, previewEdit, writesFiles } from '../src/main/steps';
 import { noteBefore } from '../src/main/transcript';
 import { describe as describeStep, headline, readNote } from '../src/renderer/src/note';
 
@@ -54,6 +54,10 @@ describe('writesFiles', () => {
     for (const command of ['echo hi > a.txt', "cat <<'EOF' >> a.ts\nx\nEOF", "sed -i 's/a/b/' a.ts", 'ls | tee out.txt', `python3 -c "open('a', 'w').write('x')"`]) {
       expect(writesFiles(command), command).toBe(true);
     }
+  });
+  it('knows the files that Claude Code guards', () => {
+    for (const path of ['.mcp.json', 'app/.git/hooks/pre-commit', '.vscode/tasks.json', 'lefthook.yml']) expect(isGuarded(path), path).toBe(true);
+    for (const path of ['src/cart.ts', 'a.b/c.ts', 'my-lefthook.yml', 'notes..md']) expect(isGuarded(path), path).toBe(false);
   });
   it('lets ordinary commands through', () => {
     for (const command of ['npm test', 'npm test 2>&1 | tail -5', 'ls 2>/dev/null', 'grep -n "a > b" x.ts', "sed -n '1,5p' a.ts", 'node -e "x => x"', 'git status']) {

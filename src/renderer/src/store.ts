@@ -86,7 +86,7 @@ export interface State {
 }
 
 export const emptyFollow = {
-  follow: { pausing: true, turns: [] } as FollowState,
+  follow: { turns: [] } as FollowState,
   step: null,
   coming: null,
   endingSeen: null,

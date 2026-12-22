@@ -62,6 +62,11 @@ const pressNext = async () => {
   await skipTyping();
   await next().click();
 };
+const forward = async (what: 'Only this step' | 'The whole request') => {
+  await page.getByRole('button', { name: 'Fast-forward' }).click();
+  await page.waitForTimeout(400);
+  await page.getByRole('menuitem', { name: what }).click();
+};
 /**
  * The shortcut for Next, as it comes from the keyboard. The Mac's menu doesn't listen to keys pressed by a script, so
  * there the test does what the menu would.
@@ -379,15 +384,38 @@ it('goes back to the open file when someone picks one', async () => {
   await eventually(() => page.locator('.step-code').count()).toBe(0);
   await page.getByRole('button', { name: /^Go to the waiting step/ }).click();
   await eventually(status).toBe('Not in the file yet');
-  // Switching pauses off lets it go, and leaves the permission to Claude Code.
-  await page.getByRole('switch').click();
-  expect(await step.reply).toEqual({});
-  expect(await edit('  add() {}\n', '  add() {}\n  free() {}\n').reply).toEqual({});
-  await eventually(() => page.locator('.step[data-shown]').textContent()).toContain('cart.ts');
-  // The reasons are still wanted.
-  const { hookSpecificOutput: told } = await report('UserPromptSubmit', { prompt: 'Add a total' }).reply;
-  expect(told?.additionalContext).toContain('Why:');
-  expect(told?.additionalContext).not.toContain('Next');
+  await pressNext();
+  await step.reply;
+});
+
+it('fast-forwards one step, and waits again at the next', async () => {
+  const step = edit('  add() {}\n', '  add() {}\n  long(first: string, second: string, third: string): void {}\n');
+  await page.locator('.typing-caret').waitFor();
+  // The question, Next and fast-forward share a row. The cloud would grow over the code otherwise.
+  const tops = await page.locator('.cloud-foot > :is(form, button)').evaluateAll((all) => all.map((one) => Math.round(one.getBoundingClientRect().top)));
+  expect(new Set(tops).size, tops.join()).toBe(1);
+  await forward('Only this step');
+  expect((await step.reply).hookSpecificOutput?.permissionDecision).toBe('allow');
+  const following = edit('  add() {}\n', '  add() {}\n  short() {}\n');
+  await next().waitFor();
+  expect(following.waiting()).toBe(true);
+  // From here on, nothing waits.
+  await forward('The whole request');
+  expect((await following.reply).hookSpecificOutput?.permissionDecision).toBe('allow');
+});
+
+it('fast-forwards a whole request, but leaves files that Claude Code guards to Claude Code', async () => {
+  const { reply } = edit('  add() {}\n', '  add() {}\n  free() {}\n');
+  expect((await reply).hookSpecificOutput?.permissionDecision).toBe('allow');
+  expect(await use('Write', { file_path: join(project, '.mcp.json'), content: '{}' }).reply).toEqual({});
+  expect(await use('Bash', { command: 'echo x > a.txt' }).reply).toEqual({});
+  // Someone can change their mind.
+  await page.locator('.cloud').getByRole('button', { name: 'Pause' }).click();
+  const step = edit('  add() {}\n', '  add() {}\n  held() {}\n');
+  await next().or(showAll()).waitFor();
+  expect(step.waiting()).toBe(true);
+  await forward('The whole request');
+  await step.reply;
 });
 
 it('types every change in turn when the agent does not wait', async () => {
@@ -412,7 +440,15 @@ it('leaves someone alone who looks at a file while the agent goes on', async () 
   await finish();
   await page.waitForTimeout(1200);
   expect(await page.locator('.step-code').count()).toBe(0);
-  await page.getByRole('switch').click();
+});
+
+it('waits at each change again after the next prompt', async () => {
+  await report('UserPromptSubmit', { prompt: 'Something else', prompt_id: 'prompt-1b' }).reply;
+  const step = edit('  add() {}\n', '  add() {}\n  other() {}\n');
+  await next().or(showAll()).waitFor();
+  expect(step.waiting()).toBe(true);
+  await pressNext();
+  await step.reply;
 });
 
 it('comes back to the same place in a file after a step', async () => {

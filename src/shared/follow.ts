@@ -35,14 +35,16 @@ export interface Turn {
   /** Null when AIDE joined after the prompt was sent. */
   prompt: string | null;
   steps: Step[];
+  /** The conversation it belongs to. */
+  session: string;
+  /** Someone fast-forwarded this request, so its changes don't wait for Next. */
+  forward: boolean;
   state: 'working' | 'done' | 'stopped';
   /** What the agent said at the end, as Markdown. */
   closing: string;
 }
 
 export interface FollowState {
-  /** Hold each change until someone presses Next. */
-  pausing: boolean;
   turns: Turn[];
 }
 

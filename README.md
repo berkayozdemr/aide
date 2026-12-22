@@ -5,7 +5,8 @@ agent app; AIDE is the screen next to it.
 
 It opens a project of any size and shows it. With Claude Code connected, it also shows each change before it is
 made. The code is typed out letter by letter, the way a person would write it. A cloud next to it says what it does and
-why, and Claude Code waits until you press Next there. AIDE never changes your project's files.
+why, and Claude Code waits until you press Next there. When you have seen enough, fast-forward one step or the rest of
+the request. AIDE never changes your project's files.
 
 ## Run it
 
@@ -33,6 +34,8 @@ You need Node 22.12 or later.
 | ⌘B | Show or hide the sidebar |
 | ⌘J | Show or hide the list of all steps |
 | ⌘↵ | Show the rest of a change that is being typed. Then Next: let the waiting step go ahead |
+| ⇧⌘↵ | Fast-forward this step: skip the typing and let it go ahead |
+| ⌥⌘↵ | Fast-forward the whole request |
 | ⌘W | Close tab |
 | ⇧⌘], ⇧⌘[ | Next tab, previous tab |
 | ⌘+, ⌘-, ⌘0 | Text size |
@@ -62,8 +65,9 @@ the hooks do nothing. **File > Disconnect Claude Code** takes them out again.
 - Next approves the edit on screen, so Claude Code doesn't ask again. Your own deny and ask rules still apply.
 - Newer Claude models send a note of more than a sentence or two as a [progress update](https://platform.claude.com/docs/en/build-with-claude/thinking), which hooks don't report. AIDE then reads it from the conversation's log.
 - A change without a note is sent back with a request for one. AIDE never asks twice in a row, so a change can't get stuck.
-- With "Pause at each change" off, nothing is held or sent back, but Claude Code is still asked for small steps with a reason.
 - A change of more than 60 lines is sent back once per file and prompt, with a request for smaller steps.
+- Fast-forward skips the rest of one step, or lets Claude Code finish the whole request. Then nothing is held or sent back, and AIDE approves the changes to files. Pause goes back to one at a time, and the next prompt always starts that way.
+- In a fast-forward, shell commands and files that can change how your tools run (`isGuarded` in `steps.ts`) are left to Claude Code's own permission check.
 - It works with Claude Code in a terminal and in the Claude desktop app. Questions also need the `claude` command, installed and signed in, because the desktop app keeps its own copy to itself.
 - Shell commands that seem to write files are held too. Next lets them go on to Claude Code's own permission check.
 - If a hold lasts 24 hours, or AIDE quits, Claude Code carries on by its normal rules.
@@ -98,7 +102,7 @@ the pace of someone typing, so the colors are right from the first letter. Stopp
 | `motion.ts` | Page changes, slides, scrolling and names that fly in. `cloud.ts` moves the cloud, and `styles.css` has the rest |
 
 - Next only approves a change that is on screen in full. Holding the keys down doesn't count as a second press.
-- With "Pause at each change" off, changes are typed one after another. The typing speeds up when Claude Code gets ahead.
+- In a fast-forward, changes are typed one after another, three times as fast, and faster still when Claude Code gets ahead.
 - A change another program makes to the open file is typed too, if you can see that place.
 - With "Reduce motion" on in the system settings, nothing is typed and nothing moves.
 

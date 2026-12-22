@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { Step, Turn } from '@shared/follow';
 import { attachCloud, dragCloud, restCloud } from './cloud';
-import { ask, cancelQuestion, closeStep, endingSeen, goOn, setConnected, waitingStep } from './follow';
+import { ask, cancelQuestion, closeStep, endingSeen, forwardRequest, forwardStep, goOn, setConnected, waitingStep } from './follow';
 import { Icon, KindIcon } from './icons';
 import { keys } from './keys';
 import { ARRIVE_MS, calm } from './motion';
@@ -24,7 +24,7 @@ export function StepCloud() {
   const step = turn?.steps.find((one) => one.id === shown);
   if (step) return <Cloud label="Step"><StepNote key={step.id} step={step} turn={turn!} /><StepFoot waiting={waiting} step={step} /></Cloud>;
   if (waiting) return <Cloud label="Waiting step"><Elsewhere step={waiting} /><StepFoot waiting={waiting} /></Cloud>;
-  if (last?.state === 'working') return <Cloud key="small" label="Claude Code" small><Working /></Cloud>;
+  if (last?.state === 'working') return <Cloud key="small" label="Claude Code" small><Progress /></Cloud>;
   if (last?.closing && last.id !== seen) return <Cloud key="ending" label="Claude Code"><Answer turn={last} /></Cloud>;
   if (connected === false && invites) return <Cloud label="Connect Claude Code"><Connect onClose={() => useStore.setState({ inviteClosed: true })} /></Cloud>;
   if (connected && justConnected && !last) return <Cloud label="Claude Code"><Ready onClose={() => useStore.setState({ justConnected: false })} /></Cloud>;
@@ -101,10 +101,25 @@ export function Ready({ onClose }: { onClose?: () => void }) {
 function Working() {
   // It may be waiting itself, for an answer that someone has to give in Claude Code.
   const doing = useStore((state) => state.follow.turns.at(-1)?.steps.findLast((one) => one.asks && one.status === 'running')?.label);
+  const forward = useStore((state) => state.follow.turns.at(-1)?.forward);
   return (
     <p className="working" data-busy="">
-      {doing ?? 'Claude Code is working…'}
+      {doing ?? (forward ? 'Fast-forwarding…' : 'Claude Code is working…')}
     </p>
+  );
+}
+
+function Progress() {
+  const turn = useStore((state) => state.follow.turns.at(-1));
+  return (
+    <div className="cloud-progress">
+      <Working />
+      {turn?.forward && (
+        <button className="quiet" title="Wait at the next change again" onClick={() => window.aide.fastForward(turn.id, false)}>
+          <Icon name="pause" /> Pause
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -262,8 +277,28 @@ function StepFoot({ waiting, step }: { waiting: Step | undefined; step?: Step })
           {!here ? 'Go to the waiting step' : typing ? 'Show it all' : 'Next'} <kbd>{keys('↵')}</kbd>
         </button>
       )}
+      {here && <FastForward />}
       {here && <small>To change it, press Esc in Claude Code and tell it there.</small>}
-      {!waiting && working && <Working />}
+      {!waiting && working && <Progress />}
     </footer>
+  );
+}
+
+function FastForward() {
+  return (
+    <>
+      <button className="icon-button forward" aria-label="Fast-forward" title="Fast-forward" aria-haspopup="menu" popoverTarget="forward-menu">
+        <Icon name="forward" />
+      </button>
+      <div id="forward-menu" className="menu" role="menu" aria-label="Fast-forward" popover="auto">
+        <button role="menuitem" popoverTarget="forward-menu" popoverTargetAction="hide" onClick={forwardStep}>
+          Only this step <kbd>{keys('↵', 'shift')}</kbd>
+        </button>
+        <button role="menuitem" popoverTarget="forward-menu" popoverTargetAction="hide" onClick={forwardRequest}>
+          The whole request <kbd>{keys('↵', 'alt')}</kbd>
+        </button>
+        <p>Claude Code then finishes without waiting. Your next prompt pauses at each change again.</p>
+      </div>
+    </>
   );
 }

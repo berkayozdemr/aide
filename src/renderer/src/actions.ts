@@ -8,7 +8,7 @@ import {
   type Target,
 } from './documents';
 import { markIndexStale, refreshIndex, resetIndex } from './fileIndex';
-import { forgetSteps, goOn, leaveStep, loadFollow, setConnected } from './follow';
+import { forgetSteps, forwardRequest, forwardStep, goOn, leaveStep, loadFollow, setConnected } from './follow';
 import { changePage } from './motion';
 import { emptyFollow, emptySearch, recall, useStore, type FileInfo, type SearchState } from './store';
 import { ancestorsOf, parentOf } from './text';
@@ -402,6 +402,10 @@ export function runCommand(command: Command): void {
       return set({ listOpen: !get().listOpen });
     case 'next-step':
       return goOn();
+    case 'forward-step':
+      return forwardStep();
+    case 'forward-request':
+      return forwardRequest();
     case 'disconnect':
       return void setConnected(false);
     case 'toggle-wrap':
