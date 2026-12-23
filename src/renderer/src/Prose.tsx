@@ -1,31 +1,31 @@
 import type { ReactNode } from 'react';
+import { BULLET, blocksOf } from './markdown';
+import { speech, wordsOf } from './talk';
 
-/** Shows the small part of Markdown that agents use in short notes. Everything else stays as plain text. */
-export function Prose({ text }: { text: string }) {
-  const blocks: ReactNode[] = [];
-  // Every second part sits between code fences. An answer that is still coming in may not have closed its last one.
-  text.split(/^```.*$/m).forEach((part, index) => {
-    if (index % 2 === 1) return blocks.push(<pre key={index}>{part.replace(/^\n|\n$/g, '')}</pre>);
-    part.split(/\n\s*\n/).forEach((block, at) => {
-      if (!block.trim()) return;
-      const lines = block.trim().split('\n');
-      const key = `${index}.${at}`;
-      const bullet = /^\s*(?:[-*•]|\d+[.)])\s+/;
-      if (lines.every((line) => bullet.test(line))) {
-        const items = lines.map((line, i) => <li key={i}>{inline(line.replace(bullet, ''))}</li>);
-        blocks.push(/^\s*\d/.test(lines[0]!) ? <ol key={key}>{items}</ol> : <ul key={key}>{items}</ul>);
-      } else {
-        blocks.push(<p key={key}>{lines.flatMap((line, i) => [...(i ? [<br key={`b${i}`} />] : []), <span key={i}>{inline(line.replace(/^#+\s+/, ''))}</span>])}</p>);
-      }
-    });
+/** Shows what an agent wrote. */
+export function Prose({ text, saidFrom }: { text: string; /** Someone says it, so it comes word by word, after this many milliseconds. */ saidFrom?: number }) {
+  const say = saidFrom === undefined ? undefined : speech(saidFrom);
+  const blocks = blocksOf(text).map(([kind, lines], key) => {
+    if (kind === 'code') return <pre key={key} {...word(say, '')}>{lines.join('\n')}</pre>;
+    if (kind === 'heading') return <p key={key}><strong>{inline(lines[0]!.replace(/^#+\s+/, ''), say)}</strong></p>;
+    if (kind === 'list') {
+      const items = lines.map((line, i) => <li key={i} {...word(say, '')}>{inline(line.replace(BULLET, ''), say)}</li>);
+      const first = parseInt(lines[0]!);
+      return Number.isNaN(first) ? <ul key={key}>{items}</ul> : <ol key={key} start={first}>{items}</ol>;
+    }
+    return <p key={key}>{lines.flatMap((line, i) => [...(i ? [<br key={`b${i}`} />] : []), <span key={i}>{inline(line, say)}</span>])}</p>;
   });
   return <div className="prose">{blocks}</div>;
 }
 
-function inline(text: string): ReactNode[] {
-  return text.split(/(`[^`]+`|\*\*[^*]+\*\*)/).map((part, index) => {
-    if (part.startsWith('`') && part.length > 2) return <code key={index}>{part.slice(1, -1)}</code>;
-    if (part.startsWith('**') && part.length > 4) return <strong key={index}>{part.slice(2, -2)}</strong>;
-    return part;
+type Say = ((word: string) => number) | undefined;
+const word = (say: Say, text: string) => (say ? { className: 'word', style: { animationDelay: `${say(text)}ms` } } : {});
+
+function inline(text: string, say: Say): ReactNode[] {
+  return text.split(/(`[^`]+`|\*\*[^*]+\*\*)/).flatMap((part, index): ReactNode[] => {
+    if (part.startsWith('`') && part.length > 2) return [<code key={index} {...word(say, part)}>{part.slice(1, -1)}</code>];
+    if (part.startsWith('**') && part.length > 4) return [<strong key={index} {...word(say, part)}>{part.slice(2, -2)}</strong>];
+    if (!say) return [part];
+    return wordsOf(part).map((one, at) => (one.trim() ? <span key={`${index}.${at}`} {...word(say, one)}>{one}</span> : one));
   });
 }

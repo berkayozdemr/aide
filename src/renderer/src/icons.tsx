@@ -15,6 +15,7 @@ const paths = {
   steps: 'M3.5 4h.1M3.5 8h.1M3.5 12h.1M6.5 4h7M6.5 8h7M6.5 12h7',
   check: 'M3.5 8.5l3 3 6-7',
   back: 'M6 4L3 7l3 3M3 7h6.5a3.5 3.5 0 0 1 0 7H8',
+  before: 'M10 4L6 8l4 4',
   skip: 'M4 4l5 4-5 4zM12 4v8',
   forward: 'M3 4l5 4-5 4zM8.5 4l5 4-5 4z',
   pause: 'M5.5 4v8M10.5 4v8',

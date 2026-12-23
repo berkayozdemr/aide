@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { FollowState, Step, Turn } from '@shared/follow';
 import { toggleCountdown } from './actions';
-import { attachCloud, dragCloud, restCloud } from './cloud';
+import { attachCloud, restCloud, startDrag } from './cloud';
 import { Countdown } from './Countdown';
-import { ask, cancelQuestion, closeStep, endingSeen, forwardRequest, forwardStep, goOn, setConnected, stay, turnOf, waitingStep } from './follow';
+import { ask, cancelQuestion, closeStep, endingSeen, forwardRequest, forwardStep, goOn, lineNow, setConnected, stay, turnOf, waitingStep } from './follow';
 import { Hex, type Pose } from './Hex';
 import { Icon, KindIcon } from './icons';
 import { keys } from './keys';
@@ -12,6 +12,9 @@ import { describe, readLessons } from './note';
 import { Prose } from './Prose';
 import { useStore, type Asked, type State } from './store';
 import { StatusMark } from './StatusMark';
+import { Talk, talkStart } from './Talk';
+import { sayingMs } from './talk';
+import { lineNumbers } from './text';
 
 const isWorking = (state: State) => state.follow.turns.at(-1)?.state === 'working';
 const endedTurn = (state: State) => state.follow.turns.find((turn) => turn.id === state.ended?.turn);
@@ -28,8 +31,10 @@ export function StepCloud() {
   const shown = useStore((state) => state.step?.id);
   const ended = useStore(endedTurn);
   const seen = useStore((state) => state.ended?.seen);
+  const talks = useStore((state) => !!lineNow(state));
 
   const step = turn?.steps.find((one) => one.id === shown);
+  if (step && talks) return <Cloud label="Step"><Talk key={step.id} step={step} count={countOf(step, turn!)} /></Cloud>;
   if (step) return <Cloud label="Step"><StepNote key={step.id} step={step} turn={turn!} /><StepFoot waiting={waiting} step={step} /></Cloud>;
   if (waiting) return <Cloud label="Waiting step"><Elsewhere step={waiting} /><StepFoot waiting={waiting} /></Cloud>;
   if (ended?.closing && !seen) return <Cloud key="ending" label="Claude Code"><Answer turn={ended} /></Cloud>;
@@ -47,6 +52,9 @@ function Cloud({ label, small, children }: { label: string; small?: boolean; chi
   // He can only be in one place at a time, and the dialog has him too.
   const hex = useStore((state) => state.hex && state.picker !== 'guide');
   const pose = useStore(poseFor);
+  // Each line is a new start for him, also when it is the same one again.
+  const line = useStore((state) => lineNow(state)?.at);
+  const told = useStore((state) => !!state.talks[state.step?.id ?? '']?.over);
 
   useLayoutEffect(() => attachCloud(box.current!), []);
   useLayoutEffect(() => {
@@ -60,21 +68,31 @@ function Cloud({ label, small, children }: { label: string; small?: boolean; chi
   }, [id, arrives]);
 
   return (
-    <section ref={box} className="cloud" aria-label={label} data-small={small || undefined}>
+    <section ref={box} className="cloud" aria-label={label} data-small={small || undefined} data-talk={line === undefined ? undefined : ''} data-told={told || undefined}>
       <span className="puff" />
       <span className="puff" />
-      {hex && <Hex pose={pose} />}
+      {hex && <Hex key={line} pose={pose} talksFor={talkMs()} />}
       {children}
     </section>
   );
 }
 
+/** How long Hex talks from now on. */
+function talkMs(): number {
+  const line = lineNow(useStore.getState());
+  return line ? sayingMs(line.text, talkStart(useStore.getState())) : 0;
+}
+
 /** What Hex does while this is on screen. */
-function poseFor({ follow, step: shown, asked, ended }: State): Pose {
+function poseFor(state: State): Pose {
+  const { follow, step: shown, asked, ended } = state;
   const turn = turnOf(follow, shown?.id);
   const step = turn?.steps.find((one) => one.id === shown?.id);
   const waiting = waitingStep(follow);
   if (step) {
+    const about = lineNow(state)?.about;
+    if (about === 'lesson') return 'teach';
+    if (about) return about === 'check' ? 'check' : shown!.typing ? 'cast' : 'wait';
     if (shown!.typing) return turn!.forward && turn!.state === 'working' ? 'rush' : 'cast';
     if (asked.some((one) => one.stepId === step.id && !one.done)) return 'think';
     if (step === waiting) return step.check ? 'check' : 'wait';
@@ -160,12 +178,7 @@ function Progress() {
 /** The line at the top, which is also what you drag the cloud by. */
 function CloudTop({ step, children }: { step: Step; children: ReactNode }) {
   return (
-    <header
-      className="cloud-top"
-      onPointerDown={(event) => {
-        if (event.button === 0 && !(event.target as Element).closest('button')) dragCloud(event.currentTarget, event);
-      }}
-    >
+    <header className="cloud-top" onPointerDown={startDrag}>
       <StatusMark status={step.status} />
       {children}
       {step.path && (
@@ -198,17 +211,18 @@ function endAfter({ turns }: FollowState, turn: Turn, step: Step): Turn | undefi
   return latest.state !== 'working' && last?.id === step.id ? latest : undefined;
 }
 
+const countOf = (step: Step, turn: Turn) => turn.steps.filter((one) => one.kind !== 'look').indexOf(step) + 1;
+
 function StepNote({ step, turn }: { step: Step; turn: Turn }) {
   const asked = useStore((state) => state.asked);
   const typing = useStore((state) => state.step?.typing);
   const { title, more, why } = describe(step);
   const silent = step.kind !== 'other' && !step.note.trim();
-  const steps = turn.steps.filter((one) => one.kind !== 'look');
   const end = useStore((state) => endAfter(state.follow, turn, step));
   return (
     <>
       <CloudTop step={step}>
-        <span className="cloud-count">Step {steps.indexOf(step) + 1}</span>
+        <span className="cloud-count">Step {countOf(step, turn)}</span>
       </CloudTop>
       {step.status !== 'waiting' && <Close label="Close this step" onClick={() => void closeStep()} />}
       <div className="cloud-body">
@@ -293,8 +307,6 @@ function Elsewhere({ step }: { step: Step }) {
   );
 }
 
-const linesOf = ({ from, to }: { from: number; to: number }) => (from === to ? `line ${from}` : `lines ${from}–${to}`);
-
 function QuestionView({ asked }: { asked: Asked }) {
   const box = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -310,7 +322,7 @@ function QuestionView({ asked }: { asked: Asked }) {
           </button>
         )}
       </h4>
-      {asked.lines && <p className="step-aside">About {linesOf(asked.lines)}</p>}
+      {asked.lines && <p className="step-aside">About {lineNumbers(asked.lines)}</p>}
       {asked.answer ? <Prose text={asked.answer} /> : !asked.done && <p className="working" data-busy="">Asking a copy of this conversation…</p>}
       {asked.error && <p role="alert">{asked.error}</p>}
     </section>
@@ -325,7 +337,7 @@ function StepFoot({ waiting, step }: { waiting: Step | undefined; step?: Step })
   const here = !!waiting && waiting.id === step?.id;
   // A warning is only worth something if someone sees it, and nobody reads behind a dialog.
   const counts = useStore((state) => !!state.projectSettings.countdown && state.stay !== step?.id && state.picker !== 'guide') && here && !step?.check;
-  const label = selected ? `Ask about ${linesOf(selected)}` : 'Ask about this step';
+  const label = selected ? `Ask about ${lineNumbers(selected)}` : 'Ask about this step';
 
   return (
     <footer className="cloud-foot">
