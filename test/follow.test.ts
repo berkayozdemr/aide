@@ -118,8 +118,6 @@ beforeAll(async () => {
 }, 30000);
 
 afterAll(async () => {
-  // AIDE would ask about a change that still waits after a test that failed.
-  await app?.evaluate(({ dialog }) => void (dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false }))).catch(() => {});
   await app?.close();
   rmSync(box, { recursive: true, force: true });
 });

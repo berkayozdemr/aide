@@ -89,7 +89,6 @@ beforeEach(async (context) => {
   if (page) await claude.prompt(context.task.name);
 });
 afterAll(async () => {
-  await app?.evaluate(({ dialog }) => void (dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false })));
   await app?.close();
   rmSync(box, { recursive: true, force: true });
 });
@@ -211,6 +210,28 @@ it('shows a warning before a fast-forward lets the change go', async () => {
     expect(await step.decision).toBe('allow');
   }
   expect(await (await claude.write('sum.ts', 'export const last = 1;\n')).decision).toBe('allow');
+}, 20_000);
+
+it('shows all of a long warning in the cloud too', async () => {
+  const [first, last] = ['The rate is a guess.', 'And nobody asked for the log.'];
+  await claude.extra('check-tax.md', [first, ...Array.from({ length: 24 }, (_, i) => `- Line ${i + 1} rounds in a way that the shop may not want.`), '', last].join('\n'));
+  const step = await claude.write('tax.ts', 'export const tax = 0.19;\n');
+  await skip().click();
+  const inCloud = (text: string) =>
+    page.locator('.cloud-body').evaluate((body, text) => {
+      const [room, line] = [body.getBoundingClientRect(), [...body.querySelectorAll('.check *')].findLast((one) => one.textContent === text)!.getBoundingClientRect()];
+      return line.top > room.top - 1 && line.bottom < room.bottom + 1;
+    }, text);
+  expect(await inCloud(last)).toBe(false);
+  const seen = new Set<string>();
+  for (let i = 0; i < 12 && step.waiting(); i++) {
+    for (const text of [first, last]) if (await inCloud(text)) seen.add(text);
+    if (!seen.has(last)) expect(step.waiting()).toBe(true);
+    await command('forward-step');
+    await page.waitForTimeout(700);
+  }
+  expect([...seen]).toEqual([first, last]);
+  expect(await step.decision).toBe('allow');
 }, 20_000);
 
 it('leaves a file that Claude Code guards to Claude Code when nobody read the change', async () => {

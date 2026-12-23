@@ -34,6 +34,9 @@ let deafUntil = 0;
 /** After Hex is done, Next takes the place of his button. Someone can still be pressing that one in a steady rhythm. */
 const TAKE_OVER_MS = 1000;
 
+/** What a warning keeps free to the edge of the cloud. Less than this doesn't hide any of its words. */
+const WARNING_EDGE = 8;
+
 /** Next starts to work after a moment without a press, and is pale until then. */
 function holdNext(): void {
   deafUntil = performance.now() + TAKE_OVER_MS;
@@ -248,12 +251,17 @@ function lookOn(): void {
   holdNext();
 }
 
-/** Scrolls to the warning when it is further down in the cloud. Returns whether it was. */
+/** Scrolls to the warning, or to the rest of it, when it is further down in the cloud. Returns whether it was. */
 function bringWarning(): boolean {
   const warning = document.querySelector('.cloud-body > .check');
   const body = warning?.parentElement;
-  if (!warning || !body || warning.getBoundingClientRect().top < body.getBoundingClientRect().bottom - 40) return false;
-  warning.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' });
+  if (!warning || !body) return false;
+  const [text, room] = [warning.getBoundingClientRect(), body.getBoundingClientRect()];
+  const hidden = Math.min(text.bottom - room.bottom, body.scrollHeight - body.clientHeight - body.scrollTop);
+  if (hidden < WARNING_EDGE) return false;
+  // A long one comes in pieces, from its start.
+  const top = Math.min(hidden + WARNING_EDGE, Math.max(text.top - WARNING_EDGE - room.top, room.height * 0.8));
+  body.scrollBy({ top, behavior: calm() ? 'auto' : 'smooth' });
   holdNext();
   return true;
 }
@@ -342,11 +350,11 @@ export function openCloud(asks = false): void {
   if (asks) focusOn('#step-question');
 }
 
-/** Where the warning is that he hasn't come to yet, if there is one. */
+/** Where the warning is that he hasn't come to yet, or the next part of a long one. */
 function warningAhead(): number | undefined {
   const [step, line] = [toldStep(get()), lineNow(get())];
-  const at = step && line ? linesOf(step).findIndex(({ about }) => about === 'check') : -1;
-  return at > (line?.at ?? 0) ? at : undefined;
+  const at = step && line ? linesOf(step).findIndex(({ about }, index) => about === 'check' && index > line.at) : -1;
+  return at < 0 ? undefined : at;
 }
 
 /** Someone doesn't wait for the rest. A warning stays on screen, also when it is late. */

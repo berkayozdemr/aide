@@ -50,7 +50,7 @@ You need Node 22.12 or later.
 | ⌘, | Change the explanations |
 | ⌘B | Show or hide the sidebar |
 | ⌘J | Show or hide the list of all steps |
-| ⌘↵ | While Hex talks: go on to what he says next. Else show the rest of a change that is being typed, and then Next: let the waiting step go ahead |
+| ⌘↵ | While Hex talks: go on to what he says next. Else show the rest of a change that is being typed, scroll on to what wasn't on screen yet, and then Next: let the waiting step go ahead. In the box for a question: send it |
 | ⇧⌘↵ | Fast-forward this step: skip the typing and let it go ahead |
 | ⌥⌘↵ | Fast-forward the whole request |
 | ⌘. | Stop the countdown and stay at this step |
@@ -80,6 +80,8 @@ the hooks do nothing. **File > Disconnect Claude Code** takes them out again.
 | `guide.ts` | Writes what Claude Code is told about the reader, the small steps and the notes |
 | `lessons.ts` | Takes the lessons and warnings that come with a change |
 | `steps.ts` | Works out the file after an edit, and says what a command or another tool does |
+| `shell.ts`, `shellParser.ts` | Reads a shell command and says whether it can change files of the project |
+| `oneCopy.ts` | Lets a new copy of AIDE take over from the one that is open |
 | `ask.ts` | Sends a question to a copy of the conversation, which can only read files |
 
 - Next approves the edit on screen, so Claude Code doesn't ask again. Your own deny and ask rules still apply.
@@ -93,8 +95,10 @@ the hooks do nothing. **File > Disconnect Claude Code** takes them out again.
 - The countdown starts when the change is typed and Hex has finished talking, and stands still while the window can't be seen. Asking something, selecting lines or the pause button keep that one step until Next, and so does a warning. Scrolling leaves at least five seconds.
 - When a countdown or a fast-forward lets go, shell commands and files that can change how your tools run (`isGuarded` in `steps.ts`) are left to Claude Code's own permission check.
 - It works with Claude Code in a terminal and in the Claude desktop app. Questions also need the `claude` command, installed and signed in, because the desktop app keeps its own copy to itself.
-- Shell commands that seem to write files are held too. Next lets them go on to Claude Code's own permission check.
-- If a hold lasts 24 hours, or AIDE quits, Claude Code carries on by its normal rules.
+- Shell commands that can create, change, move, delete or undo files of the project are held too, and so are tools of MCP servers that write files. Next lets them go on to Claude Code's own permission check. Commands that only read, or that only write to a temporary folder, just run. When `shell.ts` can't tell, it holds the command. To teach it a new one, add it to the tables there and to the examples in `test/shell.test.ts`.
+- AIDE asks before it closes a window or a project while a change waits there. If you leave anyway, Claude Code asks you about that change itself, also when it accepts edits by itself otherwise.
+- Only one copy of AIDE runs, because Claude Code reports to one. Another start of the same build brings the open one to the front. A different build takes over, after a question if a change waits.
+- If a hold lasts 24 hours, Claude Code carries on by its normal rules.
 - Steps are kept in memory, so they are gone when you close the project.
 
 ### The cloud and the file names
@@ -118,7 +122,7 @@ A step has no panel of its own. Its explanation and Next float over the code, ne
 - The cloud never covers a change that fits on the screen with it. In the corner, for a longer change, the code scrolls clear of it.
 - Hex explains the waiting step himself instead of the cloud: what it does, why, a warning if there is one, and then the lesson. He goes on after some time to read (`lineMs` in `reading.ts`, which is quicker on what and why for someone who codes), which a circle shows, or when someone presses Go on. Going back a line makes him wait for that button from then on.
 - His last words stay, with Next below them. Read again opens the cloud with all of it, which is also where to ask something. Skip goes there at once. After his last line, Next starts to work after a second without a press, so nobody who goes through his lines in a steady rhythm lets the step go ahead by accident.
-- A step with a warning says so from his first line on. Fast-forward goes to the warning first if he hasn't come to it yet, and lets the step go with the next press.
+- A step with a warning says so from his first line on. Fast-forward goes to the warning first if he hasn't come to it yet, one press for each part of it, and lets the step go with the press after that.
 - He says what and why while the code is typed. Warnings and lessons are about the code, so they wait until all of it is there.
 - While Claude Code works, a random silly word says so, and another one takes its place after about six seconds. To add one, put it in the list in `busyWords.ts`. They never claim to know what Claude Code is really doing.
 - Hex casts while code is typed, waits while you read, puts up a "!" for a warning, thinks while Claude Code works, waves when a step waits in another file, holds up a book for a lesson, and cheers when the request is done. `poseFor` in `StepCloud.tsx` decides which. He never says anything that isn't there in words too. **View > Show or Hide Hex the Wizard** sends him away.
@@ -138,7 +142,8 @@ the pace of someone typing, so the colors are right from the first letter. Stopp
 | `stepEditor.ts` | Shows a step with its new and removed lines, and keeps the caret in sight |
 | `motion.ts` | Page changes, slides, scrolling and names that fly in. `cloud.ts` moves the cloud, and `styles.css` has the rest |
 
-- Next only approves a change that is on screen in full. Holding the keys down doesn't count as a second press.
+- Next only approves a change that was on screen in full. Until then the button says "More below" or "More above" and goes there. `sight.ts` keeps track of what was on screen, and `useCommandSight.ts` does the same for a long command. The countdown takes the same way, with five seconds for each part.
+- Holding the keys down doesn't count as a second press.
 - Brackets and quotes open as a pair and get filled in, as in most editors. Enter between two brackets moves the closing one to its own line, and the caret passes it when the block is done.
 - In a fast-forward, changes are typed one after another, five times as fast, and faster still when Claude Code gets ahead.
 - A change another program makes to the open file is typed too, if you can see that place.
