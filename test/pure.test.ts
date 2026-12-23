@@ -6,7 +6,9 @@ import { fileKind, folderKind } from '../src/renderer/src/fileKinds';
 import { rankFiles } from '../src/renderer/src/fuzzy';
 import { knownLanguages, languageOf } from '../src/renderer/src/languages';
 import { toRanges } from '../src/renderer/src/Marked';
-import { readingMs } from '../src/renderer/src/reading';
+import { lineMs, readingMs } from '../src/renderer/src/reading';
+import { blocksOf } from '../src/renderer/src/markdown';
+import { linesOf, portions, sayingMs, wordsOf } from '../src/renderer/src/speech';
 import { strokesFor, type Place, type Stretch } from '../src/renderer/src/rhythm';
 import { canFit, fits, placeFor, sideFor, startFor, type Spot } from '../src/renderer/src/placing';
 import { ancestorsOf, changedSpan, formatSize, movedLine, newLetters, tabHints } from '../src/renderer/src/text';
@@ -361,5 +363,99 @@ describe('the countdown', () => {
     expect(seconds({ note: note.repeat(4) })).toBeGreaterThan(20);
     expect(seconds({ note: '', added: 0 })).toBe(6);
     expect(seconds({ added: 5000 })).toBe(90);
+  });
+});
+
+describe('Markdown in notes', () => {
+  it('is cut into blocks', () => {
+    expect(blocksOf('# Title\nSome\nwords:\n- one\n\n- two\n\n1. first\n```html\n\n<b>\n```\n| a |')).toEqual([
+      ['heading', ['# Title']],
+      ['text', ['Some', 'words:']],
+      ['list', ['- one', '- two']],
+      ['list', ['1. first']],
+      ['code', ['', '<b>']],
+      ['table', ['| a |']],
+    ]);
+    expect(blocksOf(' \n')).toEqual([]);
+  });
+
+  it('undoes line breaks that only fit a page', () => {
+    const long = 'This line has more than sixty letters, so whoever wrote it ran';
+    expect(blocksOf(`${long}\nout of room.\n- ${long}\nout of room\n- short\n  and on\nThe end`)).toEqual([
+      ['text', [`${long} out of room.`]],
+      ['list', [`- ${long} out of room`, '- short and on']],
+      ['text', ['The end']],
+    ]);
+  });
+});
+
+describe('what Hex says', () => {
+  const step = { id: '1', kind: 'edit', status: 'waiting', label: 'index.html', created: true, note: 'What: Creates a page.\nWhy: A website needs one.' } as const;
+
+  it('comes in the order of a lesson', () => {
+    const lines = linesOf({ ...step, check: 'Look at the title.', lesson: '# HTML\nIt says what is on a page.\n# Tags\nThey go around it.' });
+    expect(lines.map(({ about, title }) => title ?? about)).toEqual(['what', 'why', 'check', 'HTML', 'Tags']);
+    expect(lines.map(({ text }) => text)).toEqual(['Creates a page.', 'A website needs one.', 'Look at the title.', 'It says what is on a page.', 'They go around it.']);
+  });
+
+  it('is nothing when nobody said anything, and has a command from the start', () => {
+    expect(linesOf({ ...step, note: ' ' })).toEqual([]);
+    expect(linesOf({ ...step, note: '', lesson: '# HTML\nIt is new.' })[0]!.text).toBe('Creates index.html');
+    expect(linesOf({ ...step, kind: 'command', command: 'touch a' })[0]!.text).toBe('Creates a page.\n\n```\ntouch a\n```');
+  });
+
+  it('is a sentence or two at a time', () => {
+    const sentence = 'This one has about seventy letters, so that two of them fill up a line.';
+    expect(portions([sentence, sentence, sentence, sentence].join(' '))).toEqual([`${sentence} ${sentence}`, `${sentence} ${sentence}`]);
+    expect(portions([sentence, sentence, 'Short.'].join(' '))).toEqual([`${sentence} ${sentence} Short.`]);
+    expect(portions(`${'long '.repeat(60)}end.`)).toHaveLength(1);
+    expect(portions('It is in cart.ts. That is it.')).toEqual(['It is in cart.ts. That is it.']);
+    expect(portions(' \n')).toEqual([]);
+  });
+
+  it('is about one thing at a time', () => {
+    const [one, two] = ['A tag is a label in angle brackets, and most come in pairs.', 'A class is a name tag for a part of the page.'];
+    expect(portions(`${one}\n\n${two}`)).toEqual([one, two]);
+    expect(portions(`HTML uses tags.\n\n${one}\n\nThat is all.`)).toEqual([`HTML uses tags.\n\n${one}\n\nThat is all.`]);
+    expect(portions(`## The \`body\` tag\n${one}`)).toEqual([`## The \`body\` tag\n\n${one}`]);
+  });
+
+  it('keeps together what belongs together', () => {
+    const code = '```\n<p>One. Two.</p>\n\n<p>Three.</p>\n```';
+    expect(portions(`A block has two tags:\n\n${code}\n\nOne of them opens it, and the other one closes it.`)).toEqual([
+      `A block has two tags:\n\n${code}`,
+      'One of them opens it, and the other one closes it.',
+    ]);
+    expect(portions(`It looks like this:\n${code}\nThat is a block.`)).toEqual([`It looks like this:\n\n${code}\n\nThat is a block.`]);
+    expect(portions('There are two:\n- one\n- two')).toEqual(['There are two:\n\n- one\n- two']);
+    expect(portions('| Sign | Meaning |\n| --- | --- |\n| == | the same |')).toEqual(['| Sign | Meaning |\n| --- | --- |\n| == | the same |']);
+    for (const [from, to] of [['**', '**'], ['input("', '")']]) {
+      const inside = `${from}${'word '.repeat(20)}end? ${'word '.repeat(20)}${to}`;
+      expect(portions(`${inside} and after.`)).toEqual([`${inside} and after.`]);
+    }
+    expect(portions('```\nnever closed')).toEqual(['```\nnever closed\n```']);
+    expect(portions(Array.from({ length: 6 }, (_, i) => `${i + 1}. ${'item '.repeat(12)}${i}`).join('\n'))[1]).toMatch(/^2\. item/);
+  });
+
+  it('only ends a sentence where there is one', () => {
+    const parts = '`head` holds notes for the browser, such as the name on the tab. `body` holds all that you see. `h1` is a heading, the largest one there is. `p` is a paragraph, which is a piece of text.';
+    expect(portions(parts)).toHaveLength(2);
+    const code = `We check if age != 18, e.g. in <!DOCTYPE html> or cart.ts?x=1. ${'Then more words follow. '.repeat(8)}`.trim();
+    expect(portions(code).join(' ')).toBe(code);
+    expect(portions(code)[0]).toMatch(/^We check if age != 18, e\.g\. in <!DOCTYPE html> or cart\.ts\?x=1\. Then/);
+    // Other scripts say more with fewer signs, and have no spaces in between.
+    const chinese = '网页是一个文本文件。浏览器会把它变成你看到的画面。HTML是用来写网页的语言。它告诉浏览器页面上有什么。标签就像搬家箱子上的标签。';
+    expect(portions(chinese).length).toBeGreaterThan(1);
+    expect(portions(chinese).join('')).toBe(chinese);
+    expect(lineMs(chinese)).toBeGreaterThan(12_000);
+    expect(wordsOf('打开 app，好。')).toEqual(['打', '开', ' ', 'app，', '好。']);
+  });
+
+  it('ends when the last word is there', () => {
+    expect(sayingMs('1. one\n2. two')).toBeLessThan(sayingMs('one two') + 200);
+  });
+
+  it('stays long enough to be read', () => {
+    for (const text of ['Short.', 'word '.repeat(30)]) expect(lineMs(text)).toBeGreaterThan(sayingMs(text) + 1_500);
   });
 });

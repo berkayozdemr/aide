@@ -30,6 +30,12 @@ describe('what the agent is told', () => {
     expect(told('reviewer')).not.toContain('"new-"');
   });
 
+  it('sounds like someone talking for a beginner, because Hex says it', () => {
+    expect(told('beginner')).toContain('starts like “This creates …”');
+    expect(told('beginner')).toContain('one or two sentences at a time');
+    for (const name of ['new-tech', 'reviewer'] as const) expect(told(name)).not.toContain('Hex');
+  });
+
   it('follows what someone adjusts', () => {
     expect(told('beginner', { detail: 'brief' })).not.toContain('"new-"');
     expect(told('beginner', { checks: true })).toContain('"check-"');
@@ -118,6 +124,7 @@ describe('lessons and warnings', () => {
     const note = 'What: Adds a total.\nWhy: The checkout needs it.';
     expect(readingMs({ note, lesson: 'x'.repeat(600) })).toBeGreaterThan(readingMs({ note }) + 30_000);
     expect(readingMs({ note, added: 500, lesson: 'x'.repeat(2000) })).toBeGreaterThan(180_000);
+    expect(readingMs({ note, lesson: 'x'.repeat(600) }, true)).toBe(6_000);
   });
 });
 

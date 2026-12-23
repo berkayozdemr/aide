@@ -15,7 +15,7 @@ AIDE asks this the first time you open a project, and remembers the answer for t
 
 | You choose | Each step explains |
 | --- | --- |
-| I'm new to coding | What and why in everyday words, and a short lesson for every new word and idea |
+| I'm new to coding | What and why in everyday words, and a short lesson for every new word and idea. Hex says it one or two sentences at a time |
 | I code, and I'm learning a new tech | What and why, and what is particular to that tech, compared with what you know |
 | I code, and I'm keeping an eye on the AI | What and why in a line each, and a yellow "Check this" for what you didn't ask for, guesses and risks |
 
@@ -49,7 +49,7 @@ You need Node 22.12 or later.
 | ⌘, | Change the explanations |
 | ⌘B | Show or hide the sidebar |
 | ⌘J | Show or hide the list of all steps |
-| ⌘↵ | Show the rest of a change that is being typed. Then Next: let the waiting step go ahead |
+| ⌘↵ | While Hex talks: go on to what he says next. Else show the rest of a change that is being typed, and then Next: let the waiting step go ahead |
 | ⇧⌘↵ | Fast-forward this step: skip the typing and let it go ahead |
 | ⌥⌘↵ | Fast-forward the whole request |
 | ⌘. | Stop the countdown and stay at this step |
@@ -89,7 +89,7 @@ the hooks do nothing. **File > Disconnect Claude Code** takes them out again.
 - A change of more than 60 lines is sent back once per file and prompt, with a request for smaller steps.
 - Fast-forward skips the rest of one step, or lets Claude Code finish the whole request. Then nothing is held or sent back, and AIDE approves the changes to files. Pause goes back to one at a time, and the next prompt always starts that way.
 - With "Go on after a countdown" in the fast-forward menu, each step goes ahead by itself after some time to read it. `reading.ts` works that out from the length of the note and the change. It is off at first, and remembered per project.
-- The countdown starts when the change is typed, and stands still while the window can't be seen. Asking something, selecting lines or the pause button keep that one step until Next, and so does a warning. Scrolling leaves at least five seconds.
+- The countdown starts when the change is typed and Hex has finished talking, and stands still while the window can't be seen. Asking something, selecting lines or the pause button keep that one step until Next, and so does a warning. Scrolling leaves at least five seconds.
 - When a countdown or a fast-forward lets go, shell commands and files that can change how your tools run (`isGuarded` in `steps.ts`) are left to Claude Code's own permission check.
 - It works with Claude Code in a terminal and in the Claude desktop app. Questions also need the `claude` command, installed and signed in, because the desktop app keeps its own copy to itself.
 - Shell commands that seem to write files are held too. Next lets them go on to Claude Code's own permission check.
@@ -106,13 +106,19 @@ A step has no panel of its own. Its explanation and Next float over the code, ne
 | `placing.ts` | Finds a place for it: beside the change, else below it, else in the corner |
 | `cloud.ts` | Moves it along with the code, and lets someone drag it |
 | `Hex.tsx`, `hex.png` | The wizard in the cloud, on the start screen and next to the question who the explanations are for |
+| `Talk.tsx`, `speech.ts` | What Hex says to someone who is new to coding, cut into parts of a sentence or two |
+| `markdown.ts`, `Prose.tsx` | The bits of Markdown in what an agent writes |
+| `useTimeLeft.ts` | The time until the countdown is over, or until Hex goes on |
 | `FileTitle.tsx` | The name of the open file, above the code |
 | `StepsPanel.tsx` | The list of all steps, to look back. It is closed until someone opens it |
 | `GuideDialog.tsx` | Asks who the explanations are for |
 
 - The cloud never covers a change that fits on the screen with it. In the corner, for a longer change, the code scrolls clear of it.
-- Hex casts while code is typed, waits while you read, puts up a "!" for a warning, thinks while Claude Code works, waves when a step waits in another file, and cheers when the request is done. `poseFor` in `StepCloud.tsx` decides which. He never says anything that isn't there in words too. **View > Show or Hide Hex the Wizard** sends him away.
-- `hex.png` has his 18 frames side by side, 34 by 28 pixels each. Any pixel editor can change it. `MOVES` in `Hex.tsx` says which frames make up a pose.
+- For someone who is new to coding, Hex explains the waiting step himself instead of the cloud: what it does, why, a warning if there is one, and then the lesson. He goes on after some time to read (`lineMs` in `reading.ts`), which a circle shows, or when someone presses Go on. Going back a line makes him wait for that button from then on.
+- His last words stay, with Next below them. Read again opens the cloud with all of it, which is also where to ask something. Skip goes there at once. Next starts to work after a second without a press, so nobody who goes through his lines in a steady rhythm lets the step go ahead by accident.
+- He says what and why while the code is typed. Warnings and lessons are about the code, so they wait until all of it is there.
+- Hex casts while code is typed, waits while you read, puts up a "!" for a warning, thinks while Claude Code works, waves when a step waits in another file, holds up a book for a lesson, and cheers when the request is done. `poseFor` in `StepCloud.tsx` decides which. He never says anything that isn't there in words too. **View > Show or Hide Hex the Wizard** sends him away.
+- `hex.png` has his 22 frames side by side, 34 by 28 pixels each. Any pixel editor can change it. `MOVES` in `Hex.tsx` says which frames make up a pose.
 - When Claude Code moves on to another file, its name shows up large and flies to its place. The typing waits for it.
 - A new file has a row in the left panel before it exists, in the place where it is going to be (`withComing` in `tree.ts`).
 

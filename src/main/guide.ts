@@ -6,6 +6,10 @@ import type { Guide } from '@shared/guide';
 export const NOTE = `What: one sentence of at most 15 words on what this piece does.
 Why: one sentence of at most 15 words on why it is needed now.`;
 
+/** For someone new to coding, Hex says it. That sounds odd when it reads like a list of changes. */
+const SPOKEN_NOTE = `What: one sentence of at most 15 words on what this piece does, which starts like “This creates …”.
+Why: one sentence of at most 15 words on why it is needed now, which starts like “We do this because …”.`;
+
 const quoted = (words: string) => words.replace(/\s+/g, ' ').trim();
 
 function describeReader(guide: Guide | undefined): string {
@@ -38,16 +42,21 @@ function lessonRule(guide: Guide, folder: string): string {
 const checkRule = (folder: string) =>
   `- When a change holds something that the user did not ask for, that rests on a guess, or that could break or slow something down, they get a warning with it: a new Markdown file in the folder ${folder}, never in the project, made with the Write tool after the note and right before the change. Its name starts with "check-", such as check-rounding.md. It holds one to three plain sentences in the user's language on what to look at and why, without a heading. AIDE shows it next to the change and then deletes it. A change without any of these gets no warning, so that the ones that come up count.`;
 
+const SPOKEN_RULE =
+  '- AIDE does not show all of this at once. A small wizard called Hex says it to them, one or two sentences at a time. So it is written the way a good teacher talks to one person: short sentences that are clear one by one, “you” and “we”, and no greetings, no magic and no mention of Hex. Code stands between backticks, and there are no tables.';
+
 /** Told to the agent with each prompt. */
 export function howToWork(guide: Guide | undefined, folder: string): string {
-  const everyday = guide?.preset === 'beginner' ? 'everyday words' : 'plain words';
+  const isSpoken = guide?.preset === 'beginner';
+  const everyday = isSpoken ? 'everyday words' : 'plain words';
   const rules = [
     "- File changes are made with the Edit and Write tools. Changes made through shell commands can't be shown before they happen.",
     '- Each change is one small step: a single function, component or block, about 40 lines at most. A new file starts with its smallest useful piece and grows through later edits.',
-    `- Right before each change, also when several follow each other, comes a note in this form. It is in ${everyday} and in the user's language, with the two labels in English:\n${NOTE}`,
+    `- Right before each change, also when several follow each other, comes a note in this form. It is in ${everyday} and in the user's language, with the two labels in English:\n${isSpoken ? SPOKEN_NOTE : NOTE}`,
     `- The note is these two short sentences and nothing else, because a longer one reaches the user shortened and reworded, or not at all.${guide && guide.detail !== 'brief' ? ' Whatever needs more words goes into a lesson.' : ''}`,
     ...(guide && guide.detail !== 'brief' ? [lessonRule(guide, folder)] : []),
     ...(guide?.checks ? [checkRule(folder)] : []),
+    ...(isSpoken ? [SPOKEN_RULE] : []),
     '- The user presses Next in AIDE to let a change go ahead, so there is no need to ask for confirmation in the conversation.',
     `- AIDE sends these rules along with every prompt while it is open. After a prompt that comes without them it is closed, and changes are made as usual, without ${guide && (guide.detail !== 'brief' || guide.checks) ? 'notes or files for AIDE' : 'notes for AIDE'}.`,
   ];

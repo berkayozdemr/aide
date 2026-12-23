@@ -1,0 +1,116 @@
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import type { Step } from '@shared/follow';
+import { startDrag } from './cloud';
+import { goOn, openCloud, sayAgain, sayNext } from './follow';
+import { Icon } from './icons';
+import { keys } from './keys';
+import { ARRIVE_MS, calm } from './motion';
+import { Prose } from './Prose';
+import { lineMs } from './reading';
+import { useStore, type State } from './store';
+import { lastWords, linesOf, needsCode, type Line } from './speech';
+import { lineNumbers } from './text';
+import { useTimeLeft } from './useTimeLeft';
+
+/** The name of a new file has the screen to itself first, and then Hex begins. */
+export const talkStart = ({ step, talks }: State) => (step?.arrives && step.typing && !talks[step.id] && !calm() ? ARRIVE_MS * 0.75 : 0);
+
+/** Hex explains a step himself, a sentence or two at a time. His last words stay, and then there is `foot` below them. */
+export function Talk({ step, count, foot }: { step: Step; count: number; foot?: ReactNode }) {
+  const said = useStore((state) => state.talks[step.id]?.at ?? 0);
+  const selected = useStore((state) => state.selected);
+  const lines = linesOf(step);
+  const at = Math.min(said, lines.length - 1);
+  const line = lines[at];
+  const last = lastWords(step);
+  const now = useRef<HTMLDivElement>(null);
+  // In a low window someone may have scrolled down in the line before.
+  useLayoutEffect(() => {
+    if (now.current) now.current.scrollTop = 0;
+  }, [at]);
+  if (!line) return null;
+  return (
+    <div className="talk">
+      <div className="talk-lines" onPointerDown={startDrag}>
+        {/* The bubble has room for its longest line, so the buttons stay where they are. */}
+        {lines.map((one, index) => (
+          <div key={index} className="line" aria-hidden="true">
+            <Topic line={one} count={count} />
+            <Prose text={index === lines.length - 1 ? last : one.text} />
+          </div>
+        ))}
+        <div ref={now} className="line now" aria-live={foot ? 'off' : 'polite'}>
+          <Topic line={line} count={count} />
+          {foot ? <Prose text={at === lines.length - 1 ? last : line.text} /> : <Said key={at} text={line.text} />}
+        </div>
+      </div>
+      {foot ?? (
+        <footer className="talk-foot">
+          <Timer key={at} step={step} lines={lines} at={at} />
+          {/* The numbers of the lines need the room. */}
+          {!selected && (
+            <small>
+              {at + 1} of {lines.length}
+            </small>
+          )}
+          <button className="icon-button round" aria-label="Back" title="Say the line before again" disabled={at === 0} onClick={sayAgain}>
+            <Icon name="before" />
+          </button>
+          <ReadAll>Skip</ReadAll>
+          <button className="primary next" onClick={goOn} onKeyDown={(event) => event.repeat && event.preventDefault()}>
+            Go on <kbd>{keys('↵')}</kbd>
+          </button>
+        </footer>
+      )}
+    </div>
+  );
+}
+
+/** Opens the cloud with all of it. With lines selected, that is to ask about them. */
+export function ReadAll({ children }: { children: ReactNode }) {
+  const selected = useStore((state) => state.selected);
+  return (
+    <button className="quiet" title="Open the card with all of it, where you can also ask something" onClick={() => openCloud(!!selected)}>
+      {selected ? `Ask about ${lineNumbers(selected)}` : children}
+    </button>
+  );
+}
+
+function Topic({ line, count }: { line: Line; count: number }) {
+  return (
+    <h4>
+      {line.about === 'what' && `Step ${count}`}
+      {line.about === 'why' && 'Why'}
+      {line.about === 'check' && <mark>Check this</mark>}
+      {line.about === 'lesson' && (
+        <>
+          <Icon name="book" /> <span>{line.title || 'New here'}</span>
+        </>
+      )}
+    </h4>
+  );
+}
+
+function Said({ text }: { text: string }) {
+  const [start] = useState(() => talkStart(useStore.getState()));
+  return <Prose text={text} saidFrom={start} />;
+}
+
+/** A circle that runs out until he goes on. There is none while he waits for someone to press, or for the code. */
+function Timer({ step, lines, at }: { step: Step; lines: Line[]; at: number }) {
+  const [start] = useState(() => talkStart(useStore.getState()));
+  const total = start + lineMs(lines[at]!.text);
+  const stays = useStore((state) => state.stay === step.id);
+  const covered = useStore((state) => state.picker !== null);
+  const typing = useStore((state) => state.step?.typing);
+  // He doesn't talk about code that isn't there yet.
+  const early = !!typing && needsCode(lines[at + 1]);
+  const left = useTimeLeft(total, () => early || sayNext(true), !stays && !covered);
+  if (stays || (early && left === 0)) return null;
+  return (
+    <svg className="talk-timer" viewBox="0 0 20 20" aria-hidden="true" style={{ '--left': Math.max(0, left - 1) / Math.ceil(total / 1000) } as CSSProperties}>
+      <circle cx="10" cy="10" r="8" />
+      <circle cx="10" cy="10" r="8" pathLength="1" />
+    </svg>
+  );
+}

@@ -1,7 +1,8 @@
 import type { Answer, FollowState, Step, Turn } from '@shared/follow';
 import { openFile, revealInTree } from './actions';
 import { calm } from './motion';
-import { useStore } from './store';
+import { useStore, type State } from './store';
+import { linesOf, needsCode, type Line } from './speech';
 import { changedSpan, movedLine } from './text';
 
 /** Follows the agent: shows each step as it arrives, and lets it go ahead. */
@@ -27,6 +28,16 @@ const SETTLE_MS = 350;
 let shownAt = Infinity;
 /** When the step came up, with or without its code. */
 let cameAt = Infinity;
+/** Until then a press was meant for what was there before, such as the line that Hex just finished. */
+let deafUntil = 0;
+/** After Hex is done, Next takes the place of his button. Someone can still be pressing that one in a steady rhythm. */
+const TAKE_OVER_MS = 1000;
+
+/** Next starts to work after a moment without a press, and is pale until then. */
+function holdNext(): void {
+  deafUntil = performance.now() + TAKE_OVER_MS;
+  requestAnimationFrame(() => document.querySelector('.cloud .next')?.animate({ opacity: [0.45, 0.45, 1] }, TAKE_OVER_MS));
+}
 
 export async function loadFollow(): Promise<void> {
   const [follow, connected] = await Promise.all([aide.followState(), aide.isConnected()]);
@@ -126,6 +137,9 @@ export async function showStep(id: string, bySelf = false): Promise<void> {
   cameAt = performance.now();
   shownAt = text ? Infinity : cameAt;
   set({ step: { id, text, typing, arrives }, selected: null, target: null });
+  if (lineNow(get())) deafUntil = cameAt + SETTLE_MS;
+  // Someone who looks back wants to read it.
+  else if (!bySelf && step?.status !== 'waiting') openCloud();
   const never = step?.created && (step.status === 'sent-back' || step.status === 'stopped' || step.status === 'failed');
   if (step?.path && !never) void revealInTree(step.path);
   void settleNewFile();
@@ -209,8 +223,87 @@ export function goOn(): void {
   const waiting = waitingStep(follow);
   if (!waiting) return;
   if (step?.id !== waiting.id) return void showStep(waiting.id);
+  const talks = !!lineNow(get());
+  if (performance.now() < deafUntil) return talks ? undefined : holdNext();
+  if (talks) return sayNext();
   if (step.typing) return finishTyping();
   if (performance.now() - shownAt > SETTLE_MS) aide.nextStep(waiting.id, true);
+}
+
+/** Hex talks to someone who is new to coding. Without him there is only the cloud. */
+const teaches = ({ hex, projectSettings }: State) => hex && projectSettings.guide?.preset === 'beginner';
+
+/** The step that he is explaining: the one that waits. */
+function toldStep(state: State): Step | undefined {
+  const waiting = waitingStep(state.follow);
+  return teaches(state) && waiting && waiting.id === state.step?.id && !state.talks[waiting.id]?.over ? waiting : undefined;
+}
+
+/** Hex's bubble also stays when he is done, until someone wants to read all of it in the cloud. */
+export function hasBubble(state: State): boolean {
+  if (lineNow(state)) return true;
+  const { follow, step, talks } = state;
+  if (!step || !teaches(state) || talks[step.id]?.over !== 'told') return false;
+  const status = allSteps(follow).find((one) => one.id === step.id)?.status;
+  return status === 'waiting' || status === 'running' || status === 'done';
+}
+
+/** What Hex says now, or nothing when the cloud has all of it. */
+export function lineNow(state: State): (Line & { at: number }) | undefined {
+  const step = toldStep(state);
+  if (!step) return undefined;
+  const lines = linesOf(step);
+  const at = Math.min(state.talks[step.id]?.at ?? 0, lines.length - 1);
+  return lines[at] && { ...lines[at], at };
+}
+
+function setTalk(id: string, talk: State['talks'][string]): void {
+  const { talks } = get();
+  // The button that someone was at can be gone now. After a click it stays that way, or the space bar would press Next.
+  const byKeyboard = document.activeElement?.matches('.cloud :focus-visible');
+  set({ talks: { ...talks, [id]: talk } });
+  if (talk.over) holdNext();
+  if (byKeyboard && (talk.over || talk.at === 0)) focusOn(talk.over === 'open' ? '.cloud-body' : '.cloud .next');
+}
+
+/** Once it is on screen. */
+function focusOn(selector: string): void {
+  requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus());
+}
+
+/** Hex goes on. After his last line it is up to the reader. */
+export function sayNext(bySelf = false): void {
+  const step = toldStep(get());
+  if (!step) return;
+  const lines = linesOf(step);
+  const at = (get().talks[step.id]?.at ?? 0) + 1;
+  if (lines[at] && needsCode(lines[at])) finishTyping();
+  if (bySelf) deafUntil = performance.now() + SETTLE_MS;
+  setTalk(step.id, lines[at] ? { at } : { at: at - 1, over: 'told' });
+}
+
+/** Says the line before once more. Someone who wants that sets the pace from then on. */
+export function sayAgain(): void {
+  const step = toldStep(get());
+  const at = get().talks[step?.id ?? '']?.at ?? 0;
+  if (!step || at === 0) return;
+  stay();
+  setTalk(step.id, { at: at - 1 });
+}
+
+/** Opens the cloud with all of it, to read or to ask something there. */
+export function openCloud(asks = false): void {
+  const { step, talks } = get();
+  if (!step || !hasBubble(get())) return;
+  setTalk(step.id, { at: talks[step.id]?.at ?? 0, over: 'open' });
+  if (asks) focusOn('#step-question');
+}
+
+/** Someone doesn't wait for the rest. */
+function endTalk(): void {
+  const { step } = get();
+  const line = lineNow(get());
+  if (step && line) setTalk(step.id, { at: line.at, over: 'told' });
 }
 
 /** The countdown is over. The step only goes ahead if it is still the one on screen, with all of its code. */
@@ -234,6 +327,7 @@ export function forwardStep(): void {
   // The next step comes up in the same place, and a second press isn't meant for that one.
   if (performance.now() - cameAt < SETTLE_MS) return;
   finishTyping();
+  endTalk();
   aide.nextStep(waiting.id, true);
 }
 
@@ -241,7 +335,9 @@ export function forwardStep(): void {
 export function forwardRequest(): void {
   const { follow } = get();
   const turn = turnOf(follow, waitingStep(follow)?.id) ?? follow.turns.findLast((one) => one.state === 'working');
-  if (turn) aide.fastForward(turn.id, true);
+  if (!turn) return;
+  endTalk();
+  aide.fastForward(turn.id, true);
 }
 
 export async function setConnected(on: boolean): Promise<void> {

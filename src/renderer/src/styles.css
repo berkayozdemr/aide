@@ -1416,7 +1416,7 @@ input::placeholder {
   border-radius: 17px;
 }
 /* The button empties from right to left, a second at a time. */
-.cloud-foot .next {
+:is(.cloud-foot, .talk-foot) .next {
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -1505,8 +1505,232 @@ input::placeholder {
 .cloud-body:last-child {
   padding: 6px 18px 16px;
 }
+/* Hex talks. He stands next to a bubble with what he says now, and the cloud itself comes after that. */
+.cloud[data-talk] {
+  --says: 3px;
+  width: min(450px, calc(100% - 32px));
+  min-height: calc(28 * var(--says));
+  padding-left: calc(34 * var(--says) + 7px);
+  background: none;
+  border-color: transparent;
+  box-shadow: none;
+  pointer-events: none;
+}
+.cloud[data-talk] > .hex {
+  --pixel: var(--says);
+  top: 0;
+  left: 0;
+}
+.cloud[data-talk] > .puff {
+  display: none;
+}
+.cloud[data-tight][data-talk] {
+  --says: 2px;
+}
+.talk {
+  position: relative;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  box-shadow:
+    0 1px 3px rgb(0 0 0 / 0.05),
+    0 12px 36px light-dark(rgb(28 32 36 / 0.16), rgb(0 0 0 / 0.5));
+  pointer-events: auto;
+}
+/* It comes out of his mouth. */
+.talk::before {
+  content: '';
+  position: absolute;
+  top: calc(20 * var(--says) - 7px);
+  left: -7px;
+  width: 13px;
+  height: 13px;
+  background: inherit;
+  border: solid var(--line);
+  border-width: 0 0 1px 1px;
+  border-radius: 0 0 0 3px;
+  rotate: 45deg;
+}
+.talk-lines {
+  min-height: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  overflow: hidden;
+  border-radius: 19px 19px 0 0;
+  cursor: grab;
+  touch-action: none;
+}
+.talk-lines:active {
+  cursor: grabbing;
+}
+.line {
+  grid-area: 1 / 1;
+  min-width: 0;
+  padding: 13px 20px 4px;
+  visibility: hidden;
+}
+.line.now {
+  visibility: visible;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  mask: linear-gradient(#000 calc(100% - var(--fade)), transparent);
+  animation: more-below linear;
+  animation-timeline: scroll(self);
+}
+/* It moves the bubble. In the cloud, all of it can be selected. */
+.line :is(p, ul, ol, pre) {
+  user-select: none;
+}
+.line h4 {
+  display: flex;
+  gap: 6px;
+  padding-right: 20px;
+  margin-bottom: 4px;
+}
+.line h4 mark {
+  margin-left: -4px;
+  padding: 1px 4px;
+  font-weight: 600;
+}
+.line .prose {
+  font-size: 15px;
+  line-height: 1.45;
+}
+.line pre {
+  max-height: 116px;
+}
+.word {
+  animation: say 180ms ease-out backwards;
+}
+@keyframes say {
+  from {
+    opacity: 0;
+  }
+}
+.talk-foot {
+  flex: none;
+  min-height: 54px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px 12px;
+}
+.talk-foot > .round {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 15px;
+}
+.talk-foot > .round:disabled {
+  visibility: hidden;
+}
+.talk-foot > .quiet {
+  display: block;
+  min-width: 0;
+  padding: 6px 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-color: transparent;
+}
+.talk-foot > .primary {
+  flex: none;
+  border-radius: 17px;
+}
+.talk-foot small {
+  flex: none;
+  margin-right: auto;
+  font-size: 12px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+/* Like the hand of a clock, it wipes the circle away until he goes on. */
+.talk-timer {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-left: 6px;
+  rotate: -90deg;
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 3;
+}
+.talk-timer > :last-child {
+  stroke: var(--ink-2);
+  stroke-dasharray: 1;
+  stroke-dashoffset: calc(var(--left) - 1);
+  transition: stroke-dashoffset 1s linear;
+}
+@starting-style {
+  .talk-timer > :last-child {
+    stroke-dashoffset: 0;
+  }
+}
+/* He is done, and the last words stay. */
+.talk-foot[data-told] {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  animation: appear 400ms;
+}
+.talk-foot[data-told] > :is(.quiet, .round) {
+  height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 17px;
+}
+.talk-foot[data-told] > .round {
+  width: 34px;
+}
+.talk-foot[data-told] > .quiet {
+  flex: none;
+  padding-inline: 14px;
+}
+.talk-foot[data-told] > .next {
+  margin-left: auto;
+}
+.talk-foot .cloud-progress {
+  flex: 1;
+  justify-content: flex-end;
+}
+/* The cloud opens from where he stood. */
+.cloud[data-opened] {
+  transform-origin: 0 0;
+  animation: unfold 340ms var(--smooth);
+}
+.cloud[data-opened] > .hex {
+  transform-origin: 0 0;
+  animation: step-back 340ms var(--smooth);
+}
+@keyframes unfold {
+  from {
+    opacity: 0.3;
+  }
+}
+@keyframes step-back {
+  from {
+    translate: -10px 20px;
+    scale: 1.5;
+  }
+}
+@container (width < 420px) {
+  .talk-foot > button kbd {
+    display: none;
+  }
+}
 /* In a low window, what the step says needs the room more. */
 @container (height < 430px) {
+  .cloud[data-talk] {
+    --says: 2px;
+    max-height: max(150px, 100% - 130px);
+  }
+  .line {
+    padding: 9px 16px 0;
+  }
+  .line .prose {
+    font-size: 14px;
+  }
   .cloud > .hex {
     --pixel: 1px;
     top: 0;
@@ -1518,7 +1742,8 @@ input::placeholder {
     padding-bottom: 1px;
   }
   .cloud-foot small,
-  .cloud-foot > button kbd {
+  .cloud-foot > button kbd,
+  .talk-foot > button kbd {
     display: none;
   }
   .cloud-foot {
@@ -2078,7 +2303,8 @@ input::placeholder {
     transition: none !important;
   }
   /* This only shows that there is more to read. */
-  .cloud-body {
+  .cloud-body,
+  .line.now {
     animation: more-below linear !important;
     animation-timeline: scroll(self) !important;
   }

@@ -9,7 +9,7 @@ import {
   type Target,
 } from './documents';
 import { markIndexStale, refreshIndex, resetIndex } from './fileIndex';
-import { forgetSteps, forwardRequest, forwardStep, goOn, leaveStep, loadFollow, setConnected, stay } from './follow';
+import { forgetSteps, forwardRequest, forwardStep, goOn, leaveStep, lineNow, loadFollow, setConnected, stay } from './follow';
 import { changePage } from './motion';
 import { emptyFollow, emptySearch, recall, useStore, type FileInfo, type SearchState } from './store';
 import { ancestorsOf, parentOf } from './text';
@@ -65,8 +65,11 @@ export function changeProjectSettings(change: ProjectSettings): void {
 }
 
 export function chooseGuide(guide: Guide): void {
+  const talked = !!lineNow(get());
   changeProjectSettings({ guide });
   set({ lastGuide: guide });
+  // The step only stayed for the dialog.
+  if (!talked && lineNow(get())) set({ stay: null });
 }
 
 export const toggleCountdown = () => changeProjectSettings({ countdown: !get().projectSettings.countdown });
@@ -372,8 +375,8 @@ export function toggleSearchFile(path: string): void {
 /* View */
 
 export function openGuide(): void {
-  // Someone who changes the explanations isn't reading them.
-  stay();
+  // Someone who changes the explanations isn't reading them. Hex waits for the dialog anyway.
+  if (!lineNow(get())) stay();
   set({ picker: 'guide' });
 }
 

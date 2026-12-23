@@ -68,6 +68,8 @@ export function fit(fresh = false): void {
   const [stage, cloud] = sizes();
   if (fresh) put = undefined;
   const before = side;
+  // The code can scroll in a moment, and that takes the cloud along.
+  const from = 'placed' in node.dataset ? node.getBoundingClientRect() : undefined;
   spot = change?.spot(cloud.height) ?? null;
   side = sideFor(stage, cloud, spot);
   // The code only scrolls when it has to, and when that helps. A change that is too tall can still use the room above it.
@@ -79,10 +81,8 @@ export function fit(fresh = false): void {
     const gone = top + spot.height < CONTEXT;
     if (fresh ? hidden || top < CONTEXT : hidden && (whole || top > 0 || gone)) change.moveTo(fresh || whole ? startFor(stage, cloud, spot, side) : 0);
   }
-  const glides = 'placed' in node.dataset && (fresh || side !== before);
-  const from = glides ? node.getBoundingClientRect() : undefined;
   place();
-  if (from) glideFrom(node, from);
+  if (from && (fresh || side !== before)) glideFrom(node, from);
 }
 
 /** Moves the cloud along with the code. */
@@ -114,9 +114,10 @@ export function lowestCaret(): number {
   return Math.max(CONTEXT, roomFor(stage, cloud, side) * (still ? 1 : 0.75));
 }
 
-/** Lets someone move the cloud off the code it covers. Call it when the pointer goes down on its top bar. */
-export function dragCloud(handle: HTMLElement, pointer: { pointerId: number; clientX: number; clientY: number }): void {
-  if (!node) return;
+/** Lets someone move the cloud off the code it covers. Call it when the pointer goes down on the part to drag it by. */
+export function startDrag(pointer: { button: number; target: EventTarget; currentTarget: HTMLElement; pointerId: number; clientX: number; clientY: number }): void {
+  if (!node || pointer.button !== 0 || (pointer.target as Element).closest('button')) return;
+  const handle = pointer.currentTarget;
   const box = node.getBoundingClientRect();
   const stage = node.parentElement!.getBoundingClientRect();
   const [left, top] = [pointer.clientX - box.left + stage.left, pointer.clientY - box.top + stage.top];
