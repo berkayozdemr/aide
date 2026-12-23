@@ -30,12 +30,16 @@ describe('Claude Code settings', () => {
   it('renews the hooks of an older AIDE in their places', () => {
     const old = withHooks(mine) as { hooks: Record<string, { hooks: { command: string }[] }[]> };
     const now = structuredClone(old);
-    old.hooks['PreToolUse']![0]!.hooks[0]!.command = '[ -S "$HOME/.aide/claude.sock" ] && something else';
+    // The one for the other events is still the same.
+    old.hooks['PreToolUse']![0]!.hooks[0]!.command = old.hooks['Stop']!.at(-1)!.hooks[0]!.command;
     old.hooks['Stop']!.reverse();
     now.hooks['Stop']!.reverse();
     expect(renewHooks(old)).toEqual(now);
     expect(renewHooks(now)).toEqual(now);
     expect(renewHooks({ model: 'opus' })).toEqual({ model: 'opus' });
+    const adapted = structuredClone(now);
+    adapted.hooks['PreToolUse']![0]!.hooks[0]!.command = 'case $PWD in */learn) ;; *) exit 0;; esac; [ -S "$HOME/.aide/claude.sock" ] && curl http://aide/';
+    expect(renewHooks(adapted)).toEqual(adapted);
   });
   it('lets Claude Code ask when the line goes dead, and only then', () => {
     const { hooks } = withHooks({}) as { hooks: Record<string, { hooks: { command: string }[] }[]> };

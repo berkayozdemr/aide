@@ -129,6 +129,10 @@ function bringUp(window: BrowserWindow): void {
   window.show();
 }
 
+/** Claude Code's steps only show up in one window of a project, so an open one comes to the front instead of getting a second. */
+const windowWith = (root: string) =>
+  BrowserWindow.getAllWindows().find((window) => !window.isDestroyed() && root === (sessions.get(window.webContents.id)?.project.root ?? queued.get(window.webContents.id)));
+
 async function openProject(window: BrowserWindow, path: string): Promise<ProjectInfo | null> {
   let root: string;
   try {
@@ -140,6 +144,11 @@ async function openProject(window: BrowserWindow, path: string): Promise<Project
   const contents = window.webContents;
   const open = sessions.get(contents.id);
   if (open?.project.root === root) return open.project.info;
+  const other = windowWith(root);
+  if (other) {
+    bringUp(other);
+    return null;
+  }
   if (!(await mayLeave(window)) || window.isDestroyed()) return null;
   closeSession(contents.id);
   const send = (channel: string, payload: unknown) => {
@@ -216,7 +225,7 @@ function createWindow(folder?: string): void {
     event.preventDefault();
     void mayLeave(window).then((yes) => {
       sure = yes;
-      if (yes) window.close();
+      if (yes && !window.isDestroyed()) window.close();
     });
   });
   window.on('closed', () => closeSession(id));
@@ -299,7 +308,11 @@ function registerIpc(): void {
   ipcMain.handle('is-connected', () => isConnected());
   ipcMain.handle('set-connected', (_event, on: boolean) => setConnected(on));
   ipcMain.handle('step-text', (event, id: string) => sessionOf(event).follower.text(id));
-  ipcMain.on('next-step', (event, id: string, read: boolean) => sessionOf(event).follower.next(id, read));
+  ipcMain.on('next-step', (event, id: string, read: boolean) => {
+    // Another change can come in behind an open question, and the countdown starts over for that one.
+    if (!read && questions.has(windowOf(event))) event.sender.send('command', 'stay');
+    else sessionOf(event).follower.next(id, read);
+  });
   ipcMain.on('call-back', (event) => windowOf(event).flashFrame(true));
   ipcMain.on('fast-forward', (event, turn: string, on: boolean) => sessionOf(event).follower.fastForward(turn, on));
   ipcMain.on('ask', (event, question: Question) => {
@@ -365,10 +378,9 @@ app.on('open-file', (event, path) => {
   else early.push(path);
 });
 
-/** Claude Code's steps only show up in one window of a project, so an open one comes to the front instead of getting a second. */
 async function showFolder(path: string): Promise<void> {
   const root = await realpath(path).catch(() => path);
-  const window = BrowserWindow.getAllWindows().find(({ webContents: { id } }) => root === (sessions.get(id)?.project.root ?? queued.get(id)));
+  const window = windowWith(root);
   if (window) bringUp(window);
   else createWindow(root);
 }

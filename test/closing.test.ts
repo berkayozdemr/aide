@@ -43,15 +43,17 @@ const startAgain = (folder: string, more: object = {}) => {
 const runs = ({ exitCode, signalCode }: ChildProcess) => exitCode === null && signalCode === null;
 
 type Button = 'Keep Reading' | 'Leave Anyway';
-/** Answers the question about a change that still waits, for all windows or by project, and counts how often it comes up. Without an answer, it stays open. */
+/** Answers the question about a change that still waits, for all windows or by project, and counts how often it comes up. Without an answer, it stays open until this is called again, and then someone keeps reading. */
 const answer = (button: Button | Record<string, Button> | null, after = 100) =>
   app.evaluate(({ dialog }, [button, after]) => {
-    const state = globalThis as unknown as { asked: string[] };
-    state.asked = [];
+    const state = globalThis as unknown as { asked: string[]; open?: (() => void)[] };
+    state.open?.forEach((done) => done());
+    [state.asked, state.open] = [[], []];
     dialog.showMessageBox = (async (window: { getTitle(): string }, { buttons, detail }: { buttons: string[]; detail: string }) => {
       state.asked.push(detail);
-      await new Promise((done) => button && setTimeout(done, after));
-      return { response: buttons.indexOf(typeof button === 'string' ? button : button![window.getTitle()]!), checkboxChecked: false };
+      await new Promise<void>((done) => (button ? setTimeout(done, after) : state.open!.push(done)));
+      const pressed = typeof button === 'string' ? button : button?.[window.getTitle()];
+      return { response: buttons.indexOf(pressed ?? 'Keep Reading'), checkboxChecked: false };
     }) as unknown as typeof dialog.showMessageBox;
   }, [button, after] as const);
 const asked = () => app.evaluate(() => (globalThis as unknown as { asked: string[] }).asked);
@@ -104,8 +106,19 @@ it('asks before a window, a project or the app closes while a change waits', asy
     // Nobody reads behind the question.
     expect(await countdown.count()).toBe(0);
   }
+
+  // Another change can come in while the question stays open.
+  await answer(null);
+  await quit();
+  await expect.poll(asked).toHaveLength(1);
+  step.interrupt();
+  const second = await change();
+  await countdown.waitFor();
+  await countdown.waitFor({ state: 'detached', timeout: 20_000 });
+  expect(second.waiting()).toBe(true);
+  second.interrupt();
   await command('toggle-countdown');
-}, 20_000);
+}, 40_000);
 
 /** A change that AIDE has to look up the reason of. It isn't a step yet then. */
 const lateChange = async () => {
@@ -166,6 +179,8 @@ it('opens a folder in the copy that is already there, once', async () => {
   await start();
   for (const folder of [blog, blog, shop]) await startAgain(folder).over;
   await expect.poll(windows).toEqual(['blog', 'shop']);
+  expect(await page.evaluate((folder) => (window as any).aide.openFolder(folder), blog)).toBeNull();
+  expect(await windows()).toEqual(['blog', 'shop']);
 }, 20_000);
 
 it('asks about each window when AIDE quits, also when a change came in meanwhile', async () => {

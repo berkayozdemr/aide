@@ -18,6 +18,9 @@ const SEND = `s="$HOME/${SOCKET}"; [ -S "$s" ] && curl -q -s --noproxy '*' --uni
 const ASK = { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: 'AIDE stopped before anyone could look at this there.' } };
 const LINE_WENT_DEAD = '18|52|55|56';
 
+/** What older versions of AIDE put in the settings. */
+const OLDER: unknown[] = [`${SEND} || true`];
+
 const commandFor = (event: string) => (event === 'PreToolUse' ? `${SEND}; case $? in ${LINE_WENT_DEAD}) echo '${JSON.stringify(ASK)}';; esac` : `${SEND} || true`);
 
 /** Someone may take a long break in the middle of a step. */
@@ -93,13 +96,13 @@ export function isConnected(): boolean {
   }
 }
 
-/** Someone who connected an older AIDE gets the hooks of this one, in the same places. */
+/** Someone who connected an older AIDE gets the hooks of this one, in the same places. A hook that someone changed by hand stays as it is. */
 export function renewHooks(settings: Json): Json {
   if (!isObject(settings['hooks'])) return settings;
   const renew = (event: string, groups: unknown) => {
     if (!Array.isArray(groups) || !EVENTS.includes(event)) return groups;
     return groups.map((group: unknown) =>
-      isObject(group) && Array.isArray(group['hooks']) ? { ...group, hooks: group['hooks'].map((hook) => (isOurs(hook) ? { ...hook, command: commandFor(event) } : hook)) } : group,
+      isObject(group) && Array.isArray(group['hooks']) ? { ...group, hooks: group['hooks'].map((hook) => (isObject(hook) && OLDER.includes(hook['command']) ? { ...hook, command: commandFor(event) } : hook)) } : group,
     );
   };
   return { ...settings, hooks: Object.fromEntries(Object.entries(settings['hooks']).map(([event, groups]) => [event, renew(event, groups)])) };

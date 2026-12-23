@@ -19,12 +19,14 @@ export interface Welcome {
   stays?: boolean;
   /** It makes room. This is its process. */
   leaves?: number;
+  /** It is there but doesn't answer. */
+  hangs?: boolean;
 }
 
 /** To answer at all. A question to the reader comes after that, and can take as long as it needs. */
 const ANSWER_MS = 3_000;
 const LEAVE_MS = 10_000;
-/** For a copy that started at the same moment to answer. A copy that hangs must not keep this one from running. */
+/** For a copy that started at the same moment to answer. */
 const START_MS = 5_000;
 
 /**
@@ -33,8 +35,10 @@ const START_MS = 5_000;
  */
 export async function mayRun(path: string, hello: Hello, lock: () => boolean): Promise<boolean> {
   for (let locked: number | undefined; ; await sleep(100)) {
-    const { stays, leaves } = await greet(path, hello);
+    const { stays, leaves, hangs } = await greet(path, hello);
     if (stays) return false;
+    // Electron would wait long for that copy before it tells about the lock.
+    if (hangs) return true;
     for (const start = Date.now(); leaves && isRunning(leaves) && Date.now() - start < LEAVE_MS; ) await sleep(50);
     if (lock()) return true;
     locked ??= Date.now();
@@ -62,7 +66,10 @@ function greet(path: string, hello: Hello): Promise<Welcome> {
         }
       });
     });
-    const slow = setTimeout(() => call.destroy(), ANSWER_MS);
+    const slow = setTimeout(() => {
+      done({ hangs: true });
+      call.destroy();
+    }, ANSWER_MS);
     call.on('error', nobody);
     call.end(JSON.stringify(hello));
   });
