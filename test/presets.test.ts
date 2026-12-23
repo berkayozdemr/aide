@@ -92,7 +92,8 @@ it('asks for each new project, and again when someone put it off', async () => {
 }, 30_000);
 
 it('remembers the choice per project, and starts a new one from the last', async () => {
-  await page.waitForTimeout(400);
+  // The last choice is saved a moment later, which takes longer on a busy computer.
+  await eventually(() => page.evaluate(() => JSON.parse(localStorage.getItem('preferences') ?? '{}').lastGuide?.preset)).toBe('new-tech');
   await open(blog);
   await dialog().waitFor();
   expect(await choice('learning a new tech').isChecked()).toBe(true);
