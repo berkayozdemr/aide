@@ -58,8 +58,15 @@ const pose = () => page.locator('.cloud > .hex').getAttribute('data-pose');
 /** The list of steps is closed, but it is there. */
 const titles = () => page.locator('.step-name').allTextContents();
 const row = (name: string) => page.locator('.tree-row').filter({ has: page.getByText(name, { exact: true }) });
+/** Hex says a note line by line first, see talk.test.ts. Most of this is about the cloud with all of it. */
+const openCloud = async () => {
+  const skip = page.locator('.cloud').getByRole('button', { name: 'Skip' });
+  await skip.or(next()).or(showAll()).first().waitFor();
+  if (await skip.count()) await skip.click();
+};
 /** Next shows up when the change is typed, and does nothing for a moment after that. */
 const skipTyping = async () => {
+  await openCloud();
   if (await showAll().count()) await showAll().click({ timeout: 1000 }).catch(() => {});
   await next().waitFor();
   await page.waitForTimeout(400);
@@ -143,6 +150,7 @@ it('holds a change, shows what and why, and lets it go on Next', async () => {
   await finish();
   await say('What: Adds a total.\nWhy: The checkout needs it.');
   const step = edit('  add() {}\n', '  add() {}\n  total() {}\n');
+  await openCloud();
   await eventually(title).toBe('Adds a total');
   expect(await status()).toBe('Not in the file yet');
   expect(await page.locator('.cloud-body').textContent()).toContain('The checkout needs it.');
@@ -163,6 +171,7 @@ it('finds a note that Claude Code only wrote in its log', async () => {
   await page.waitForTimeout(150);
   writeFileSync(log, logged({ type: 'thinking', thinking: note }, { type: 'tool_use', id: 'in-log' }));
   // Without labels, the words themselves are the title.
+  await openCloud();
   await eventually(title).toBe(note.slice(0, -1));
   // The next step must not get this note too.
   await say(note);
@@ -175,6 +184,7 @@ it('keeps the note of a helper apart from what the agent says', async () => {
   writeFileSync(join(box, 'log/subagents/agent-h1.jsonl'), logged({ type: 'text', text: 'What: Helps.\nWhy: It is asked to.' }, { type: 'tool_use', id: 'helped' }));
   await say('What: Waits.\nWhy: A helper is at work.');
   const step = edit('  add() {}\n', '  add() {}\n  help() {}\n', { tool_use_id: 'helped', agent_id: 'h1', transcript_path: join(box, 'log.jsonl') });
+  await openCloud();
   await eventually(title).toBe('Helps');
   await pressNext();
   await step.reply;
@@ -277,6 +287,7 @@ it('keeps the change in sight when a wider window wraps it less', async () => {
         return /wide\d|w{12}/.test(line.textContent!) && bottom > stage.top && top < stage.bottom;
       });
     });
+  await openCloud();
   await eventually(inSight).toBe(true);
   await next().waitFor();
   await page.waitForTimeout(500);
@@ -679,6 +690,7 @@ it('keeps the Pause button of a conversation that does not wait, also when anoth
   await report('UserPromptSubmit', { prompt: 'First', ...one }).reply;
   await report('MessageDisplay', { message_id: 'm-fast', index: 0, final: true, delta: 'What: Adds fast.\nWhy: It counts.', ...one }).reply;
   const step = edit('  add() {}\n', '  add() {}\n  fast() {}\n', one);
+  await openCloud();
   await next().or(showAll()).waitFor();
   await forward('The whole request');
   await step.reply;

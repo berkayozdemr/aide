@@ -53,7 +53,11 @@ async function edit(what: string) {
   return report('PreToolUse', { tool_name: 'Edit', tool_input: { file_path: join(shop, 'cart.ts'), old_string: 'x', new_string: `x${calls}` }, tool_use_id: `tool-${++calls}` });
 }
 const next = () => page.getByRole('button', { name: /^Next/ });
+/** Hex says it line by line first, see talk.test.ts. Skip opens the cloud with all of it. */
 const ready = async () => {
+  const skip = page.locator('.cloud').getByRole('button', { name: 'Skip' });
+  await skip.or(next()).first().waitFor();
+  if (await skip.count()) await skip.click();
   await next().waitFor();
   await page.waitForTimeout(400);
 };
@@ -88,7 +92,8 @@ it('asks for each new project, and again when someone put it off', async () => {
 }, 30_000);
 
 it('remembers the choice per project, and starts a new one from the last', async () => {
-  await page.waitForTimeout(400);
+  // The last choice is saved a moment later, which takes longer on a busy computer.
+  await eventually(() => page.evaluate(() => JSON.parse(localStorage.getItem('preferences') ?? '{}').lastGuide?.preset)).toBe('new-tech');
   await open(blog);
   await dialog().waitFor();
   expect(await choice('learning a new tech').isChecked()).toBe(true);
@@ -158,6 +163,7 @@ it('shows lessons and warnings with the change they came before, and takes their
   await next().click();
   await step.reply;
   const plain = await edit('Adds a name');
+  await ready();
   await page.locator('.next .countdown').waitFor();
   expect(await page.locator('.cloud :is(.lesson, .check)').count()).toBe(0);
 
@@ -187,5 +193,23 @@ it('fits in a small window', async () => {
   await eventually(() => dialog().count()).toBe(0);
   expect(await current()).toBe('Keeping an eye on the AI');
 });
+
+it('lets Hex talk at a calm pace when nobody picked anything', async () => {
+  const garden = join(box, 'garden');
+  mkdirSync(garden);
+  await open(garden);
+  await dialog().waitFor();
+  await press('Not now');
+  await report('UserPromptSubmit', { prompt: 'Make a page', cwd: garden }).reply;
+  await report('MessageDisplay', { message_id: 'm-calm', index: 0, final: true, delta: 'What: This makes a page.\nWhy: We do this because there is none.', cwd: garden }).reply;
+  const held = report('PreToolUse', { tool_name: 'Write', tool_input: { file_path: join(garden, 'a.html'), content: '<p>Hi</p>\n' }, tool_use_id: 'tool-calm', cwd: garden });
+  const says = () => page.locator('.talk .now .prose').textContent();
+  await eventually(says).toBe('This makes a page.');
+  await page.waitForTimeout(3300);
+  expect(await says()).toBe('This makes a page.');
+  await ready();
+  await next().click();
+  await held.reply;
+}, 30_000);
 
 it('logs no errors', () => expect(problems).toEqual([]));

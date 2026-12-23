@@ -223,27 +223,26 @@ export function goOn(): void {
   const waiting = waitingStep(follow);
   if (!waiting) return;
   if (step?.id !== waiting.id) return void showStep(waiting.id);
-  const talks = !!lineNow(get());
-  if (performance.now() < deafUntil) return talks ? undefined : holdNext();
-  if (talks) return sayNext();
-  if (step.typing) return finishTyping();
-  if (performance.now() - shownAt > SETTLE_MS) aide.nextStep(waiting.id, true);
+  const early = performance.now() < deafUntil;
+  if (lineNow(get())) return early ? undefined : sayNext();
+  // To see all of it approves nothing, so that never has to wait.
+  if (step.typing) finishTyping();
+  else if (!early && performance.now() - shownAt > SETTLE_MS) return aide.nextStep(waiting.id, true);
+  if (early && get().talks[waiting.id]?.over === 'told') holdNext();
 }
-
-/** Hex talks to someone who is new to coding. Without him there is only the cloud. */
-const teaches = ({ hex, projectSettings }: State) => hex && projectSettings.guide?.preset === 'beginner';
 
 /** The step that he is explaining: the one that waits. */
 function toldStep(state: State): Step | undefined {
   const waiting = waitingStep(state.follow);
-  return teaches(state) && waiting && waiting.id === state.step?.id && !state.talks[waiting.id]?.over ? waiting : undefined;
+  // Without him there is only the cloud.
+  return state.hex && waiting && waiting.id === state.step?.id && !state.talks[waiting.id]?.over ? waiting : undefined;
 }
 
 /** Hex's bubble also stays when he is done, until someone wants to read all of it in the cloud. */
 export function hasBubble(state: State): boolean {
   if (lineNow(state)) return true;
-  const { follow, step, talks } = state;
-  if (!step || !teaches(state) || talks[step.id]?.over !== 'told') return false;
+  const { follow, step, hex, talks } = state;
+  if (!step || !hex || talks[step.id]?.over !== 'told') return false;
   const status = allSteps(follow).find((one) => one.id === step.id)?.status;
   return status === 'waiting' || status === 'running' || status === 'done';
 }
@@ -262,7 +261,9 @@ function setTalk(id: string, talk: State['talks'][string]): void {
   // The button that someone was at can be gone now. After a click it stays that way, or the space bar would press Next.
   const byKeyboard = document.activeElement?.matches('.cloud :focus-visible');
   set({ talks: { ...talks, [id]: talk } });
-  if (talk.over) holdNext();
+  if (talk.over === 'told') holdNext();
+  // In the cloud, Next isn't where his button was, so a moment is enough.
+  else if (talk.over) deafUntil = performance.now() + SETTLE_MS;
   if (byKeyboard && (talk.over || talk.at === 0)) focusOn(talk.over === 'open' ? '.cloud-body' : '.cloud .next');
 }
 
@@ -299,11 +300,18 @@ export function openCloud(asks = false): void {
   if (asks) focusOn('#step-question');
 }
 
-/** Someone doesn't wait for the rest. */
+/** Where the warning is that he hasn't come to yet, if there is one. */
+function warningAhead(): number | undefined {
+  const [step, line] = [toldStep(get()), lineNow(get())];
+  const at = step && line ? linesOf(step).findIndex(({ about }) => about === 'check') : -1;
+  return at > (line?.at ?? 0) ? at : undefined;
+}
+
+/** Someone doesn't wait for the rest. A warning stays on screen, also when it is late. */
 function endTalk(): void {
   const { step } = get();
   const line = lineNow(get());
-  if (step && line) setTalk(step.id, { at: line.at, over: 'told' });
+  if (step && line) setTalk(step.id, { at: warningAhead() ?? line.at, over: 'told' });
 }
 
 /** The countdown is over. The step only goes ahead if it is still the one on screen, with all of its code. */
@@ -327,6 +335,12 @@ export function forwardStep(): void {
   // The next step comes up in the same place, and a second press isn't meant for that one.
   if (performance.now() - cameAt < SETTLE_MS) return;
   finishTyping();
+  // Nobody lets a warning go by without having seen it. The next press does it.
+  const at = warningAhead();
+  if (at !== undefined) {
+    cameAt = performance.now();
+    return setTalk(waiting.id, { at });
+  }
   endTalk();
   aide.nextStep(waiting.id, true);
 }

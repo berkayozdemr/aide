@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { launch } from '../scripts/drive.mjs';
 import type { Guide } from '../src/shared/guide';
 
-/** Lets Hex talk someone through steps who is new to coding. Claude Code is a stand-in, see follow.test.ts. */
+/** Lets Hex talk someone through steps, mostly someone who is new to coding. Claude Code is a stand-in, see follow.test.ts. */
 const box = realpathSync(mkdtempSync('/tmp/aide-'));
 const project = join(box, 'site');
 const BEGINNER: Guide = { preset: 'beginner', detail: 'deep', checks: true, learning: '', knows: '', about: '' };
@@ -186,6 +186,31 @@ it('waits with a lesson until the code is there', async () => {
   expect(await says()).toBe(lines[2]);
 }, 30_000);
 
+it('shows a warning before a fast-forward lets the step go', async () => {
+  const held = await step({ 'check-page.md': 'The words are a guess.', 'new-html.md': LESSON }, long);
+  await command('forward-step');
+  await eventually(says).toBe('The words are a guess.');
+  await page.waitForTimeout(SETTLED_MS);
+  expect(held.waiting()).toBe(true);
+  await command('forward-step');
+  expect((await held.reply).permissionDecision).toBe('allow');
+  expect(await says()).toBe('The words are a guess.');
+}, 30_000);
+
+it('shows all of the code at once, also right after his last words', async () => {
+  const held = await step({}, long);
+  await goOn();
+  await goOn();
+  await command('next-step');
+  await eventually(() => page.locator('.step-code[data-typing]').count()).toBe(0);
+  await page.waitForTimeout(SETTLED_MS);
+  await command('next-step');
+  await page.waitForTimeout(300);
+  expect(held.waiting()).toBe(true);
+  await pressNext();
+  await held.reply;
+}, 30_000);
+
 it('says a line again for someone who goes back, and then waits for them', async () => {
   const held = await step();
   expect(await button('Back').count()).toBe(0);
@@ -272,7 +297,7 @@ it('works with the keyboard', async () => {
   await held.reply;
 }, 30_000);
 
-it('leaves the talking out without Hex, and for the other presets', async () => {
+it('leaves the talking out without Hex', async () => {
   const held = await step();
   await command('toggle-hex');
   await eventually(talks).toBe(0);
@@ -282,22 +307,39 @@ it('leaves the talking out without Hex, and for the other presets', async () => 
   await goOn();
   await goOn();
   await readAgain().waitFor();
-  await pick('learning a new tech');
+  await command('toggle-hex');
   await eventually(talks).toBe(0);
+  await command('toggle-hex');
   await pressNext();
   await held.reply;
 }, 30_000);
 
-it('begins as soon as someone turns into a beginner', async () => {
-  await report('MessageDisplay', { message_id: `m${++calls}`, index: 0, final: true, delta: 'What: This creates a page.\nWhy: We do this because a website needs one.' }).reply;
-  const held = use('Write', { file_path: join(project, 'late.html'), content: '<p>Hi</p>\n' });
-  await next().or(button(/^Show it all/)).waitFor();
-  await pick('new to coding');
-  await eventually(says).toBe(lines[0]);
-  await eventually(says, 9000).toBe(lines[1]);
-  await button('Skip').click();
+it('talks to everyone, and faster to someone who codes', async () => {
+  await pick('keeping an eye on the AI');
+  const held = await step({ 'check-page.md': 'The words are a guess.' });
+  expect(await says()).toBe(lines[0]);
+  expect(await topic()).toMatch(/^Step \d+Check$/);
+  await eventually(says, 3500).toBe(lines[1]);
+  await eventually(says, 3500).toBe('The words are a guess.');
+  expect(await topic()).toBe('Check this');
+  // Everyone gets the time to look at a warning.
+  await page.waitForTimeout(3000);
+  expect(await page.locator('.talk-timer').count()).toBe(1);
+  await readAgain().waitFor({ timeout: 4000 });
+  expect(await says()).toBe('The words are a guess.');
   await pressNext();
   await held.reply;
-}, 30_000);
+
+  await pick('learning a new tech');
+  const lesson = await step({ 'new-html.md': LESSON });
+  await goOn();
+  await goOn();
+  await eventually(says).toBe(lines[2]);
+  expect(await pose()).toBe('teach');
+  await button('Skip').click();
+  expect(await page.locator('.cloud .lesson h4').textContent()).toContain('What HTML is');
+  await pressNext();
+  await lesson.reply;
+}, 40_000);
 
 it('logs no errors', () => expect(problems).toEqual([]));

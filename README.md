@@ -4,18 +4,19 @@ A quiet desktop IDE for watching and learning what your coding agent does. You k
 agent app; AIDE is the screen next to it.
 
 It opens a project of any size and shows it. With Claude Code connected, it also shows each change before it is
-made. The code is typed out letter by letter, the way a person would write it. A cloud next to it says what it does and
-why, and Claude Code waits until you press Next there. Hex, a small wizard with a text cursor on his staff, stands in the
-cloud and shows at a glance what is going on. When you have seen enough, fast-forward one step or the rest of
-the request, or turn on a countdown that goes on by itself. AIDE never changes your project's files.
+made. The code is typed out letter by letter, the way a person would write it. Next to it stands Hex, a small wizard with a
+text cursor on his staff. He tells you what the change does and why, and Claude Code waits until you press Next. When you
+have seen enough, fast-forward one step or the rest of the request, or turn on a countdown that goes on by itself. AIDE never
+changes your project's files.
 
 ## Who the explanations are for
 
-AIDE asks this the first time you open a project, and remembers the answer for that project.
+Hex explains each change to you, one or two sentences at a time. How much he says is up to you: AIDE asks the first time you
+open a project, and remembers the answer for that project.
 
 | You choose | Each step explains |
 | --- | --- |
-| I'm new to coding | What and why in everyday words, and a short lesson for every new word and idea. Hex says it one or two sentences at a time |
+| I'm new to coding | What and why in everyday words, and a short lesson for every new word and idea |
 | I code, and I'm learning a new tech | What and why, and what is particular to that tech, compared with what you know |
 | I code, and I'm keeping an eye on the AI | What and why in a line each, and a yellow "Check this" for what you didn't ask for, guesses and risks |
 
@@ -107,7 +108,7 @@ A step has no panel of its own. Its explanation and Next float over the code, ne
 | `placing.ts` | Finds a place for it: beside the change, else below it, else in the corner |
 | `cloud.ts` | Moves it along with the code, and lets someone drag it |
 | `Hex.tsx`, `hex.png` | The wizard in the cloud, on the start screen and next to the question who the explanations are for |
-| `Talk.tsx`, `speech.ts` | What Hex says to someone who is new to coding, cut into parts of a sentence or two |
+| `Talk.tsx`, `speech.ts` | What Hex says about a step, cut into parts of a sentence or two |
 | `markdown.ts`, `Prose.tsx` | The bits of Markdown in what an agent writes |
 | `useTimeLeft.ts` | The time until the countdown is over, or until Hex goes on |
 | `FileTitle.tsx` | The name of the open file, above the code |
@@ -115,8 +116,9 @@ A step has no panel of its own. Its explanation and Next float over the code, ne
 | `GuideDialog.tsx` | Asks who the explanations are for |
 
 - The cloud never covers a change that fits on the screen with it. In the corner, for a longer change, the code scrolls clear of it.
-- For someone who is new to coding, Hex explains the waiting step himself instead of the cloud: what it does, why, a warning if there is one, and then the lesson. He goes on after some time to read (`lineMs` in `reading.ts`), which a circle shows, or when someone presses Go on. Going back a line makes him wait for that button from then on.
-- His last words stay, with Next below them. Read again opens the cloud with all of it, which is also where to ask something. Skip goes there at once. Next starts to work after a second without a press, so nobody who goes through his lines in a steady rhythm lets the step go ahead by accident.
+- Hex explains the waiting step himself instead of the cloud: what it does, why, a warning if there is one, and then the lesson. He goes on after some time to read (`lineMs` in `reading.ts`, which is quicker on what and why for someone who codes), which a circle shows, or when someone presses Go on. Going back a line makes him wait for that button from then on.
+- His last words stay, with Next below them. Read again opens the cloud with all of it, which is also where to ask something. Skip goes there at once. After his last line, Next starts to work after a second without a press, so nobody who goes through his lines in a steady rhythm lets the step go ahead by accident.
+- A step with a warning says so from his first line on. Fast-forward goes to the warning first if he hasn't come to it yet, and lets the step go with the next press.
 - He says what and why while the code is typed. Warnings and lessons are about the code, so they wait until all of it is there.
 - While Claude Code works, a random silly word says so, and another one takes its place after about six seconds. To add one, put it in the list in `busyWords.ts`. They never claim to know what Claude Code is really doing.
 - Hex casts while code is typed, waits while you read, puts up a "!" for a warning, thinks while Claude Code works, waves when a step waits in another file, holds up a book for a lesson, and cheers when the request is done. `poseFor` in `StepCloud.tsx` decides which. He never says anything that isn't there in words too. **View > Show or Hide Hex the Wizard** sends him away.

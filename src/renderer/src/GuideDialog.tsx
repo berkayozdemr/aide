@@ -60,7 +60,7 @@ export function GuideDialog() {
           {hex && <Hex pose="wave" />}
           <div>
             <h2 id="guide-title">What brings you to {project.name}?</h2>
-            <p>AIDE fits its explanations to you.</p>
+            <p>{hex ? 'Hex talks you through each change, in a way that fits you.' : 'AIDE fits its explanations to you.'}</p>
           </div>
         </header>
         <div className="presets" role="radiogroup" aria-labelledby="guide-title">

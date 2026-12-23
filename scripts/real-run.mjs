@@ -43,7 +43,12 @@ while (running) {
   await pause(300);
   const waiting = await waitingStep();
   if (!waiting) continue;
-  await page.getByRole('button', { name: /^Next/ }).waitFor();
+  // Hex says it line by line first. Skip opens the cloud with all of it.
+  const skip = page.locator('.cloud').getByRole('button', { name: 'Skip' });
+  const next = page.getByRole('button', { name: /^Next/ });
+  await skip.or(next).first().waitFor();
+  if (await skip.count()) await skip.click();
+  await next.waitFor();
   await pause(600);
   held++;
   await page.screenshot({ path: join(box, `step-${held}.png`) });
