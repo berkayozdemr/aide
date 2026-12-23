@@ -15,6 +15,7 @@ export function CodePane() {
   const active = useStore((state) => state.active);
   const info = useStore((state) => (state.active ? state.files.get(state.active) : undefined));
   // A step's change covers the open file until someone picks a file.
+  const step = useStore((state) => state.step?.id);
   const change = useStore((state) => state.step?.text);
   const stage = useRef<HTMLDivElement>(null);
   const covered = !!change;
@@ -36,7 +37,7 @@ export function CodePane() {
         <Editor visible={info?.kind === 'text'} covered={covered} />
         {!change && !active && <NothingOpen />}
         {!change && active && info && info.kind !== 'text' && <Preview path={active} info={info} />}
-        {change && <StepView change={change} />}
+        {change && <StepView id={step!} change={change} />}
         <StepCloud />
       </div>
     </main>

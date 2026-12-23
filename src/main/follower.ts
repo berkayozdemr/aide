@@ -110,7 +110,8 @@ export class Follower {
     const turn = this.turns.find((one) => one.id === id);
     if (!turn) return;
     turn.forward = on;
-    if (on) for (const step of turn.steps) this.release(step, unseen(step));
+    // A helper can wait with a warning that nobody saw yet.
+    if (on) for (const step of turn.steps) if (!step.check) this.release(step, unseen(step));
     this.onChange();
   }
 

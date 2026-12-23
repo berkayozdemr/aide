@@ -117,11 +117,11 @@ export interface AideApi {
   /** Adds AIDE to Claude Code's settings, or takes it out. Returns what went wrong, if anything did. */
   setConnected(on: boolean): Promise<string | null>;
   stepText(id: string): Promise<StepText | null>;
-  /** Lets a waiting step go ahead. `read` means that someone said so, and not that its time was up. */
+  /** Lets a waiting step go ahead. `read` means that someone saw it and pressed Next, so Claude Code doesn't have to ask again. */
   nextStep(id: string, read: boolean): void;
   /** Bounces the icon in the dock once. */
   callBack(): void;
-  /** Lets all changes of a request go ahead without waiting, or makes them wait again. */
+  /** Lets all changes of a request go ahead without waiting, or makes them wait again. One that waits with a warning still does. */
   fastForward(turn: string, on: boolean): void;
   ask(question: Question): void;
   cancelQuestion(id: number): void;

@@ -16,6 +16,7 @@ import { StatusMark } from './StatusMark';
 import { ReadAll, Talk, talkStart } from './Talk';
 import { sayingMs } from './speech';
 import { lineNumbers } from './text';
+import { useCommandSight } from './useCommandSight';
 
 const isWorking = (state: State) => state.follow.turns.at(-1)?.state === 'working';
 const endedTurn = (state: State) => state.follow.turns.find((turn) => turn.id === state.ended?.turn);
@@ -227,13 +228,15 @@ function StepNote({ step, turn }: { step: Step; turn: Turn }) {
   const { title, more, why } = describe(step);
   const silent = step.kind !== 'other' && !step.note.trim();
   const end = useStore((state) => endAfter(state.follow, turn, step));
+  const body = useRef<HTMLDivElement>(null);
+  useCommandSight(step, body);
   return (
     <>
       <CloudTop step={step}>
         <span className="cloud-count">Step {countOf(step, turn)}</span>
       </CloudTop>
       {step.status !== 'waiting' && <Close label="Close this step" onClick={() => void closeStep()} />}
-      <div className="cloud-body">
+      <div className="cloud-body" ref={body}>
         <h3>{title}</h3>
         {step.status === 'sent-back' && <p className="step-aside">Too much at once. AIDE asked for smaller steps.</p>}
         {step.command && <pre>{step.command}</pre>}
@@ -391,6 +394,7 @@ function ToldFoot({ waiting, step }: { waiting: Step | undefined; step: Step }) 
 /** Next, and the other ways to let the waiting step go ahead. */
 function Next({ waiting, here }: { waiting: Step; /** It is the one on screen. */ here: boolean }) {
   const typing = useStore((state) => state.step?.typing);
+  const unseen = useStore((state) => state.step?.unseen);
   // A warning is only worth something if someone sees it, and nobody reads behind a dialog.
   const counts = useStore((state) => !!state.projectSettings.countdown && state.stay !== waiting.id && state.picker !== 'guide') && here && !waiting.check;
   return (
@@ -404,7 +408,7 @@ function Next({ waiting, here }: { waiting: Step; /** It is the one on screen. *
         }}
         onKeyDown={(event) => event.repeat && event.preventDefault()}
       >
-        {!here ? 'Go to the waiting step' : typing ? 'Show it all' : 'Next'}{' '}
+        {!here ? 'Go to the waiting step' : typing ? 'Show it all' : unseen ? `More ${unseen}` : 'Next'}{' '}
         {!counts ? <kbd>{keys('↵')}</kbd> : !typing && <Countdown key={waiting.id} step={waiting} />}
       </button>
       {counts && (

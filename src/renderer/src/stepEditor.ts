@@ -1,11 +1,12 @@
 import type { StepText } from '@shared/follow';
-import { fit, followChange, lowestCaret, place } from './cloud';
+import { fit, followChange, inSight, lowestCaret, place } from './cloud';
 import { createText, readerOptions, scrollTopOf, viewOptions } from './documents';
 import { ensureLanguage } from './highlight';
 import { languageOf } from './languages';
 import { monaco } from './monaco';
 import { ARRIVE_MS, ease } from './motion';
-import { REACH, type Spot } from './placing';
+import { CONTEXT, REACH, type Spot } from './placing';
+import type { Part, Sight, Unseen } from './sight';
 import { typeOut, type Change, type Typist } from './typist';
 
 /** Shows a step's change in an editor of its own: new lines are marked, and removed lines sit in between. */
@@ -15,6 +16,8 @@ export interface StepEditor {
   play(how: { speed: () => number; arrives: boolean; onDone: () => void }): void;
   /** Puts the rest of the change on screen at once. */
   showAll(): void;
+  /** Scrolls to the next part of the change that wasn't on screen yet. */
+  showMore(): void;
   /** The size of the text changed. */
   updateOptions(): void;
   /** Takes it away, as soon as the next one covers it. */
@@ -27,6 +30,10 @@ interface Options {
   /** Called when the code is on screen. */
   onShown: () => void;
   onSelect: (lines: { from: number; to: number; code: string } | null) => void;
+  /** What was on screen so far. It outlasts the editor, for someone who looks at another file in between. */
+  sight: Sight;
+  /** Called with where the rest of the change is that wasn't on screen yet. */
+  onLook: (unseen: Unseen) => void;
 }
 
 /** Next approves the change, so no part of it may sit out of sight past the right edge. */
@@ -38,13 +45,15 @@ const LONGEST_COLORS_MS = 500;
 const FADE_MS = 180;
 /** Coloring more lines than this at once could be felt. */
 const MOST_LINES_COLORED = 3_000;
+/** Whether something was on screen is known line by line, and in groups of lines for more than this. */
+const MOST_PARTS = 1_000;
 
 /** Where the last step was, so the next change in the same file continues from there. */
 let last: { path: string; top: number } | undefined;
 /** Steps that stay underneath until the next one has faded in. */
 const leaving = new Set<() => void>();
 
-export function openStepEditor(container: HTMLElement, change: StepText, { created, onShown, onSelect }: Options): StepEditor {
+export function openStepEditor(container: HTMLElement, change: StepText, { created, onShown, onSelect, sight, onLook }: Options): StepEditor {
   const layer = document.createElement('div');
   layer.className = 'editor step-code';
   container.append(layer);
@@ -75,6 +84,7 @@ export function openStepEditor(container: HTMLElement, change: StepText, { creat
   /** Untyped lines are hidden and take no room then. */
   let typing = false;
   let caretLine = 0;
+  let caretChange = 0;
   let play: (() => void) | undefined;
   let ready = false;
   let gone = false;
@@ -115,6 +125,19 @@ export function openStepEditor(container: HTMLElement, change: StepText, { creat
   };
 
   const changes = (): Change[] => (created ? [allOf(code.getModel()!)] : (editor.getLineChanges()?.map(toChange) ?? []));
+  /** Notices what is on screen now, of the change or of what is typed so far. */
+  const look = () => {
+    // Before the typing starts, the code is there but nobody sees it.
+    if (!ready || gone || play) return;
+    const parts = changes().flatMap((one, index) =>
+      !typing || index < caretChange ? partsOf(code, one, index) : index === caretChange ? partsOf(code, one, index).filter((part) => part.last < caretLine) : [],
+    );
+    const top = code.getScrollTop();
+    sight.look(parts, top, top + Math.min(inSight(), code.getLayoutInfo().height));
+    if (typing) return;
+    const next = sight.next(parts);
+    onLook(next === undefined ? null : next < top ? 'above' : 'below');
+  };
   let spot: Spot | null = null;
   let first = 1;
   const following = {
@@ -130,6 +153,7 @@ export function openStepEditor(container: HTMLElement, change: StepText, { creat
       scrollTo(Math.max(0, topOf(code, first) - top), smoothly);
       if (typing && caretLine) keepUp(caretLine);
     },
+    moved: look,
   };
   /** The first time, the code just is where it should be, unless it was on screen before. */
   let smoothly = from !== undefined;
@@ -208,7 +232,7 @@ export function openStepEditor(container: HTMLElement, change: StepText, { creat
         play = undefined;
         const typed = changes();
         layer.dataset['typing'] = '';
-        caretLine = 0;
+        caretLine = caretChange = 0;
         typing = true;
         typist = typeOut(code, typed, {
           // The name of a file that just came up flies over the code first.
@@ -217,9 +241,15 @@ export function openStepEditor(container: HTMLElement, change: StepText, { creat
           onType: (line, index) => {
             markGone(layer, typed, index);
             if (line !== caretLine) keepUp(line);
-            caretLine = line;
+            [caretLine, caretChange] = [line, index];
+            look();
           },
-          onDone,
+          onDone: () => {
+            // The code scrolls a bit later than it is typed, but all of it went by. Old lines can be too many for that.
+            const room = Math.min(inSight(), code.getLayoutInfo().height);
+            if (!looking) sight.end(typed.flatMap((one, index) => partsOf(code, one, index)).filter(({ top, bottom }) => bottom - top <= room));
+            onDone();
+          },
         });
       };
       begin();
@@ -228,10 +258,29 @@ export function openStepEditor(container: HTMLElement, change: StepText, { creat
       play = undefined;
       delete layer.dataset['typing'];
       if (!typist) return;
+      // When lines show up again, the editor keeps the first line in place and not the old ones above it.
+      const top = code.getScrollTop();
       typist.stop();
+      code.setScrollTop(top, monaco.editor.ScrollType.Immediate);
       typist = undefined;
       typing = false;
       fit();
+    },
+    showMore() {
+      const parts = changes().flatMap((one, index) => partsOf(code, one, index));
+      const next = sight.next(parts);
+      if (next === undefined) return look();
+      const before = code.getScrollTop();
+      const top = Math.max(0, next - Math.min(CONTEXT, inSight() / 4));
+      // There is no way to get there, and nobody should be stuck.
+      if (Math.abs(Math.min(top, code.getScrollHeight() - code.getLayoutInfo().height) - before) < 1) {
+        sight.end(parts);
+        return look();
+      }
+      looking = false;
+      scrollTo(top, true);
+      // The first part of the change can be out of sight now, and that is fine.
+      looking = true;
     },
     updateOptions() {
       editor.updateOptions({ ...viewOptions(), ...WRAPPED });
@@ -274,6 +323,20 @@ const topOf = (code: monaco.editor.ICodeEditor, line: number) =>
 /** Where a line ends, with the old lines that are drawn below it. The editor can tell, but its types leave that out. */
 const bottomOf = (code: monaco.editor.ICodeEditor & { getBottomForLineNumber(line: number, withOldLines?: boolean): number }, line: number) =>
   code.getBottomForLineNumber(line, true);
+
+/** The old lines of a change, and each of its new ones. */
+function partsOf(code: monaco.editor.ICodeEditor, { from, to, removed }: Change, index: number): (Part & { last: number })[] {
+  const parts: (Part & { last: number })[] = [];
+  // Old lines are drawn right above the line that comes next.
+  const next = from <= code.getModel()!.getLineCount() ? code.getTopForLineNumber(from) : code.getContentHeight();
+  if (removed > 0) parts.push({ key: `old ${index}`, top: topOf(code, from), bottom: next, last: 0 });
+  const size = Math.ceil((to - from + 1) / MOST_PARTS);
+  for (let line = from; line <= to; line += size) {
+    const last = Math.min(to, line + size - 1);
+    parts.push({ key: `${line}`, top: code.getTopForLineNumber(line), bottom: code.getBottomForLineNumber(last), last });
+  }
+  return parts;
+}
 
 function spotOf(editor: monaco.editor.IStandaloneDiffEditor, changes: Change[], cloudHeight: number): Spot {
   const code = editor.getModifiedEditor();

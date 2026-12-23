@@ -47,6 +47,8 @@ const logged = (...blocks: object[]) => `${JSON.stringify({ type: 'assistant', m
 
 const eventually = (check: () => Promise<unknown>) => expect.poll(check, { timeout: 4000 });
 const next = () => page.getByRole('button', { name: /^Next/ });
+/** What Next says while part of the change wasn't on screen yet. */
+const more = () => page.getByRole('button', { name: /^More (above|below)/ });
 const showAll = () => page.locator('.cloud').getByRole('button', { name: /^Show it all/ });
 const code = () => typedText(page.locator('.step-code[data-ready] .modified .view-lines').last());
 const status = () => page.locator('.path-bar .facts').textContent();
@@ -61,15 +63,20 @@ const row = (name: string) => page.locator('.tree-row').filter({ has: page.getBy
 /** Hex says a note line by line first, see talk.test.ts. Most of this is about the cloud with all of it. */
 const openCloud = async () => {
   const skip = page.locator('.cloud').getByRole('button', { name: 'Skip' });
-  await skip.or(next()).or(showAll()).first().waitFor();
+  await skip.or(next()).or(more()).or(showAll()).first().waitFor();
   if (await skip.count()) await skip.click();
 };
 /** Next shows up when the change is typed, and does nothing for a moment after that. */
 const skipTyping = async () => {
   await openCloud();
   if (await showAll().count()) await showAll().click({ timeout: 1000 }).catch(() => {});
-  await next().waitFor();
-  await page.waitForTimeout(400);
+  await next().or(more()).waitFor();
+  let looks = 0;
+  for (; await more().count(); looks++) {
+    await more().click({ timeout: 1000 }).catch(() => {});
+    await page.waitForTimeout(600);
+  }
+  await page.waitForTimeout(looks ? 1000 : 400);
 };
 const pressNext = async () => {
   await skipTyping();
@@ -111,6 +118,8 @@ beforeAll(async () => {
 }, 30000);
 
 afterAll(async () => {
+  // AIDE would ask about a change that still waits after a test that failed.
+  await app?.evaluate(({ dialog }) => void (dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false }))).catch(() => {});
   await app?.close();
   rmSync(box, { recursive: true, force: true });
 });
@@ -289,7 +298,8 @@ it('keeps the change in sight when a wider window wraps it less', async () => {
     });
   await openCloud();
   await eventually(inSight).toBe(true);
-  await next().waitFor();
+  // The window is too low for all of it.
+  await more().waitFor();
   await page.waitForTimeout(500);
   await resize(1000, 520);
   await page.waitForTimeout(300);
@@ -326,12 +336,16 @@ it('sends a question to a copy of the conversation that can only read', async ()
   await next().waitFor();
   await page.locator('.step-code .modified .view-line', { hasText: 'count' }).click({ clickCount: 3, position: { x: 30, y: 8 } });
   await page.getByPlaceholder('Ask about line 3').fill('What is this?');
-  await page.keyboard.press('Enter');
+  // The keys for Next send a question that someone is writing, and pressed twice they don't let the change go either.
+  await pressKeys();
+  await page.waitForTimeout(500);
+  await pressKeys();
   await eventually(() => page.locator('.question .prose').textContent()).toBe('It adds things up.');
   const flags = readFileSync(join(box, 'asked-with'), 'utf8');
   for (const flag of ['--resume\nsession-1\n--fork-session', '--tools\nRead\n', '{"disableAllHooks":true}']) expect(flags).toContain(flag);
   const asked = readFileSync(join(box, 'asked'), 'utf8');
   for (const part of ['What is this?', 'count() {}', 'not in the file yet']) expect(asked).toContain(part);
+  await page.waitForTimeout(1000);
   expect(step.waiting()).toBe(true);
   await pressNext();
   await step.reply;
@@ -708,12 +722,9 @@ it('puts the settings back when disconnected', async () => {
   await eventually(async () => readFileSync(settings, 'utf8')).toBe(own);
 });
 
-it('releases a waiting step when AIDE closes, and stays silent afterwards', async () => {
-  const step = edit('  add() {}\n', '  add() {}\n  bye() {}\n');
-  await next().waitFor();
+it('stays silent after it closed', async () => {
   expect(problems).toEqual([]);
   await app.close();
-  expect(await step.reply).toEqual({});
   expect(existsSync(join(box, '.aide/claude.sock'))).toBe(false);
   expect(await use('Write', { file_path: join(project, 'x.ts'), content: 'x' }).reply).toEqual({});
 });

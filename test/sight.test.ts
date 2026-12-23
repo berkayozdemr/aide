@@ -1,0 +1,235 @@
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { ElectronApplication, Page } from 'playwright-core';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { launch } from '../scripts/drive.mjs';
+import { Sight } from '../src/renderer/src/sight';
+import { standIn } from './standIn';
+
+describe('what was on screen', () => {
+  const parts = [
+    { key: 'a', top: 0, bottom: 20 },
+    { key: 'b', top: 20, bottom: 220 },
+    { key: 'c', top: 500, bottom: 520 },
+  ];
+  it('adds up while someone scrolls', () => {
+    const sight = new Sight();
+    expect(sight.next(parts)).toBe(0);
+    sight.look(parts, 0, 100);
+    expect(sight.next(parts)).toBe(100);
+    sight.look(parts, 90, 220);
+    expect(sight.next(parts)).toBe(500);
+    sight.look(parts, 400, 519.5);
+    expect(sight.next(parts)).toBeUndefined();
+  });
+  it('knows what someone jumped over', () => {
+    const sight = new Sight();
+    sight.look(parts, 0, 60);
+    sight.look(parts, 120, 220);
+    // The longer end counts, and what is before it has to come by again.
+    expect(sight.next(parts)).toBe(20);
+    sight.look(parts, 20, 130);
+    expect(sight.next(parts)).toBe(500);
+  });
+  it('stays when the text wraps in another way', () => {
+    const sight = new Sight();
+    sight.look(parts, 0, 220);
+    const wrapped = parts.map((part) => ({ ...part, top: part.top * 2, bottom: part.bottom * 2 }));
+    expect(sight.next(wrapped)).toBe(1000);
+    sight.end(wrapped);
+    expect(sight.next(parts)).toBeUndefined();
+  });
+});
+
+/** In the window: Next only lets a change go when all of it was there. */
+const box = realpathSync(mkdtempSync('/tmp/aide-'));
+const project = join(box, 'shop');
+const claude = standIn(box, project);
+const values = (count: number) => Array.from({ length: count }, (_, i) => `export const value${i + 1} = ${i + 1};`);
+
+let app: ElectronApplication;
+let page: Page;
+let command: (name: string) => Promise<void>;
+
+const button = (name: RegExp | string) => page.locator('.cloud').getByRole('button', { name });
+const next = () => button(/^Next/);
+const more = () => button(/^More below/);
+const showAll = () => button(/^Show it all/);
+const skip = () => button('Skip');
+/** Whether a line with this text is in the window. */
+const isOnScreen = (text: string) =>
+  page.locator('.step-code[data-ready] .modified .view-line').evaluateAll((lines, text) => {
+    const stage = document.querySelector('.stage')!.getBoundingClientRect();
+    return lines.some((line) => {
+      const { top, bottom } = line.getBoundingClientRect();
+      return line.textContent!.replaceAll('\u00a0', ' ').includes(text) && top > stage.top - 1 && bottom < stage.bottom + 1;
+    });
+  }, text);
+/** Long enough that a press isn't taken for one that was meant for something else. */
+const settle = () => page.waitForTimeout(1100);
+/** Presses until Next is what comes next, and counts. */
+const lookOn = async () => {
+  let presses = 0;
+  for (; (await more().count()) && presses < 20; presses++) {
+    await command('next-step');
+    await page.waitForTimeout(550);
+  }
+  await next().waitFor();
+  return presses;
+};
+
+beforeAll(async () => {
+  mkdirSync(project);
+  writeFileSync(join(project, 'values.ts'), `${values(500).join('\n')}\n`);
+  ({ app, page, command } = await launch({ folder: project, env: { HOME: box, SHELL: '/bin/sh' } }));
+  await page.getByRole('button', { name: 'Connect Claude Code' }).click();
+  await page.locator('.cloud').getByText('Connected.').waitFor();
+}, 30_000);
+beforeEach(async (context) => {
+  if (page) await claude.prompt(context.task.name);
+});
+afterAll(async () => {
+  await app?.evaluate(({ dialog }) => void (dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false })));
+  await app?.close();
+  rmSync(box, { recursive: true, force: true });
+});
+
+it('goes on to the rest of a tall change when the typing was cut short', async () => {
+  const step = await claude.write('tall.ts', `${values(58).join('\n')}\n`);
+  await skip().click();
+  await showAll().click();
+  await more().waitFor();
+  expect(await isOnScreen('value58')).toBe(false);
+  // Pressed in a rhythm, it only shows more.
+  await settle();
+  expect(await lookOn()).toBeGreaterThan(0);
+  expect(await isOnScreen('value58')).toBe(true);
+  await command('next-step');
+  await page.waitForTimeout(200);
+  expect(step.waiting()).toBe(true);
+  await settle();
+  await command('next-step');
+  expect(await step.decision).toBe('allow');
+}, 20_000);
+
+it('offers Next at once when all of it was typed out', async () => {
+  const step = await claude.write('typed.ts', `${values(30).map((line, i) => (i % 6 ? '' : line)).join('\n')}\n${'\n'.repeat(12)}export const end = 0;\n`);
+  await skip().click();
+  await next().or(more()).waitFor({ timeout: 20_000 });
+  expect(await more().count()).toBe(0);
+  await settle();
+  await command('next-step');
+  expect(await step.decision).toBe('allow');
+}, 30_000);
+
+it('finds a second place far down in the file, also when someone scrolls there', async () => {
+  const change = (tag: string, far: number) => {
+    const [old, now] = [values(500), values(500)];
+    [now[4], now[far]] = [`export const first${tag} = 5;`, `export const second${tag} = 6;`];
+    return claude.use('MultiEdit', { file_path: join(project, 'values.ts'), edits: [4, far].map((at) => ({ old_string: `${old[at]}\n`, new_string: `${now[at]}\n` })) });
+  };
+  const step = await change('A', 450);
+  await skip().click();
+  await showAll().click();
+  await more().waitFor();
+  expect(await isOnScreen('secondA')).toBe(false);
+  expect(await lookOn()).toBe(1);
+  expect(await isOnScreen('secondA')).toBe(true);
+  await settle();
+  // Someone who looks at another file in between doesn't have to start again.
+  await page.locator('.tree-row', { hasText: 'values.ts' }).click();
+  await button(/^Go to the waiting step/).click();
+  await next().waitFor();
+  await settle();
+  await next().click();
+  expect(await step.decision).toBe('allow');
+
+  const again = await change('B', 120);
+  await skip().click();
+  await showAll().click();
+  await more().waitFor();
+  const stage = (await page.locator('.stage').boundingBox())!;
+  await page.mouse.move(stage.x + 80, stage.y + 100);
+  for (let i = 0; i < 80 && !(await isOnScreen('secondB')); i++) {
+    await page.mouse.wheel(0, 100);
+    await page.waitForTimeout(20);
+  }
+  await next().waitFor();
+  await settle();
+  await next().click();
+  expect(await again.decision).toBe('allow');
+}, 30_000);
+
+it('shows all of a long command first', async () => {
+  const step = await claude.run(`cat > notes.md <<'EOF'\n${Array.from({ length: 80 }, (_, i) => `Line ${i + 1} of the notes`).join('\n')}\nEOF\nrm -rf src`);
+  await skip().click();
+  await more().waitFor();
+  expect(await lookOn()).toBeGreaterThan(0);
+  const [end, body] = await Promise.all(['.cloud-body > pre', '.cloud-body'].map(async (one) => (await page.locator(one).boundingBox())!));
+  expect(end!.y + end!.height).toBeLessThanOrEqual(body!.y + body!.height);
+  await settle();
+  await command('next-step');
+  // Next never approves a command. Claude Code still asks by its own rules.
+  expect(await step.decision).toBeUndefined();
+}, 20_000);
+
+it('lets the countdown go on to the rest too', async () => {
+  await command('toggle-countdown');
+  const step = await claude.write('timed.ts', `${values(50).join('\n')}\n`);
+  await skip().click();
+  await showAll().click();
+  await more().waitFor();
+  // Reading 50 lines takes 23 seconds, so this clock runs faster.
+  await page.evaluate(() => {
+    const now = performance.now.bind(performance);
+    performance.now = () => now() * 8;
+    const nextFrame = requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (paint) => nextFrame((time) => paint(time * 8));
+  });
+  expect(await isOnScreen('value50')).toBe(false);
+  await expect.poll(() => isOnScreen('value50'), { timeout: 15_000 }).toBe(true);
+  expect(step.waiting()).toBe(true);
+  expect(await step.decision).toBe('allow');
+  await page.reload();
+  await page.locator('.tree-row').first().waitFor();
+  await command('toggle-countdown');
+}, 30_000);
+
+it('shows a warning before a fast-forward lets the change go', async () => {
+  for (const [how, first] of [['forward-step', 'yes'], ['forward-request', 'no']] as const) {
+    await claude.extra('check-sum.md', `This was not asked for (${first}).`);
+    const step = await claude.write('sum.ts', `export const sum${first} = 1;\n`);
+    await skip().waitFor();
+    await page.waitForTimeout(500);
+    await command(how);
+    await page.locator('.line.now', { hasText: 'This was not asked for' }).waitFor();
+    // A second press right after that came too early to have read it.
+    await command(how);
+    await page.waitForTimeout(500);
+    expect(step.waiting()).toBe(true);
+    await command(how);
+    expect(await step.decision).toBe('allow');
+  }
+  expect(await (await claude.write('sum.ts', 'export const last = 1;\n')).decision).toBe('allow');
+}, 20_000);
+
+it('leaves a file that Claude Code guards to Claude Code when nobody read the change', async () => {
+  const step = await claude.write('.mcp.json', '{}\n');
+  await skip().waitFor();
+  await page.waitForTimeout(500);
+  await command('forward-step');
+  expect(await step.decision).toBeUndefined();
+});
+
+it('only fast-forwards the request of a step that is on screen', async () => {
+  const step = await claude.write('hidden.ts', 'export const hidden = 1;\n');
+  await skip().waitFor();
+  await page.locator('.tree-row', { hasText: 'values.ts' }).click();
+  await button(/^Go to the waiting step/).waitFor();
+  await command('forward-request');
+  await page.locator('.step-code').waitFor();
+  await page.waitForTimeout(500);
+  expect(step.waiting()).toBe(true);
+  await command('forward-request');
+  expect(await step.decision).toBe('allow');
+});

@@ -1,10 +1,11 @@
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import type { ElectronApplication, Page } from 'playwright-core';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { launch } from '../scripts/drive.mjs';
+import { standIn } from './standIn';
 
 /** What happens to a change that waits when its window closes, or when another copy of AIDE starts. */
 const box = realpathSync(mkdtempSync('/tmp/aide-'));
@@ -15,23 +16,13 @@ let app: ElectronApplication;
 let page: Page;
 let command: (name: string) => Promise<void>;
 let ended: Promise<unknown>;
-let hook = '';
-let calls = 0;
+let changes = 0;
+// In this mode, Claude Code doesn't ask about changes by itself.
+const claude = standIn(box, shop, 'acceptEdits');
 
-const report = (event: string, fields: object = {}) => {
-  const child = spawn('sh', ['-c', hook], { env: { ...process.env, HOME: box } });
-  let output = '';
-  let settled = false;
-  child.stdout.on('data', (chunk) => (output += chunk));
-  child.stdin.on('error', () => {});
-  child.stdin.end(JSON.stringify({ session_id: 's', prompt_id: 'p', cwd: shop, permission_mode: 'acceptEdits', hook_event_name: event, ...fields }));
-  const reply = new Promise<any>((done) => child.on('close', () => ((settled = true), done(output ? JSON.parse(output) : {}))));
-  return { reply, waiting: () => !settled };
-};
 /** Asks for a change, which then waits for Next. */
 const change = async () => {
-  await report('MessageDisplay', { message_id: `m${++calls}`, index: 0, delta: 'What: This adds a line.\nWhy: We do this because it is missing.' }).reply;
-  const step = report('PreToolUse', { tool_name: 'Write', tool_input: { file_path: join(shop, 'a.ts'), content: `let a = ${calls};\n` }, tool_use_id: `t${calls}` });
+  const step = await claude.write('a.ts', `let a = ${++changes};\n`);
   await page.locator('.step-code').waitFor();
   return step;
 };
@@ -55,8 +46,6 @@ const answer = (button: 'Keep Reading' | 'Leave Anyway') =>
 const asked = () => app.evaluate(() => (globalThis as unknown as { asked: string[] }).asked);
 const windows = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((window) => window.getTitle()).sort());
 const quit = () => app.evaluate(({ app }) => void setTimeout(() => app.quit())).catch(() => {});
-/** What Claude Code is told when nobody pressed Next: ask, whatever its own settings say. */
-const ASKS = { hookSpecificOutput: { permissionDecision: 'ask' } };
 
 beforeAll(async () => {
   for (const folder of [shop, blog, profile]) mkdirSync(folder);
@@ -66,7 +55,6 @@ beforeAll(async () => {
   await start();
   await page.getByRole('button', { name: 'Connect Claude Code' }).click();
   await page.locator('.cloud').getByText('Connected.').waitFor();
-  hook = JSON.parse(readFileSync(join(box, '.claude/settings.json'), 'utf8')).hooks.PreToolUse[0].hooks[0].command;
 }, 30_000);
 
 afterAll(async () => {
@@ -76,7 +64,7 @@ afterAll(async () => {
 });
 
 it('asks before a window, a project or the app closes while a change waits', async () => {
-  await report('UserPromptSubmit', { prompt: 'Add a line' }).reply;
+  await claude.prompt('Add a line');
   const step = await change();
   await answer('Keep Reading');
   const open = (folder: string) => page.evaluate((folder) => (window as any).aide.openFolder(folder), folder);
@@ -99,10 +87,10 @@ it('asks before a window, a project or the app closes while a change waits', asy
 
 it('leaves the decision to Claude Code when someone closes anyway', async () => {
   await answer('Leave Anyway');
-  const step = report('PreToolUse', { tool_name: 'Bash', tool_input: { command: 'rm README.md' }, tool_use_id: 'command' });
+  const step = await claude.run('rm README.md');
   await page.waitForTimeout(200);
   await command('close-project');
-  expect(await step.reply).toMatchObject(ASKS);
+  expect(await step.decision).toBe('ask');
   expect(await asked()).toHaveLength(1);
   await expect.poll(windows).toEqual(['AIDE']);
   // Nothing waits here, so nobody is asked.
@@ -113,11 +101,11 @@ it('leaves the decision to Claude Code when someone closes anyway', async () => 
 
 it('quits after one question, and tells Claude Code', async () => {
   await start();
-  await report('UserPromptSubmit', { prompt: 'Add a line' }).reply;
+  await claude.prompt('Add a line');
   const step = await change();
   await answer('Leave Anyway');
   await quit();
-  expect(await step.reply).toMatchObject(ASKS);
+  expect(await step.decision).toBe('ask');
   await ended;
 }, 20_000);
 
@@ -130,7 +118,7 @@ it('opens a folder in the copy that is already there', async () => {
 
 it('makes room for another version, once nothing waits any more', async () => {
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((window) => window.getTitle() === 'blog')!.close());
-  await report('UserPromptSubmit', { prompt: 'Add a line' }).reply;
+  await claude.prompt('Add a line');
   const step = await change();
   await answer('Keep Reading');
   // A copy in development never counts as the same one.
@@ -145,10 +133,10 @@ it('makes room for another version, once nothing waits any more', async () => {
   await page.evaluate(() => localStorage.setItem('kept', 'yes'));
   await start(other);
   await first;
-  expect(await step.reply).toMatchObject(ASKS);
+  expect(await step.decision).toBe('ask');
   // The settings of both are the same ones.
   expect(await page.evaluate(() => localStorage.getItem('kept'))).toBe('yes');
   // Claude Code is heard by the one that is left.
-  await report('UserPromptSubmit', { prompt: 'Something else', prompt_id: 'p2' }).reply;
+  await claude.prompt('Something else');
   await expect.poll(() => page.locator('.turn h3').first().textContent()).toBe('Something else');
 }, 30_000);

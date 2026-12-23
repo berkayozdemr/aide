@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { StepStatus, StepText } from '@shared/follow';
 import { FileTitle } from './FileTitle';
-import { allSteps, codeShown, finishTyping, pace, stay, typeAgain } from './follow';
+import { allSteps, codeShown, finishTyping, pace, setUnseen, sightOf, stay, typeAgain, watch } from './follow';
 import { Icon } from './icons';
 import { openStepEditor, type StepEditor } from './stepEditor';
 import { useStore } from './store';
@@ -18,7 +18,7 @@ const FACTS: Record<StepStatus, string> = {
 const useShownStep = () => useStore((state) => allSteps(state.follow).find((one) => one.id === state.step?.id));
 
 /** The file as it will be after a step. The change is typed in first, and then stays marked. */
-export function StepView({ change }: { change: StepText }) {
+export function StepView({ id, change }: { id: string; change: StepText }) {
   const step = useShownStep();
   const typing = useStore((state) => state.step?.typing ?? false);
   const fontSize = useStore((state) => state.fontSize);
@@ -35,10 +35,16 @@ export function StepView({ change }: { change: StepText }) {
         useStore.setState({ selected });
         if (selected) stay();
       },
+      sight: sightOf(id),
+      onLook: (unseen) => setUnseen(id, unseen),
     });
     editor.current = opened;
-    return () => opened.leave();
-  }, [change, created]);
+    const unwatch = watch(opened.showMore);
+    return () => {
+      unwatch();
+      opened.leave();
+    };
+  }, [id, change, created]);
   useEffect(() => {
     if (typing) editor.current?.play({ speed: pace, arrives, onDone: finishTyping });
     else editor.current?.showAll();

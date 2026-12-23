@@ -10,6 +10,7 @@ import { lineMs } from './reading';
 import { useStore, type State } from './store';
 import { lastWords, linesOf, needsCode, type Line } from './speech';
 import { lineNumbers } from './text';
+import { useCommandSight } from './useCommandSight';
 import { useTimeLeft } from './useTimeLeft';
 
 /** The name of a new file has the screen to itself first, and then Hex begins. */
@@ -28,6 +29,8 @@ export function Talk({ step, count, foot }: { step: Step; count: number; foot?: 
   useLayoutEffect(() => {
     if (now.current) now.current.scrollTop = 0;
   }, [at]);
+  const text = foot && at === lines.length - 1 ? last : (line?.text ?? '');
+  useCommandSight(step, now, step.command && text.includes(step.command) ? `${at} ${!!foot}` : null);
   if (!line) return null;
   return (
     <div className="talk">
@@ -41,7 +44,7 @@ export function Talk({ step, count, foot }: { step: Step; count: number; foot?: 
         ))}
         <div ref={now} className="line now" aria-live={foot ? 'off' : 'polite'}>
           <Topic line={line} count={count} warns={!!step.check} />
-          {foot ? <Prose text={at === lines.length - 1 ? last : line.text} /> : <Said key={at} text={line.text} />}
+          {foot ? <Prose text={text} /> : <Said key={at} text={line.text} />}
         </div>
       </div>
       {foot ?? (

@@ -11,6 +11,8 @@ export interface Change {
   top(): number;
   /** Scrolls the code so that it starts this far from the top. */
   moveTo(top: number): void;
+  /** The code or the cloud moved. */
+  moved(): void;
 }
 
 let node: HTMLElement | undefined;
@@ -98,6 +100,7 @@ export function place(): void {
   // A tall change needs all the room there is, so Hex stays inside.
   node.toggleAttribute('data-tight', side === 'corner' && !!spot);
   node.dataset['placed'] = '';
+  change?.moved();
 }
 
 const inside = ({ x, y }: { x: number; y: number }, stage: Size, cloud: Size) => ({
@@ -105,6 +108,13 @@ const inside = ({ x, y }: { x: number; y: number }, stage: Size, cloud: Size) =>
   // Hex would lose his hat at the very top.
   y: Math.max(node?.querySelector('.hex') ? LEAN : 0, Math.min(y, stage.height - cloud.height)),
 });
+
+/** How far down the stage code can be read. Someone who dragged the cloud away knows what is under it. */
+export function inSight(): number {
+  if (!node || awaiting) return Infinity;
+  const [stage, cloud] = sizes();
+  return put ? stage.height : Math.max(CONTEXT, roomFor(stage, cloud, side));
+}
 
 /** How far down the stage the code that is being typed may get before the rest has to scroll up. */
 export function lowestCaret(): number {
