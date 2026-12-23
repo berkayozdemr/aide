@@ -43,8 +43,8 @@ export async function openFolder(path: string): Promise<void> {
 }
 
 export async function closeProject(): Promise<void> {
+  if (!(await aide.closeProject())) return;
   const mine = ++generation;
-  await aide.closeProject();
   const recents = await aide.recents();
   if (mine !== generation) return;
   await changePage(() => {

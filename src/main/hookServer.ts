@@ -1,6 +1,7 @@
 import { mkdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { dirname } from 'node:path';
+import type { Hello, Welcome } from './oneCopy';
 
 /** One report from Claude Code. The fields depend on the event: https://code.claude.com/docs/en/hooks */
 export interface HookEvent {
@@ -27,9 +28,9 @@ export type HookHandler = (event: HookEvent, gone: AbortSignal) => Promise<objec
 
 /**
  * Listens for Claude Code's reports on a socket file. Web pages can't reach it, and neither can other users of the
- * computer, because its folder is private.
+ * computer, because its folder is private. Another copy of AIDE says hello here too.
  */
-export function listenForHooks(path: string, handle: HookHandler): () => void {
+export function listenForHooks(path: string, handle: HookHandler, welcome: (hello: Hello) => Promise<Welcome> | Welcome): () => void {
   const server = createServer((request, response) => {
     const gone = new AbortController();
     response.on('close', () => {
@@ -39,13 +40,18 @@ export function listenForHooks(path: string, handle: HookHandler): () => void {
     request.on('data', (chunk: Buffer) => chunks.push(chunk));
     request.on('end', async () => {
       let reply: object = {};
+      response.setHeader('content-type', 'application/json');
       try {
-        reply = await handle(JSON.parse(Buffer.concat(chunks).toString('utf8')) as HookEvent, gone.signal);
+        const report: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+        if (request.url === '/hello') {
+          // This says that someone is here, before the reader is asked anything.
+          response.flushHeaders();
+          reply = await welcome(report as Hello);
+        } else reply = await handle(report as HookEvent, gone.signal);
       } catch (error) {
         // A mistake here must never hold up the agent.
         console.error('Could not handle a report from Claude Code', error);
       }
-      response.setHeader('content-type', 'application/json');
       response.end(JSON.stringify(reply));
     });
   });
@@ -53,7 +59,7 @@ export function listenForHooks(path: string, handle: HookHandler): () => void {
   server.requestTimeout = 0;
   server.timeout = 0;
 
-  // Two copies of AIDE can run at once. The newest takes over in one move, and neither removes the other's socket.
+  // An older copy of AIDE can still run. The newest takes over in one move, and neither removes the other's socket.
   const own = `${path}.${process.pid}`;
   let inode: number | undefined;
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });

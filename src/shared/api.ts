@@ -97,7 +97,8 @@ export interface AideApi {
   initialProject(): Promise<ProjectInfo | null>;
   pickFolder(): Promise<ProjectInfo | null>;
   openFolder(path: string): Promise<ProjectInfo | null>;
-  closeProject(): Promise<void>;
+  /** False when someone would rather stay, because a change still waits there. */
+  closeProject(): Promise<boolean>;
   recents(): Promise<ProjectInfo[]>;
   forgetRecent(root: string): Promise<ProjectInfo[]>;
   projectSettings(): Promise<ProjectSettings>;

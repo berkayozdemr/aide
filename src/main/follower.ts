@@ -14,10 +14,14 @@ const MOST_TURNS = 30;
 const LARGEST_FILE = 2 * 1024 * 1024;
 
 interface Reply {
-  hookSpecificOutput?: { hookEventName: string; permissionDecision?: 'allow' | 'deny'; permissionDecisionReason?: string; additionalContext?: string };
+  hookSpecificOutput?: { hookEventName: string; permissionDecision?: 'allow' | 'deny' | 'ask'; permissionDecisionReason?: string; additionalContext?: string };
 }
 
 const GO_AHEAD: Reply = { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow' } };
+/** Claude Code then asks about it in its own window, also when it would normally go ahead. */
+const LET_CLAUDE_CODE_ASK: Reply = {
+  hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: 'AIDE was closed while this change waited there.' },
+};
 const refuse = (permissionDecisionReason: string): Reply => ({
   hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason },
 });
@@ -110,9 +114,14 @@ export class Follower {
     this.onChange();
   }
 
-  /** Lets go of everything, when the project closes. */
+  /** Whether a change waits for Next. */
+  get waits(): boolean {
+    return this.steps().some((step) => step.status === 'waiting');
+  }
+
+  /** Lets go of everything, when the project closes. Nobody pressed Next, so nothing is approved. */
   close(): void {
-    for (const step of this.steps()) this.release(step, {});
+    for (const step of this.steps()) this.release(step, LET_CLAUDE_CODE_ASK);
   }
 
   prompted(conversation: Conversation): Reply {

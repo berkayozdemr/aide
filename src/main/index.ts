@@ -22,6 +22,7 @@ import { Follower, FollowHub } from './follower';
 import { listenForHooks } from './hookServer';
 import { removeAllExtras } from './lessons';
 import { buildMenu } from './menu';
+import { mayRun, type Hello, type Welcome } from './oneCopy';
 import { describeProject, resolveInside } from './paths';
 import { IMAGE_TYPES, Project } from './project';
 import { listFiles, Searcher } from './ripgrep';
@@ -55,6 +56,9 @@ protocol.registerSchemesAsPrivileged([
   { scheme: 'aide-file', privileges: { standard: true, secure: true } },
 ]);
 
+/** A build in development is always a new one. */
+const BUILD = app.isPackaged ? process.execPath : `${DEV_URL ? process.pid : statSync(import.meta.filename).mtimeMs} ${import.meta.filename}`;
+
 /** What each window has open, by its web contents id. */
 const sessions = new Map<number, { project: Project; searcher: Searcher; follower: Follower; asker: Asker }>();
 /** Folders passed on the command line or dropped on the dock icon, waiting for a window. */
@@ -76,6 +80,36 @@ function closeSession(id: number): void {
   sessions.delete(id);
 }
 
+const waitsIn = (window: BrowserWindow) => sessions.get(window.webContents.id)?.follower.waits ?? false;
+/** Windows that someone is being asked about. */
+const asking = new Set<BrowserWindow>();
+/** Everyone was asked, so windows close without another word. */
+let leaving = false;
+
+/** Whether a window can let go of its project. Asks when a change there still waits for Next. */
+async function mayLeave(window: BrowserWindow, reason = ''): Promise<boolean> {
+  if (leaving || !waitsIn(window)) return true;
+  if (asking.has(window)) return false;
+  asking.add(window);
+  if (window.isMinimized()) window.restore();
+  window.show();
+  const { response } = await dialog.showMessageBox(window, {
+    type: 'warning',
+    message: 'A change is still waiting for you',
+    detail: `${reason}If you leave now, Claude Code asks about this change in its own window. After that it goes on without AIDE.`,
+    buttons: ['Keep Reading', 'Leave Anyway'],
+    defaultId: 0,
+    cancelId: 0,
+  });
+  asking.delete(window);
+  return response === 1;
+}
+
+async function mayQuit(reason?: string): Promise<boolean> {
+  for (const window of BrowserWindow.getAllWindows()) if (!window.isDestroyed() && !(await mayLeave(window, reason))) return false;
+  return (leaving = true);
+}
+
 async function openProject(window: BrowserWindow, path: string): Promise<ProjectInfo | null> {
   let root: string;
   try {
@@ -85,6 +119,9 @@ async function openProject(window: BrowserWindow, path: string): Promise<Project
     return null;
   }
   const contents = window.webContents;
+  const open = sessions.get(contents.id);
+  if (open?.project.root === root) return open.project.info;
+  if (!(await mayLeave(window))) return null;
   closeSession(contents.id);
   const send = (channel: string, payload: unknown) => {
     if (!contents.isDestroyed()) contents.send(channel, payload);
@@ -153,7 +190,16 @@ function createWindow(folder?: string): void {
   if (folder) queued.set(id, folder);
 
   window.once('ready-to-show', () => window.show());
-  window.on('close', () => saveSettings({ bounds: window.getNormalBounds() }));
+  let sure = false;
+  window.on('close', (event) => {
+    saveSettings({ bounds: window.getNormalBounds() });
+    if (sure || leaving || !waitsIn(window)) return;
+    event.preventDefault();
+    void mayLeave(window).then((yes) => {
+      sure = yes;
+      if (yes) window.close();
+    });
+  });
   window.on('closed', () => closeSession(id));
 
   // The window only ever shows our own page. Links found in code open in the browser.
@@ -211,10 +257,12 @@ function registerIpc(): void {
     return filePaths[0] ? openProject(window, filePaths[0]) : null;
   });
   ipcMain.handle('open-folder', (event, path: string) => openProject(windowOf(event), path));
-  ipcMain.handle('close-project', (event) => {
+  ipcMain.handle('close-project', async (event) => {
+    if (!(await mayLeave(windowOf(event)))) return false;
     closeSession(event.sender.id);
     saveSettings({ lastProject: null });
     windowOf(event).setTitle('AIDE');
+    return true;
   });
   ipcMain.handle('recents', listRecents);
   ipcMain.handle('forget-recent', (_event, root: string) => {
@@ -290,28 +338,55 @@ function registerProtocols(): void {
 
 /** Folders dropped on the dock icon before the app is ready. */
 const early: string[] = [];
+let started = false;
 app.on('open-file', (event, path) => {
   event.preventDefault();
   if (!isFolder(path)) return;
-  if (app.isReady()) createWindow(path);
+  if (started) createWindow(path);
   else early.push(path);
 });
 
-void app.whenReady().then(() => {
+/** Another copy just started. The same build can do what it was asked for here, and any other build takes over. */
+async function welcome({ build, folders }: Hello): Promise<Welcome> {
+  app.focus({ steal: true });
+  if (build === BUILD) {
+    const [window] = BrowserWindow.getAllWindows();
+    if (folders.length > 0) folders.forEach((folder) => createWindow(folder));
+    else if (window) window.show();
+    else createWindow(settings().lastProject ?? undefined);
+    return { stays: true };
+  }
+  if (!(await mayQuit('Another version of AIDE just started, and only one can run at a time. '))) return { stays: true };
+  // After the answer is out.
+  setTimeout(() => app.quit(), 100);
+  return { leaves: process.pid };
+}
+
+app.on('before-quit', (event) => {
+  if (leaving || !BrowserWindow.getAllWindows().some(waitsIn)) return;
+  event.preventDefault();
+  void mayQuit().then((yes) => yes && app.quit());
+});
+
+void app.whenReady().then(async () => {
+  const requested = process.argv
+    .slice(app.isPackaged ? 1 : 2)
+    .filter((argument) => !argument.startsWith('-'))
+    .map((argument) => resolve(argument))
+    .filter(isFolder);
+  // The other copy saves its settings when it closes, so this comes before they are read.
+  if (!(await mayRun(socketPath(), { build: BUILD, folders: [...early, ...requested] }))) return app.quit();
+
   nativeTheme.themeSource = settings().appearance;
   registerProtocols();
   registerIpc();
   buildMenu(() => createWindow());
   const hub = new FollowHub(() => [...sessions.values()].map(({ follower }) => follower));
   void removeAllExtras();
-  app.on('will-quit', listenForHooks(socketPath(), (event, gone) => hub.handle(event, gone)));
+  app.on('will-quit', listenForHooks(socketPath(), (event, gone) => hub.handle(event, gone), welcome));
 
-  const requested = process.argv
-    .slice(app.isPackaged ? 1 : 2)
-    .filter((argument) => !argument.startsWith('-'))
-    .map((argument) => resolve(argument))
-    .filter(isFolder);
   const folders = [...early, ...requested];
+  started = true;
   if (folders.length > 0) folders.forEach((folder) => createWindow(folder));
   else createWindow(settings().lastProject ?? undefined);
 
