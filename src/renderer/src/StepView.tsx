@@ -65,7 +65,7 @@ export function StepBar({ change }: { change: StepText }) {
     <div className="path-bar">
       <FileTitle key={change.path} path={change.path} created={step?.created} arrives={arrives && typing} />
       <span className="facts">
-        {change.partial ? `Only the changed part   ${fact}` : fact}
+        {[change.hides && 'Something goes away that can’t be shown', change.partial && 'Only the changed part', fact].filter(Boolean).join('   ')}
       </span>
       <button className="icon-button" aria-label={label} title={label} onClick={typing ? finishTyping : typeAgain}>
         <Icon name={typing ? 'skip' : 'again'} />

@@ -4,7 +4,7 @@ import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { renewHooks, withHooks, withoutHooks } from '../src/main/claudeSettings';
-import { inOrder } from '../src/main/follower';
+import { Follower, FollowHub, inOrder } from '../src/main/follower';
 import { insideProject } from '../src/main/paths';
 import { changesProject, countChanges, describeTool, isGuarded, previewEdit } from '../src/main/steps';
 import { noteBefore } from '../src/main/transcript';
@@ -173,5 +173,33 @@ describe('insideProject', () => {
     expect(insideProject(root, join(box, 'shop2/a.ts'))).toBeNull();
     expect(insideProject(root, join(root, '../x'))).toBeNull();
     rmSync(box, { recursive: true });
+  });
+});
+
+describe('the project that a step belongs to', () => {
+  const [shop, web, api] = ['/Users/ada/shop', '/Users/ada/shop/web', '/Users/ada/shop/api'];
+  /** Which projects have the step, when these are open. */
+  const of = async (tool_name: string, tool_input: Record<string, unknown>, cwd: string, ...open: string[]) => {
+    const followers = open.map((root) => new Follower(root, () => {}, () => {}));
+    const event = { hook_event_name: 'PreToolUse', session_id: 's', cwd, tool_name, tool_input, tool_use_id: 't' };
+    void new FollowHub(() => followers).handle(event, new AbortController().signal);
+    await new Promise((done) => setTimeout(done, 20));
+    return followers.filter((one) => one.waits).map((one) => one.root);
+  };
+  const run = (command: string, cwd: string, ...open: string[]) => of('Bash', { command }, cwd, ...open);
+  it('is the one that the agent runs in', async () => {
+    expect(await run('rm a.ts', web, shop, web)).toEqual([web]);
+    expect(await run('rm ../api/a.ts', web, api, web)).toEqual([web]);
+  });
+  it('is the one that a command changes from outside', async () => {
+    expect(await run('rm web/a.ts', shop, api, web)).toEqual([web]);
+    expect(await run(`rm ${web}/a.ts`, api, web)).toEqual([web]);
+    expect(await run('cd web && rm a.ts', shop, web)).toEqual([web]);
+    expect(await run('git checkout .', shop, web)).toEqual([web]);
+    expect(await of('mcp__files__write_file', { path: `${web}/a.ts`, content: 'a' }, shop, web)).toEqual([web]);
+  });
+  it('is none when a command changes something else', async () => {
+    expect(await run('rm api/a.ts', shop, web)).toEqual([]);
+    expect(await run('ls web', shop, web)).toEqual([]);
   });
 });

@@ -348,3 +348,28 @@ it('only fast-forwards the request of a step that is on screen', async () => {
   await command('forward-request');
   expect(await step.decision).toBe('allow');
 });
+
+it('says when something goes away that it cannot show', async () => {
+  writeFileSync(join(project, 'logo.png'), Buffer.from([0x89, 0x50, 0, 0, 1]));
+  const step = await claude.write('logo.png', 'A picture\n');
+  await page.locator('.path-bar').getByText('Something goes away that can’t be shown').waitFor();
+  await skip().click();
+  await lookOn();
+  await settle();
+  await next().click();
+  expect(await step.decision).toBe('allow');
+});
+
+it('shows a notebook cell that goes away', async () => {
+  const cells = [{ id: 'load', source: ['import pandas\n', 'data = 1'] }, { id: 'plot', source: 'data.plot()' }];
+  writeFileSync(join(project, 'sales.ipynb'), JSON.stringify({ cells: cells.map((cell) => ({ ...cell, cell_type: 'code' })) }));
+  const step = await claude.use('NotebookEdit', { notebook_path: join(project, 'sales.ipynb'), cell_id: 'load', edit_mode: 'delete', new_source: '' });
+  await skip().click();
+  await next().or(showAll()).first().waitFor();
+  if (await showAll().count()) await showAll().click();
+  await lookOn();
+  expect(await oldLinesOnScreen()).toEqual(['import pandas', 'data = 1']);
+  await settle();
+  await next().click();
+  expect(await step.decision).toBe('allow');
+});

@@ -60,6 +60,8 @@ export interface StepText {
   before: string;
   after: string;
   partial: boolean;
+  /** Something goes away that can't be shown, such as a picture. */
+  hides?: boolean;
 }
 
 export interface Question {

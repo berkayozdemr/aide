@@ -12,6 +12,8 @@ import { isAnswered, noteInLog } from './transcript';
 
 const MOST_TURNS = 30;
 const LARGEST_FILE = 2 * 1024 * 1024;
+/** Only a cell of it is shown, and the pictures in it take most of the room. */
+const LARGEST_NOTEBOOK = 50 * 1024 * 1024;
 
 interface Reply {
   hookSpecificOutput?: { hookEventName: string; permissionDecision?: 'allow' | 'deny' | 'ask'; permissionDecisionReason?: string; additionalContext?: string };
@@ -180,11 +182,14 @@ export class Follower {
     let preview: StepText | undefined;
     if (file !== null) {
       const absolute = join(this.root, file);
-      const current = await readText(absolute);
+      const cell = tool === 'NotebookEdit';
+      const deletes = cell && input['edit_mode'] === 'delete';
+      const current = await readText(absolute, cell ? LARGEST_NOTEBOOK : LARGEST_FILE);
       preview = previewEdit(tool, input, file, current.text);
+      if (deletes ? !preview.before : tool === 'Write' && current.exists && current.text === null) preview.hides = true;
       const { added, removed } = countChanges(preview.before, preview.after);
       step = { id, kind: 'edit', status: 'running', label: basename(file), note: '', path: file, created: !current.exists, added, removed };
-      if (!this.turnOf(conversation).forward && added + removed > MOST_LINES_PER_STEP && !this.sentBack.has(`${conversation.promptId}:${file}`)) {
+      if (!this.turnOf(conversation).forward && !deletes && added + removed > MOST_LINES_PER_STEP && !this.sentBack.has(`${conversation.promptId}:${file}`)) {
         this.sentBack.add(`${conversation.promptId}:${file}`);
         conversation.asked.add(helper);
         step.status = 'sent-back';
@@ -374,21 +379,27 @@ export class FollowHub {
     return conversation;
   }
 
-  /** The project that holds the file, or else the folder the agent runs in. The deepest one wins. */
+  /**
+   * The project that holds the file, or else the folder the agent runs in. The deepest one wins. An agent can also run
+   * next to a project or in a folder above it, and then a command counts for the project that it changes.
+   */
   private followerFor(event: HookEvent): Follower | undefined {
+    const { tool_name: tool = '', tool_input: input = {}, cwd } = event;
     const byDepth = this.followers().toSorted((a, b) => b.root.length - a.root.length);
-    const file = isEdit(event.tool_name ?? '') ? editedFile(event.tool_input ?? {}) : '';
+    const file = isEdit(tool) ? editedFile(input) : '';
+    const isCommand = event.hook_event_name === 'PreToolUse' && !file;
     return (
       (file ? byDepth.find((one) => insideProject(one.root, file) !== null) : undefined) ??
-      byDepth.find((one) => insideProject(one.root, event.cwd) !== null)
+      byDepth.find((one) => insideProject(one.root, cwd) !== null) ??
+      (isCommand ? byDepth.find((one) => changesProject(tool, input, one.root, cwd, true)) : undefined)
     );
   }
 }
 
-async function readText(path: string): Promise<{ exists: boolean; text: string | null }> {
+async function readText(path: string, largest: number): Promise<{ exists: boolean; text: string | null }> {
   try {
     const info = await stat(path);
-    if (!info.isFile() || info.size > LARGEST_FILE) return { exists: true, text: null };
+    if (!info.isFile() || info.size > largest) return { exists: true, text: null };
     return { exists: true, text: decodeText(await readFile(path), false) };
   } catch {
     return { exists: false, text: null };
