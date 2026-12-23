@@ -30,10 +30,14 @@ describe('what the agent is told', () => {
     expect(told('reviewer')).not.toContain('"new-"');
   });
 
-  it('sounds like someone talking for a beginner, because Hex says it', () => {
-    expect(told('beginner')).toContain('starts like “This creates …”');
-    expect(told('beginner')).toContain('one or two sentences at a time');
-    for (const name of ['new-tech', 'reviewer'] as const) expect(told(name)).not.toContain('Hex');
+  it('sounds like someone talking, because Hex says it', () => {
+    for (const text of [howToWork(undefined, FOLDER), ...PRESETS.map(({ name }) => told(name))]) {
+      expect(text).toContain('starts like “This creates …”');
+      expect(text).toContain('one or two sentences at a time');
+    }
+    expect(told('beginner')).toContain('a good teacher');
+    expect(told('beginner')).toContain('everyday words');
+    for (const name of ['new-tech', 'reviewer'] as const) expect(told(name)).toContain('a good colleague');
   });
 
   it('follows what someone adjusts', () => {

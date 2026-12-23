@@ -1599,12 +1599,17 @@ input::placeholder {
   padding: 1px 4px;
   font-weight: 600;
 }
+.line .check-tag {
+  margin-left: 2px;
+  padding: 0 6px;
+}
 .line .prose {
   font-size: 15px;
   line-height: 1.45;
 }
+/* As in the cloud, only the whole bubble scrolls, so nothing of a command hides in a box of its own. */
 .line pre {
-  max-height: 116px;
+  max-height: none;
 }
 .word {
   animation: say 180ms ease-out backwards;

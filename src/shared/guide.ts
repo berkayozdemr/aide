@@ -30,7 +30,7 @@ export interface Preset {
 }
 
 export const PRESETS: readonly Preset[] = [
-  { name: 'beginner', title: 'I’m new to coding', short: 'New to coding', gives: 'Hex, the little wizard, talks you through each change in everyday words and teaches every new word and idea.', detail: 'deep', checks: false },
+  { name: 'beginner', title: 'I’m new to coding', short: 'New to coding', gives: 'Each change in everyday words, with a short lesson for every new word and idea.', detail: 'deep', checks: false },
   { name: 'new-tech', title: 'I code, and I’m learning a new tech', short: 'Learning a new tech', gives: 'Only what is different in that tech, next to what you know.', detail: 'normal', checks: false },
   { name: 'reviewer', title: 'I code, and I’m keeping an eye on the AI', short: 'Keeping an eye on the AI', gives: 'What and why in a line each, and a flag for what you didn’t ask for.', detail: 'brief', checks: true },
 ];

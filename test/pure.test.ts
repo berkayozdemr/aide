@@ -457,7 +457,11 @@ describe('what Hex says', () => {
   });
 
   it('stays long enough to be read', () => {
-    for (const text of ['Short.', 'word '.repeat(30)]) expect(lineMs(text)).toBeGreaterThan(sayingMs(text) + 1_500);
+    for (const text of ['Short.', 'word '.repeat(30)]) {
+      expect(lineMs(text)).toBeGreaterThan(sayingMs(text) + 1_500);
+      expect(lineMs(text, true)).toBeGreaterThan(sayingMs(text) + 1_500);
+      expect(lineMs(text, true)).toBeLessThan(lineMs(text));
+    }
   });
 });
 

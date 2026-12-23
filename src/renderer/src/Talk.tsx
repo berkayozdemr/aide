@@ -35,12 +35,12 @@ export function Talk({ step, count, foot }: { step: Step; count: number; foot?: 
         {/* The bubble has room for its longest line, so the buttons stay where they are. */}
         {lines.map((one, index) => (
           <div key={index} className="line" aria-hidden="true">
-            <Topic line={one} count={count} />
+            <Topic line={one} count={count} warns={!!step.check} />
             <Prose text={index === lines.length - 1 ? last : one.text} />
           </div>
         ))}
         <div ref={now} className="line now" aria-live={foot ? 'off' : 'polite'}>
-          <Topic line={line} count={count} />
+          <Topic line={line} count={count} warns={!!step.check} />
           {foot ? <Prose text={at === lines.length - 1 ? last : line.text} /> : <Said key={at} text={line.text} />}
         </div>
       </div>
@@ -76,7 +76,7 @@ export function ReadAll({ children }: { children: ReactNode }) {
   );
 }
 
-function Topic({ line, count }: { line: Line; count: number }) {
+function Topic({ line, count, warns }: { line: Line; count: number; /** The step has a warning, and someone should know that from the start. */ warns: boolean }) {
   return (
     <h4>
       {line.about === 'what' && `Step ${count}`}
@@ -87,6 +87,7 @@ function Topic({ line, count }: { line: Line; count: number }) {
           <Icon name="book" /> <span>{line.title || 'New here'}</span>
         </>
       )}
+      {warns && line.about !== 'check' && <mark className="check-tag">Check</mark>}
     </h4>
   );
 }
@@ -99,7 +100,9 @@ function Said({ text }: { text: string }) {
 /** A circle that runs out until he goes on. There is none while he waits for someone to press, or for the code. */
 function Timer({ step, lines, at }: { step: Step; lines: Line[]; at: number }) {
   const [start] = useState(() => talkStart(useStore.getState()));
-  const total = start + lineMs(lines[at]!.text);
+  const isDeveloper = useStore(({ projectSettings: { guide } }) => !!guide && guide.preset !== 'beginner');
+  // What is new, or needs a second look, takes everyone some time.
+  const total = start + lineMs(lines[at]!.text, isDeveloper && !needsCode(lines[at]));
   const stays = useStore((state) => state.stay === step.id);
   const covered = useStore((state) => state.picker !== null);
   const typing = useStore((state) => state.step?.typing);
@@ -108,7 +111,7 @@ function Timer({ step, lines, at }: { step: Step; lines: Line[]; at: number }) {
   const left = useTimeLeft(total, () => early || sayNext(true), !stays && !covered);
   if (stays || (early && left === 0)) return null;
   return (
-    <svg className="talk-timer" viewBox="0 0 20 20" aria-hidden="true" style={{ '--left': Math.max(0, left - 1) / Math.ceil(total / 1000) } as CSSProperties}>
+    <svg className="talk-timer" viewBox="0 0 20 20" aria-hidden="true" style={{ '--left': Math.min(1, Math.max(0, left - 1) / Math.ceil(total / 1000)) } as CSSProperties}>
       <circle cx="10" cy="10" r="8" />
       <circle cx="10" cy="10" r="8" pathLength="1" />
     </svg>
