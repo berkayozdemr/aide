@@ -7,6 +7,8 @@ import { calm } from './motion';
 const FADE = { most: 36, share: 0.3 };
 /** What stays in sight from before. */
 const CONTEXT = 24;
+/** Nobody reads a text that scrolls by at more pixels than this in a millisecond. */
+const FAST = 1.5;
 
 /**
  * A long command scrolls inside the cloud, and a warning can be further down. Like the code of a change, both have to be on
@@ -36,6 +38,14 @@ export function useCloudSight({ id, command, check }: Step, box: RefObject<HTMLE
       const next = sight.next(parts);
       setUnseen(id, 'cloud', next === undefined ? null : next < from ? 'above' : 'below');
     };
+    let last = { top: body.scrollTop, at: performance.now() };
+    /** The Check button and the End key rush past everything in between, and what comes to rest is looked at anyway. */
+    const pass = () => {
+      const now = { top: body.scrollTop, at: performance.now() };
+      const isFast = Math.abs(now.top - last.top) > (now.at - last.at) * FAST;
+      last = now;
+      if (!isFast) look();
+    };
     const settle = () => {
       moving = false;
       look();
@@ -54,13 +64,13 @@ export function useCloudSight({ id, command, check }: Step, box: RefObject<HTMLE
     });
     const resized = new ResizeObserver(look);
     for (const one of [body, ...things.map(([, element]) => element)]) resized.observe(one);
-    body.addEventListener('scroll', look, { passive: true });
+    body.addEventListener('scroll', pass, { passive: true });
     body.addEventListener('scrollend', settle);
     look();
     return () => {
       unwatch();
       resized.disconnect();
-      body.removeEventListener('scroll', look);
+      body.removeEventListener('scroll', pass);
       body.removeEventListener('scrollend', settle);
     };
   }, [id, command, check, box, line]);

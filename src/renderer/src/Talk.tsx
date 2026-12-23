@@ -33,7 +33,12 @@ export function Talk({ step, count, foot }: { step: Step; count: number; foot?: 
   useCloudSight(step, now, step.command && text.includes(step.command) ? `${at} ${!!foot}` : null);
   const warned = at >= lines.findLastIndex(({ about }) => about === 'check');
   useEffect(() => {
-    if (step.check && warned) sightOf(step.id).end(WARNING);
+    // What doesn't fit in the bubble is still to be read in the cloud.
+    const isCut = lines.some(({ about }, index) => {
+      const one = now.current?.parentElement?.children[index];
+      return about === 'check' && !!one && one.scrollHeight > one.clientHeight + 1;
+    });
+    if (step.check && warned && !isCut) sightOf(step.id).end(WARNING);
   }, [step.id, step.check, warned]);
   if (!line) return null;
   return (

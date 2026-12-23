@@ -1,5 +1,5 @@
 import type { StepText } from '@shared/follow';
-import { clearRoom, fit, followChange, lowestCaret, place } from './cloud';
+import { clearRoom, fit, followChange, lowestCaret, place, putBack } from './cloud';
 import { createText, readerOptions, scrollTopOf, viewOptions } from './documents';
 import { ensureLanguage } from './highlight';
 import { languageOf } from './languages';
@@ -147,7 +147,7 @@ export function openStepEditor(container: HTMLElement, change: StepText, { creat
   /** Notices what is on screen now, of the change or of what is typed so far. */
   const look = () => {
     // Before the typing starts, the code is there but nobody sees it.
-    if (!ready || gone || play) return;
+    if (!ready || gone || play || leaving.has(dispose)) return;
     if (isComparing()) return onLook('below');
     const parts = changes().flatMap((one, index) => partsOf(code, one, index));
     const [top, bottom] = room();
@@ -304,6 +304,7 @@ export function openStepEditor(container: HTMLElement, change: StepText, { creat
       const top = Math.max(0, Math.min(wanted, code.getScrollHeight() - code.getLayoutInfo().height));
       // There is no way to get there, and nobody should be stuck.
       if (Math.abs(top - now) < 1) {
+        if (putBack()) return look();
         sight.look(parts, next, next + height);
         return look();
       }
@@ -325,8 +326,8 @@ export function openStepEditor(container: HTMLElement, change: StepText, { creat
       grown.dispose();
       letGo();
       last = { path: change.path, top: code.getScrollTop() };
-      this.showAll();
       leaving.add(dispose);
+      this.showAll();
       // Nothing comes to cover it when the whole view goes away.
       setTimeout(() => layer.isConnected || dispose());
     },

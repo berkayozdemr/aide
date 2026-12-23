@@ -1116,7 +1116,8 @@ input::placeholder {
   overflow-wrap: anywhere;
 }
 /* A command goes ahead with Next, so all of it is there to read, and only the cloud itself scrolls. */
-.cloud-body > pre {
+.cloud-body > pre,
+.cloud-body > .check pre {
   max-height: none;
 }
 

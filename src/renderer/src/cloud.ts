@@ -87,6 +87,14 @@ export function fit(fresh = false): void {
   if (from && (fresh || side !== before)) glideFrom(node, from);
 }
 
+/** Puts the cloud back in its own place, off the code that someone moved it over. Returns false when it was there already. */
+export function putBack(): boolean {
+  if (!put) return false;
+  put = undefined;
+  fit();
+  return true;
+}
+
 /** Moves the cloud along with the code. */
 export function place(): void {
   if (!node || awaiting) return;

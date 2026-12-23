@@ -213,8 +213,8 @@ it('shows a change that is too long to be typed', async () => {
   expect(await step.decision).toBe('allow');
 }, 30_000);
 
-it('keeps what is under the cloud for later, also after a click on it that slips', async () => {
-  const step = await claude.write('wide-lines.ts', `${Array.from({ length: 45 }, (_, i) => `export const text${i + 1} = '${'a word '.repeat(18)}';`).join('\n')}\n`);
+it('keeps what is under the cloud for later, also after a click on it that slips or a look at another file', async () => {
+  const step = await claude.write('wide-lines.ts', `${Array.from({ length: 30 }, (_, i) => `export const text${i + 1} = '${'a word '.repeat(12)}';`).join('\n')}\n`);
   await skip().click();
   await showAll().click();
   await more().waitFor();
@@ -225,9 +225,33 @@ it('keeps what is under the cloud for later, also after a click on it that slips
   await page.mouse.up();
   await page.waitForTimeout(200);
   expect(await more().count()).toBe(1);
+  await page.locator('.tree-row', { hasText: 'values.ts' }).click();
+  await button(/^Go to the waiting step/).click();
+  await next().or(more()).waitFor();
+  expect(await more().count()).toBe(1);
+  expect(await lookOn()).toBeGreaterThan(0);
+
+  // Moved over code that can't get out from under it, the cloud goes back to its own place.
+  const stage = (await page.locator('.stage').boundingBox())!;
   await command('forward-step');
   await step.decision;
-}, 20_000);
+  const short = await claude.write('short-lines.ts', `${Array.from({ length: 6 }, (_, i) => `export const short${i + 1} = '${'a word '.repeat(12)}';`).join('\n')}\n`);
+  await skip().click();
+  const now = (await page.locator('.cloud-top').boundingBox())!;
+  await page.mouse.move(now.x + 100, now.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(stage.x + 120, stage.y + 14, { steps: 4 });
+  await page.mouse.up();
+  await showAll().or(more()).first().waitFor();
+  if (await showAll().count()) await showAll().click();
+  await more().waitFor();
+  await command('next-step');
+  await next().waitFor();
+  const [cloud, code] = await Promise.all([page.locator('.cloud').boundingBox(), page.locator('.step-code .modified .view-line').last().boundingBox()]);
+  expect(cloud!.y).toBeGreaterThan(code!.y);
+  await command('forward-step');
+  await short.decision;
+}, 40_000);
 
 it('shows all of a long command first', async () => {
   const step = await claude.run(`cat > notes.md <<'EOF'\n${Array.from({ length: 80 }, (_, i) => `Line ${i + 1} of the notes`).join('\n')}\nEOF\nrm -rf src`);
@@ -328,6 +352,37 @@ it('shows all of a long warning in the cloud too', async () => {
   expect([...seen]).toEqual([first, last]);
   expect(await step.decision).toBe('allow');
 }, 20_000);
+
+it('shows all of a long command that comes with a warning', async () => {
+  await claude.extra('check-old.md', 'This deletes the old code.');
+  const step = await claude.run(`cat > notes.md <<'EOF'\n${Array.from({ length: 60 }, (_, i) => `Line ${i + 1} of the notes`).join('\n')}\nEOF\nrm -rf src`);
+  await skip().click();
+  await more().waitFor();
+  // This goes to the warning, past everything in between.
+  await page.locator('.cloud .check-tag').click();
+  await settle();
+  expect(await more().count()).toBe(1);
+  expect(await lookOn()).toBeGreaterThan(0);
+  expect(step.waiting()).toBe(true);
+}, 20_000);
+
+it('shows the code in a warning that is too long for the bubble', async () => {
+  await claude.extra('check-tables.md', `These tables go away.\n\`\`\`sql\n${Array.from({ length: 30 }, (_, i) => `DROP TABLE old_${i + 1};`).join('\n')}\n\`\`\``);
+  const step = await claude.write('drop.ts', 'export const drop = true;\n');
+  const code = page.locator('.cloud-body > .check pre');
+  for (let i = 0; i < 12 && !(await code.count()); i++) {
+    await command('next-step');
+    await page.waitForTimeout(1200);
+  }
+  expect(step.waiting()).toBe(true);
+  expect(await more().count()).toBe(1);
+  await lookOn();
+  const [end, body] = await Promise.all(['.cloud-body > .check pre', '.cloud-body'].map(async (one) => (await page.locator(one).boundingBox())!));
+  expect(end!.y + end!.height).toBeLessThanOrEqual(body!.y + body!.height + 1);
+  await settle();
+  await command('next-step');
+  expect(await step.decision).toBe('allow');
+}, 30_000);
 
 it('leaves a file that Claude Code guards to Claude Code when nobody read the change', async () => {
   const step = await claude.write('.mcp.json', '{}\n');
