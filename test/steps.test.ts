@@ -68,6 +68,17 @@ describe('previewEdit', () => {
   it('falls back to the changed part when the text is not in the file', () => {
     expect(edit({ old_string: '“x”', new_string: 'y' }, '"x"')).toEqual({ path: 'a.ts', before: '“x”', after: 'y', partial: true });
   });
+  it('shows what stood in a cell of a notebook', () => {
+    const notebook = JSON.stringify({ cells: [{ id: 'a1', source: 'x = 1\ny = 2' }, { source: ['# Title\n', 'Text'] }] });
+    const cell = (input: object, current: string | null = notebook) => edit(input, current, 'NotebookEdit');
+    const part = (before: string, after: string) => ({ path: 'a.ts', before, after, partial: true });
+    expect(cell({ cell_id: 'a1', new_source: 'x = 3' })).toEqual(part('x = 1\ny = 2', 'x = 3'));
+    expect(cell({ cell_id: 'a1', new_source: '', edit_mode: 'delete' })).toEqual(part('x = 1\ny = 2', ''));
+    expect(cell({ cell_id: 'cell-1', new_source: 'old', edit_mode: 'delete' })).toEqual(part('# Title\nText', ''));
+    expect(cell({ cell_id: 'a1', new_source: 'z', edit_mode: 'insert' })).toEqual(part('', 'z'));
+    for (const id of ['b2', 'cell-2', undefined]) expect(cell({ cell_id: id, new_source: 'z' })).toEqual(part('', 'z'));
+    for (const current of [null, '', '{}', 'no notebook']) expect(cell({ cell_id: 'a1', new_source: 'z', edit_mode: 'delete' }, current)).toEqual(part('', 'z'));
+  });
 });
 
 describe('countChanges', () => {
@@ -96,6 +107,80 @@ describe('what waits for Next', () => {
     expect(waits('mcp__github__create_or_update_file', { owner: 'ada', repo: 'shop', path: 'a.ts', content: '' })).toBe(false);
     expect(waits('mcp__mail__create_draft', { subject: 'a.ts' })).toBe(false);
     expect(describeTool('mcp__files__write_file', input)).toEqual({ kind: 'command', label: 'Uses files: write_file', command: 'path: /work/shop/src/a.ts\ncontent:\na\nb\ndryRun: false' });
+
+    const all = (expected: boolean, calls: [tool: string, input: object][]) => expect(calls.filter(([tool, given]) => waits(`mcp__${tool}`, given) !== expected)).toEqual([]);
+    all(true, [
+      ['jetbrains__create_new_file', { pathInProject: 'src/a.ts' }],
+      ['jetbrains__create_new_file', { projectPath: root, pathInProject: 'src/a.ts' }],
+      ['jetbrains__replace_text_in_file', { pathInProject: 'src/a.ts' }],
+      ['jetbrains__rename_refactoring', { pathInProject: 'src/a.ts' }],
+      ['files__write_file', { file_name: 'a.ts' }],
+      ['task-master__add_task', { projectRoot: root }],
+      ['task-master__set_task_status', { projectRoot: root }],
+      ['dart__dart_format', { roots: [{ root: 'file:///work/shop' }] }],
+      ['xcode__XcodeWrite', { path: 'a.swift' }],
+      ['xcode__XcodeUpdate', { path: 'a.swift' }],
+      ['xcode__XcodeRM', { path: 'a.swift' }],
+      ['xcode__XcodeMV', { sourcePath: 'a.swift', destinationPath: 'b.swift' }],
+      ['xcode__XcodeMakeDir', { directoryPath: 'App' }],
+      ['figma__download_figma_images', { localPath: '/work/shop/public' }],
+      ['figma__get_design_context', { dirForAssetWrites: '/work/shop/public' }],
+      ['git__git_checkout', { repo_path: root, branch_name: 'x' }],
+      ['git__git_checkout_branch', { repo_path: root }],
+      ['git__git_reset', { repo_path: root }],
+      ['git__git_checkout', { repo_path: '/work' }],
+      ['git__apply_patch', { repo_path: root, patch: 'a\nb' }],
+      ['unity__manage_script', { path: 'a.cs' }],
+      ['files__put_file', { path: 'a.ts' }],
+      ['files__move_file', { source: 'README', destination: 'docs' }],
+      ['xcodebuild__scaffold_ios_project', { outputPath: root }],
+      ['ide__edit_file', { uri: 'file:///work/shop/a.md' }],
+      ['ide__edit_file', { uri: 'file:///work/shop/100%.md' }],
+      ['ide__edit_file', { uri: 'file://src/a.ts' }],
+      ['ide__edit_file', { uri: 'file:///work/shop/a%2Fb.ts' }],
+      ['desktop-commander__start_process', { command: 'rm -rf src' }],
+      ['desktop-commander__execute_command', { command: 'rm -rf src' }],
+      ['serena__execute_shell_command', { command: 'rm -rf src', cwd: 'web' }],
+      ['jetbrains__execute_terminal_command', { command: 'npx prettier --write .' }],
+      ['ide__executeCode', { code: "open('a', 'w').write('x')" }],
+      ['editor__edit', { command: 'create', path: 'a.ts' }],
+    ]);
+    all(false, [
+      ['git__git_diff', { repo_path: root }],
+      ['git__git_log', { repo_path: root }],
+      ['git__git_status', { repo_path: root }],
+      ['git__git_commit', { repo_path: root, message: 'x' }],
+      ['git__git_add', { repo_path: root, files: ['a.ts'] }],
+      ['git__git_create_branch', { repo_path: root, branch_name: 'x' }],
+      ['xcodebuild__build_sim', { projectPath: root }],
+      ['xcodebuild__test_sim', { projectPath: root }],
+      ['serena__activate_project', { project_path: root }],
+      ['browser__take_screenshot', { path: 'a.png' }],
+      ['browser__browser_file_upload', { paths: ['a.png'] }],
+      ['ide__run_tests', { path: 'test' }],
+      ['gitlab__create_or_update_file', { project_id: '1', file_path: 'src/a.ts' }],
+      ['calendar__create_event', { source: 'web', title: 'x' }],
+      ['linear__create_issue', { source: 'web' }],
+      ['linear__set_profile', { profile: 'ada', direction: 'up' }],
+      ['ide__edit_file', { uri: 'file:///x/a%2Fb.ts' }],
+      ['desktop-commander__start_process', { command: 'npm test' }],
+      ['serena__execute_shell_command', { command: 'rm -rf src', cwd: '/tmp/x' }],
+      ['dart__pub', { command: 'add', packages: ['http'] }],
+      ['ide__executeCode', { code: "print(open('a').read())" }],
+    ]);
+  });
+  it('knows whether an agent outside the project changes it', () => {
+    const root = '/work/shop/web';
+    const all = (expected: boolean, cwd: string, commands: string[]) => expect(commands.filter((command) => changesProject('Bash', { command }, root, cwd, true) !== expected)).toEqual([]);
+    all(true, '/work/shop', ['rm -rf web/src/a.ts', 'git checkout .', 'npx prettier --write web/src', 'cd web && rm src/a.ts', 'npm install', 'rm -rf ../shop']);
+    all(false, '/work/shop', ['rm api/x.ts', 'npx prettier --write api', '(cd api && npm install)', 'npm test', 'rm -rf /tmp/x']);
+    all(true, '/work/shop/api', ['rm /work/shop/web/a.ts', 'cd .. && npm install']);
+    all(false, '/work/shop/api', ['rm x.ts', 'npm install', 'rm ~/x']);
+    expect(changesProject('Bash', { command: 'rm api/x.ts' }, root, '/work/shop')).toBe(true);
+    const write = (path: string, cwd: string) => changesProject('mcp__filesystem__write_file', { path }, root, cwd, true);
+    expect(write('/work/shop/web/a.ts', '/work/shop/api')).toBe(true);
+    expect(write('web/a.ts', '/work/shop')).toBe(true);
+    expect(write('a.ts', '/work/shop')).toBe(false);
   });
 });
 

@@ -51,8 +51,8 @@ class Parser {
         this.at += redirect[0].length;
         this.redirect(redirect[1] ?? redirect[2]!, command);
       } else if (sign === '(') {
-        // Two brackets are a sum, such as ((i++)).
-        if (command.words.length === 0 && this.text[this.at + 1] === '(') this.skipPast('))');
+        // Two brackets are a sum, such as ((i++)) or for ((i=9;i>0;i--)).
+        if (this.text[this.at + 1] === '(' && /^(for)?$/.test(command.words.join())) this.skipPast('))');
         else {
           end();
           items.push('(');
