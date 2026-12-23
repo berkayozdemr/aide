@@ -204,13 +204,15 @@ describe('passing it on', () => {
   it('holds a command that comes with a warning, and shows the warning there', async () => {
     const { prompt, use, say, extra, write } = follow({ shop: guide('reviewer') });
     await prompt();
-    expect((await use('Bash', { command: 'npm install lodash' })).step).toBeUndefined();
+    expect((await use('Bash', { command: 'npm run deploy' })).step).toBeUndefined();
     await say('What: A.\nWhy: B.');
-    expect((await extra('check-lodash.md', 'Nobody asked for lodash.')).permissionDecision).toBe('allow');
-    const command = await use('Bash', { command: 'npm install lodash' });
-    expect(command.step).toMatchObject({ kind: 'command', check: 'Nobody asked for lodash.' });
+    expect((await extra('check-deploy.md', 'Nobody asked for this.')).permissionDecision).toBe('allow');
+    const command = await use('Bash', { command: 'npm run deploy' });
+    expect(command.step).toMatchObject({ kind: 'command', check: 'Nobody asked for this.' });
     // Next doesn't approve a command. Claude Code still asks about it, by its own rules.
     expect(command.permissionDecision).toBeUndefined();
+    expect((await use('Bash', { command: 'rm a.ts' })).step).toMatchObject({ kind: 'command', command: 'rm a.ts' });
+    expect((await use('Bash', { command: 'rm a.ts' }, { permission_mode: 'plan' })).step).toBeUndefined();
     await say('What: A.\nWhy: B.');
     expect((await write('shop/a.ts')).step).not.toHaveProperty('check');
   });

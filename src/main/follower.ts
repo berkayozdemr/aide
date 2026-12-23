@@ -1,14 +1,13 @@
-import { realpathSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
-import { basename, dirname, join, relative, sep } from 'node:path';
+import { basename, join } from 'node:path';
 import type { FollowState, Step, StepText, Turn } from '@shared/follow';
 import type { Guide } from '@shared/guide';
 import { decodeText } from './decode';
 import { howToWork } from './guide';
 import type { HookEvent } from './hookServer';
 import { addExtras, extraIn, lessonsFolder, removeExtra, type Extra } from './lessons';
-import { toPosix } from './paths';
-import { ASK_FOR_NOTE, askForSmaller, countChanges, describeTool, editedFile, isEdit, isGuarded, MOST_LINES_PER_STEP, previewEdit, writesFiles } from './steps';
+import { insideProject } from './paths';
+import { ASK_FOR_NOTE, askForSmaller, changesProject, countChanges, describeTool, editedFile, isEdit, isGuarded, MOST_LINES_PER_STEP, previewEdit } from './steps';
 import { isAnswered, noteInLog } from './transcript';
 
 const MOST_TURNS = 30;
@@ -201,7 +200,7 @@ export class Follower {
 
     // A command that comes with a lesson or a warning is worth a look, whatever it does. While the agent only plans, it can't change the project.
     const extras = conversation.extras.get(helper);
-    const changes = step.kind === 'edit' || (step.kind === 'command' && (!!extras?.size || writesFiles(step.command ?? '')));
+    const changes = step.kind === 'edit' || (step.kind === 'command' && (!!extras?.size || changesProject(tool, input, this.root, event.cwd)));
     const { forward } = this.turnOf(conversation);
     const pauses = !forward && changes && event.permission_mode !== 'plan' && !gone.aborted;
     if (step.kind === 'edit') {
@@ -370,25 +369,6 @@ export class FollowHub {
       byDepth.find((one) => insideProject(one.root, event.cwd) !== null)
     );
   }
-}
-
-/** The path relative to the project, or null when it lies outside. Follows links in the folders that exist. */
-export function insideProject(root: string, path: string): string | null {
-  if (!path) return null;
-  let folder = path;
-  const missing: string[] = [];
-  for (;;) {
-    try {
-      folder = realpathSync(folder);
-      break;
-    } catch {
-      if (dirname(folder) === folder) break;
-      missing.unshift(basename(folder));
-      folder = dirname(folder);
-    }
-  }
-  const inside = relative(root, join(folder, ...missing));
-  return inside === '..' || inside.startsWith('..' + sep) || inside.startsWith(sep) ? null : toPosix(inside);
 }
 
 async function readText(path: string): Promise<{ exists: boolean; text: string | null }> {

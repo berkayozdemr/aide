@@ -1,5 +1,10 @@
+import { readFileSync, statSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { Step, StepText } from '@shared/follow';
 import { NOTE } from './guide';
+import { insideProject } from './paths';
+import { changesFiles } from './shell';
 
 /** Turns what the agent is about to do into something a person can read. */
 
@@ -18,6 +23,7 @@ export function describeTool(tool: string, input: Input): Pick<Step, 'kind' | 'l
   switch (tool) {
     case 'Bash':
     case 'PowerShell':
+    case 'Monitor':
       return { kind: 'command', label: text(input['description']) || 'Runs a command', command: text(input['command']) };
     case 'Read':
       return look(lastPart(text(input['file_path'])));
@@ -39,22 +45,56 @@ export function describeTool(tool: string, input: Input): Pick<Step, 'kind' | 'l
     case 'TaskCreate':
     case 'TaskUpdate':
       return other('Updates its to-do list');
-    default:
-      return other(tool.startsWith('mcp__') ? `Uses ${tool.split('__').slice(1).join(': ')}` : `Uses ${tool}`);
+    default: {
+      if (!tool.startsWith('mcp__')) return other(`Uses ${tool}`);
+      const label = `Uses ${tool.split('__').slice(1).join(': ')}`;
+      return pathsToChange(tool, input).length > 0 ? { kind: 'command', label, command: writeOut(input) } : other(label);
+    }
   }
 }
 
-/** Shell commands that look like they write to a file. A wrong guess only costs one extra Next. */
-export function writesFiles(command: string): boolean {
-  const bare = command.replace(/\d*>&\d|&?\d*>>?\s*\/dev\/\w+/g, '');
-  const unquoted = bare.replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, '""');
-  return (
-    />/.test(unquoted) ||
-    /\b(sed|perl)\b[^|;&]*\s-\w*i/.test(unquoted) ||
-    /\b(tee|patch|git\s+apply|truncate)\b/.test(unquoted) ||
-    /\b(writeFile|write_text|open\([^)]*,\s*['"][wa])/.test(bare)
-  );
+/** Whether a command, or a tool of a server that someone added to Claude Code, changes files. */
+export function changesProject(tool: string, input: Input, root: string, cwd: string): boolean {
+  if (tool.startsWith('mcp__')) return pathsToChange(tool, input).some((path) => insideProject(root, resolve(root, path)) !== null);
+  const inside = insideProject(root, cwd);
+  return changesFiles(text(input['command']), { root, cwd: inside === null ? cwd : join(root, inside), read: readScript });
 }
+
+const LARGEST_SCRIPT = 200_000;
+function readScript(path: string): string | null {
+  try {
+    const info = statSync(path);
+    return info.isFile() && info.size <= LARGEST_SCRIPT ? readFileSync(path, 'utf8') : null;
+  } catch {
+    return null;
+  }
+}
+
+const CHANGES = /_(multi)?(write|edit|create|update|delete|remove|move|rename|replace|append|insert|patch|modify|copy|save|apply|format|reformat|refactor)(_|$)/;
+const PATHS = /(path|file|filename|dir|directory|folder|source|destination|uri)s?$/i;
+
+/** The files that a server's tool is asked to change, going by its name and by what it is given. */
+function pathsToChange(tool: string, input: Input): string[] {
+  const name = `_${tool.split('__').slice(2).join('_')}`.replace(/([a-z])([A-Z])/g, '$1_$2').replaceAll('-', '_').toLowerCase();
+  // Files in a repository on a website are something else.
+  if (!CHANGES.test(name) || 'owner' in input || 'repo' in input) return [];
+  const find = (key: string, value: unknown): string[] => {
+    if (Array.isArray(value)) return value.flatMap((one) => find(key, one));
+    if (typeof value === 'object' && value) return Object.entries(value).flatMap(([inner, one]) => find(inner, one));
+    if (typeof value !== 'string' || !PATHS.test(key) || !value || value.includes('\n')) return [];
+    if (value.startsWith('file://')) return [fileURLToPath(value)];
+    return value.includes('://') ? [] : [value];
+  };
+  return find('', input);
+}
+
+const writeOut = (input: Input) =>
+  Object.entries(input)
+    .map(([key, value]) => {
+      const written = typeof value === 'string' ? value : JSON.stringify(value, null, 2);
+      return `${key}:${written.includes('\n') ? '\n' : ' '}${written}`;
+    })
+    .join('\n');
 
 /**
  * Files that change how Claude Code, git or other tools behave, most of them hidden. Claude Code guards these itself:

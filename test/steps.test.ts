@@ -2,8 +2,9 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { withHooks, withoutHooks } from '../src/main/claudeSettings';
-import { inOrder, insideProject } from '../src/main/follower';
-import { countChanges, describeTool, isGuarded, previewEdit, writesFiles } from '../src/main/steps';
+import { inOrder } from '../src/main/follower';
+import { insideProject } from '../src/main/paths';
+import { changesProject, countChanges, describeTool, isGuarded, previewEdit } from '../src/main/steps';
 import { noteBefore } from '../src/main/transcript';
 import { describe as describeStep, headline, readNote } from '../src/renderer/src/note';
 
@@ -49,20 +50,23 @@ describe('countChanges', () => {
   });
 });
 
-describe('writesFiles', () => {
-  it('spots commands that write to files', () => {
-    for (const command of ['echo hi > a.txt', "cat <<'EOF' >> a.ts\nx\nEOF", "sed -i 's/a/b/' a.ts", 'ls | tee out.txt', `python3 -c "open('a', 'w').write('x')"`]) {
-      expect(writesFiles(command), command).toBe(true);
-    }
-  });
+describe('what waits for Next', () => {
   it('knows the files that Claude Code guards', () => {
     for (const path of ['.mcp.json', 'app/.git/hooks/pre-commit', '.vscode/tasks.json', 'lefthook.yml']) expect(isGuarded(path), path).toBe(true);
     for (const path of ['src/cart.ts', 'a.b/c.ts', 'my-lefthook.yml', 'notes..md']) expect(isGuarded(path), path).toBe(false);
   });
-  it('lets ordinary commands through', () => {
-    for (const command of ['npm test', 'npm test 2>&1 | tail -5', 'ls 2>/dev/null', 'grep -n "a > b" x.ts', "sed -n '1,5p' a.ts", 'node -e "x => x"', 'git status']) {
-      expect(writesFiles(command), command).toBe(false);
-    }
+  it('includes what a server of someone changes in the project', () => {
+    const [root, input] = ['/work/shop', { path: '/work/shop/src/a.ts', content: 'a\nb', dryRun: false }];
+    const waits = (tool: string, given: object) => describeTool(tool, given as typeof input).kind === 'command' && changesProject(tool, given as typeof input, root, root);
+    expect(waits('mcp__files__write_file', input)).toBe(true);
+    expect(waits('mcp__ide__createNewFile', { pathInProject: 'src', filePath: 'src/a.ts' })).toBe(true);
+    expect(waits('mcp__files__move_file', { source: 'a.ts', destination: '/tmp/a.ts' })).toBe(true);
+    expect(waits('mcp__files__edit_files', { files: [{ path: 'a.ts', edits: [] }] })).toBe(true);
+    expect(waits('mcp__files__write_file', { ...input, path: '/tmp/a.ts' })).toBe(false);
+    expect(waits('mcp__files__read_file', input)).toBe(false);
+    expect(waits('mcp__github__create_or_update_file', { owner: 'ada', repo: 'shop', path: 'a.ts', content: '' })).toBe(false);
+    expect(waits('mcp__mail__create_draft', { subject: 'a.ts' })).toBe(false);
+    expect(describeTool('mcp__files__write_file', input)).toEqual({ kind: 'command', label: 'Uses files: write_file', command: 'path: /work/shop/src/a.ts\ncontent:\na\nb\ndryRun: false' });
   });
 });
 
