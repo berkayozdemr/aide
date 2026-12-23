@@ -13,7 +13,7 @@ import { Prose } from './Prose';
 import { useStore, type Asked, type State } from './store';
 import { StatusMark } from './StatusMark';
 import { Talk, talkStart } from './Talk';
-import { sayingMs } from './talk';
+import { sayingMs } from './speech';
 import { lineNumbers } from './text';
 
 const isWorking = (state: State) => state.follow.turns.at(-1)?.state === 'working';

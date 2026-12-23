@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { BULLET, blocksOf } from './markdown';
-import { speech, wordsOf } from './talk';
+import { speech, wordsOf } from './speech';
 
 /** Shows what an agent wrote. */
 export function Prose({ text, saidFrom }: { text: string; /** Someone says it, so it comes word by word, after this many milliseconds. */ saidFrom?: number }) {

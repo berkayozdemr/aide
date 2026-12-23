@@ -8,7 +8,7 @@ import { ARRIVE_MS, calm } from './motion';
 import { Prose } from './Prose';
 import { lineMs } from './reading';
 import { useStore, type State } from './store';
-import { linesOf, needsCode, type Line } from './talk';
+import { linesOf, needsCode, type Line } from './speech';
 import { lineNumbers } from './text';
 import { useTimeLeft } from './useTimeLeft';
 

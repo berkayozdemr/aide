@@ -8,7 +8,7 @@ import { knownLanguages, languageOf } from '../src/renderer/src/languages';
 import { toRanges } from '../src/renderer/src/Marked';
 import { lineMs, readingMs } from '../src/renderer/src/reading';
 import { blocksOf } from '../src/renderer/src/markdown';
-import { linesOf, portions, sayingMs, wordsOf } from '../src/renderer/src/talk';
+import { linesOf, portions, sayingMs, wordsOf } from '../src/renderer/src/speech';
 import { strokesFor, type Place, type Stretch } from '../src/renderer/src/rhythm';
 import { canFit, fits, placeFor, sideFor, startFor, type Spot } from '../src/renderer/src/placing';
 import { ancestorsOf, changedSpan, formatSize, movedLine, newLetters, tabHints } from '../src/renderer/src/text';

@@ -2,7 +2,7 @@ import type { Answer, FollowState, Step, Turn } from '@shared/follow';
 import { openFile, revealInTree } from './actions';
 import { calm } from './motion';
 import { useStore, type State } from './store';
-import { linesOf, needsCode, type Line } from './talk';
+import { linesOf, needsCode, type Line } from './speech';
 import { changedSpan, movedLine } from './text';
 
 /** Follows the agent: shows each step as it arrives, and lets it go ahead. */

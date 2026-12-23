@@ -106,7 +106,7 @@ A step has no panel of its own. Its explanation and Next float over the code, ne
 | `placing.ts` | Finds a place for it: beside the change, else below it, else in the corner |
 | `cloud.ts` | Moves it along with the code, and lets someone drag it |
 | `Hex.tsx`, `hex.png` | The wizard in the cloud, on the start screen and next to the question who the explanations are for |
-| `Talk.tsx`, `talk.ts` | What Hex says to someone who is new to coding, cut into parts of a sentence or two |
+| `Talk.tsx`, `speech.ts` | What Hex says to someone who is new to coding, cut into parts of a sentence or two |
 | `markdown.ts`, `Prose.tsx` | The bits of Markdown in what an agent writes |
 | `useTimeLeft.ts` | The time until the countdown is over, or until Hex goes on |
 | `FileTitle.tsx` | The name of the open file, above the code |
