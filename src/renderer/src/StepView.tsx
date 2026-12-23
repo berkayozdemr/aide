@@ -36,10 +36,10 @@ export function StepView({ id, change }: { id: string; change: StepText }) {
         if (selected) stay();
       },
       sight: sightOf(id),
-      onLook: (unseen) => setUnseen(id, unseen),
+      onLook: (unseen) => setUnseen(id, 'code', unseen),
     });
     editor.current = opened;
-    const unwatch = watch(opened.showMore);
+    const unwatch = watch('code', opened.showMore);
     return () => {
       unwatch();
       opened.leave();

@@ -109,11 +109,18 @@ const inside = ({ x, y }: { x: number; y: number }, stage: Size, cloud: Size) =>
   y: Math.max(node?.querySelector('.hex') ? LEAN : 0, Math.min(y, stage.height - cloud.height)),
 });
 
-/** How far down the stage code can be read. Someone who dragged the cloud away knows what is under it. */
-export function inSight(): number {
-  if (!node || awaiting) return Infinity;
+/** Between which heights on the stage the change is clear of the cloud. */
+export function clearRoom(): [from: number, to: number] {
+  if (!node || awaiting) return [0, Infinity];
   const [stage, cloud] = sizes();
-  return put ? stage.height : Math.max(CONTEXT, roomFor(stage, cloud, side));
+  let [from, to] = [0, roomFor(stage, cloud, side)];
+  if (put) {
+    const { x, y } = inside(put, stage, cloud);
+    const covers = !spot || (x < spot.right && x + cloud.width > spot.left);
+    const below = y + cloud.height;
+    [from, to] = !covers ? [0, stage.height] : y >= stage.height - below ? [0, y] : [below, stage.height];
+  }
+  return [from, Math.max(to, from + CONTEXT)];
 }
 
 /** How far down the stage the code that is being typed may get before the rest has to scroll up. */
@@ -131,11 +138,15 @@ export function startDrag(pointer: { button: number; target: EventTarget; curren
   const box = node.getBoundingClientRect();
   const stage = node.parentElement!.getBoundingClientRect();
   const [left, top] = [pointer.clientX - box.left + stage.left, pointer.clientY - box.top + stage.top];
+  let drags = false;
   const done = new AbortController();
   handle.setPointerCapture(pointer.pointerId);
   handle.addEventListener(
     'pointermove',
     (event) => {
+      // A hand is never quite still during a click.
+      drags ||= Math.hypot(event.clientX - pointer.clientX, event.clientY - pointer.clientY) >= 4;
+      if (!drags) return;
       put = { x: event.clientX - left, y: event.clientY - top };
       place();
     },

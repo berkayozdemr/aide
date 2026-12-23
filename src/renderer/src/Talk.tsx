@@ -1,7 +1,7 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { Step } from '@shared/follow';
 import { startDrag } from './cloud';
-import { goOn, openCloud, sayAgain, sayNext } from './follow';
+import { goOn, openCloud, sayAgain, sayNext, sightOf, WARNING } from './follow';
 import { Icon } from './icons';
 import { keys } from './keys';
 import { ARRIVE_MS, calm } from './motion';
@@ -10,7 +10,7 @@ import { lineMs } from './reading';
 import { useStore, type State } from './store';
 import { lastWords, linesOf, needsCode, type Line } from './speech';
 import { lineNumbers } from './text';
-import { useCommandSight } from './useCommandSight';
+import { useCloudSight } from './useCloudSight';
 import { useTimeLeft } from './useTimeLeft';
 
 /** The name of a new file has the screen to itself first, and then Hex begins. */
@@ -30,7 +30,11 @@ export function Talk({ step, count, foot }: { step: Step; count: number; foot?: 
     if (now.current) now.current.scrollTop = 0;
   }, [at]);
   const text = foot && at === lines.length - 1 ? last : (line?.text ?? '');
-  useCommandSight(step, now, step.command && text.includes(step.command) ? `${at} ${!!foot}` : null);
+  useCloudSight(step, now, step.command && text.includes(step.command) ? `${at} ${!!foot}` : null);
+  const warned = at >= lines.findLastIndex(({ about }) => about === 'check');
+  useEffect(() => {
+    if (step.check && warned) sightOf(step.id).end(WARNING);
+  }, [step.id, step.check, warned]);
   if (!line) return null;
   return (
     <div className="talk">

@@ -142,7 +142,7 @@ the pace of someone typing, so the colors are right from the first letter. Stopp
 | `stepEditor.ts` | Shows a step with its new and removed lines, and keeps the caret in sight |
 | `motion.ts` | Page changes, slides, scrolling and names that fly in. `cloud.ts` moves the cloud, and `styles.css` has the rest |
 
-- Next only approves a change that was on screen in full. Until then the button says "More below" or "More above" and goes there. `sight.ts` keeps track of what was on screen, and `useCommandSight.ts` does the same for a long command. The countdown takes the same way, with five seconds for each part.
+- Next only approves a change that was on screen in full. Until then the button says "More below" or "More above" and goes there. `sight.ts` keeps track of what was on screen, and `useCloudSight.ts` does the same for a long command and for a warning. The countdown takes the same way, with five seconds for each part.
 - Holding the keys down doesn't count as a second press.
 - Brackets and quotes open as a pair and get filled in, as in most editors. Enter between two brackets moves the closing one to its own line, and the caret passes it when the block is done.
 - In a fast-forward, changes are typed one after another, five times as fast, and faster still when Claude Code gets ahead.

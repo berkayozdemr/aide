@@ -34,9 +34,6 @@ let deafUntil = 0;
 /** After Hex is done, Next takes the place of his button. Someone can still be pressing that one in a steady rhythm. */
 const TAKE_OVER_MS = 1000;
 
-/** What a warning keeps free to the edge of the cloud. Less than this doesn't hide any of its words. */
-const WARNING_EDGE = 8;
-
 /** Next starts to work after a moment without a press, and is pale until then. */
 function holdNext(): void {
   deafUntil = performance.now() + TAKE_OVER_MS;
@@ -140,7 +137,9 @@ export async function showStep(id: string, bySelf = false): Promise<void> {
   // Code takes a moment to get on screen.
   cameAt = performance.now();
   shownAt = text ? Infinity : cameAt;
-  set({ step: { id, text, typing, arrives, unseen: null, looks: 0 }, selected: null, target: null });
+  // The same step again still has the same to see.
+  const unseen = get().step?.id === id ? get().step!.unseen : { code: null, cloud: null };
+  set({ step: { id, text, typing, arrives, unseen, looks: 0 }, selected: null, target: null });
   if (lineNow(get())) deafUntil = cameAt + SETTLE_MS;
   // Someone who looks back wants to read it.
   else if (!bySelf && step?.status !== 'waiting') openCloud();
@@ -229,40 +228,49 @@ export function sightOf(id: string): Sight {
   return sights.get(id)!;
 }
 
-export function setUnseen(id: string, unseen: Unseen): void {
+/** A warning, in the cloud and among what was on screen. */
+export const WARNING = 'check';
+
+type Place = 'code' | 'cloud';
+
+export function setUnseen(id: string, place: Place, unseen: Unseen): void {
   const { step } = get();
-  if (step?.id === id && step.unseen !== unseen) set({ step: { ...step, unseen } });
+  if (step?.id === id && step.unseen[place] !== unseen) set({ step: { ...step, unseen: { ...step.unseen, [place]: unseen } } });
 }
 
-/** Scrolls to a part of the step that wasn't on screen yet. Whatever shows the step knows how. */
-let showMore: (() => void) | undefined;
-export function watch(show: () => void): () => void {
-  showMore = show;
+/** Where to go on reading. The code comes first. */
+export const unseenOf = ({ unseen }: NonNullable<State['step']>): Unseen => unseen.code ?? unseen.cloud;
+
+/** They scroll to what wasn't on screen yet, or only to one thing of that. */
+const scrolls: { [place in Place]?: (only?: string) => void } = {};
+export function watch(place: Place, scroll: (only?: string) => void): () => void {
+  scrolls[place] = scroll;
   return () => {
-    if (showMore === show) showMore = undefined;
+    if (scrolls[place] === scroll) delete scrolls[place];
   };
 }
 
 /** Takes the reader on to what they haven't seen. That approves nothing, so it never has to wait, but Next then does. */
 function lookOn(): void {
-  if (showMore) showMore();
+  const scroll = get().step?.unseen.code ? scrolls.code : scrolls.cloud;
+  if (scroll) scroll();
   // The cloud has all of a command, also when Hex is at another line.
   else openCloud();
   holdNext();
 }
 
-/** Scrolls to the warning, or to the rest of it, when it is further down in the cloud. Returns whether it was. */
-function bringWarning(): boolean {
-  const warning = document.querySelector('.cloud-body > .check');
-  const body = warning?.parentElement;
-  if (!warning || !body) return false;
-  const [text, room] = [warning.getBoundingClientRect(), body.getBoundingClientRect()];
-  const hidden = Math.min(text.bottom - room.bottom, body.scrollHeight - body.clientHeight - body.scrollTop);
-  if (hidden < WARNING_EDGE) return false;
-  // A long one comes in pieces, from its start.
-  const top = Math.min(hidden + WARNING_EDGE, Math.max(text.top - WARNING_EDGE - room.top, room.height * 0.8));
-  body.scrollBy({ top, behavior: calm() ? 'auto' : 'smooth' });
-  holdNext();
+/** Takes the reader to the warning, or to the next part of it. Returns false when they have seen all of it. */
+function bringWarning(step: Step): boolean {
+  if (!step.check || sightOf(step.id).saw(WARNING)) return false;
+  if (hasBubble(get())) {
+    const said = get().talks[step.id]?.at ?? 0;
+    const at = linesOf(step).findIndex(({ about }, index) => about === 'check' && index > said);
+    if (at === -1) openCloud();
+    else setTalk(step.id, { at });
+  } else {
+    scrolls.cloud?.(WARNING);
+    holdNext();
+  }
   return true;
 }
 
@@ -276,8 +284,8 @@ export function goOn(): void {
   if (lineNow(get())) return early ? undefined : sayNext();
   // To see all of it approves nothing, so that never has to wait.
   if (step.typing) finishTyping();
-  else if (step.unseen) return lookOn();
-  else if (!early && performance.now() - shownAt > SETTLE_MS) return bringWarning() ? undefined : aide.nextStep(waiting.id, true);
+  else if (unseenOf(step)) return lookOn();
+  else if (!early && performance.now() - shownAt > SETTLE_MS) return bringWarning(waiting) ? undefined : aide.nextStep(waiting.id, true);
   if (early && get().talks[waiting.id]?.over === 'told') holdNext();
 }
 
@@ -350,25 +358,18 @@ export function openCloud(asks = false): void {
   if (asks) focusOn('#step-question');
 }
 
-/** Where the warning is that he hasn't come to yet, or the next part of a long one. */
-function warningAhead(): number | undefined {
-  const [step, line] = [toldStep(get()), lineNow(get())];
-  const at = step && line ? linesOf(step).findIndex(({ about }, index) => about === 'check' && index > line.at) : -1;
-  return at < 0 ? undefined : at;
-}
-
-/** Someone doesn't wait for the rest. A warning stays on screen, also when it is late. */
+/** Someone doesn't wait for the rest. */
 function endTalk(): void {
   const { step } = get();
   const line = lineNow(get());
-  if (step && line) setTalk(step.id, { at: warningAhead() ?? line.at, over: 'told' });
+  if (step && line) setTalk(step.id, { at: line.at, over: 'told' });
 }
 
 /** The countdown is over. The step only goes ahead if it is still the one on screen, and otherwise the rest of it gets some time too. */
 export function timeIsUp(id: string): void {
   const { follow, step } = get();
   if (waitingStep(follow)?.id !== id || step?.id !== id || step.typing || performance.now() - shownAt <= SETTLE_MS) return;
-  if (!step.unseen) return aide.nextStep(id, false);
+  if (!unseenOf(step)) return aide.nextStep(id, false);
   set({ step: { ...step, looks: step.looks + 1 } });
   lookOn();
 }
@@ -394,9 +395,7 @@ function canPass(waiting: Step): boolean {
   // The next step comes up in the same place, and a second press isn't meant for that one.
   if (performance.now() - cameAt < SETTLE_MS) return false;
   finishTyping();
-  const at = warningAhead();
-  if (at !== undefined) setTalk(waiting.id, { at });
-  if (at !== undefined || bringWarning()) {
+  if (bringWarning(waiting)) {
     cameAt = performance.now();
     return false;
   }

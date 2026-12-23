@@ -83,8 +83,8 @@ export interface State {
     typing: boolean;
     /** The agent moved on to another file with it, so the file's name comes first. */
     arrives: boolean;
-    /** Where the part of it is that wasn't on screen yet. */
-    unseen: Unseen;
+    /** Where the part of it is that wasn't on screen yet, in the code and in the cloud. */
+    unseen: { code: Unseen; cloud: Unseen };
     /** How many times the countdown went on to such a part. */
     looks: number;
   } | null;

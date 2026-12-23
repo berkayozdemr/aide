@@ -9,9 +9,36 @@ const PAGE_LETTERS = 60;
 
 const kindOf = (line: string): Block[0] => (/^\s*#+\s/.test(line) ? 'heading' : BULLET.test(line) ? 'list' : /^\s*\|/.test(line) ? 'table' : 'text');
 
+const FENCE = /^[ \t]*(`{3,})/;
+
 export function blocksOf(text: string): Block[] {
-  // Every second part sits between code fences. An answer that is still coming in may not have closed its last one.
-  return text.split(/^[ \t]*```.*$/m).flatMap((part, index): Block[] => (index % 2 === 1 ? [['code', part.replace(/^\r?\n|\r?\n[ \t]*$/g, '').split('\n')]] : wordsIn(part)));
+  const blocks: Block[] = [];
+  let words: string[] = [];
+  let code: { fence: string; lines: string[] } | undefined;
+  const add = () => {
+    if (code) blocks.push(['code', code.lines.length > 0 ? code.lines : ['']]);
+    else blocks.push(...wordsIn(words.join('\n')));
+    [code, words] = [undefined, []];
+  };
+  for (const line of text.split('\n')) {
+    const fence = FENCE.exec(line)?.[1];
+    // Code can have fences of its own, and then the ones around it are longer.
+    if (!fence || (code && fence.length < code.fence.length)) (code?.lines ?? words).push(line);
+    else if (code) add();
+    else {
+      add();
+      code = { fence, lines: [] };
+    }
+  }
+  // An answer that is still coming in may not have closed its last one.
+  add();
+  return blocks;
+}
+
+/** Puts a text between fences that are longer than any in it. */
+export function fenced(text: string): string {
+  const fence = '`'.repeat(Math.max(2, ...text.split('\n').map((line) => FENCE.exec(line)?.[1]!.length ?? 0)) + 1);
+  return `${fence}\n${text}\n${fence}`;
 }
 
 function wordsIn(text: string): Block[] {

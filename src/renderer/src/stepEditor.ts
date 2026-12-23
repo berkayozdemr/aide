@@ -1,5 +1,5 @@
 import type { StepText } from '@shared/follow';
-import { fit, followChange, inSight, lowestCaret, place } from './cloud';
+import { clearRoom, fit, followChange, lowestCaret, place } from './cloud';
 import { createText, readerOptions, scrollTopOf, viewOptions } from './documents';
 import { ensureLanguage } from './highlight';
 import { languageOf } from './languages';
@@ -40,6 +40,8 @@ interface Options {
 const WRAPPED = { wordWrap: 'on' } as const;
 /** Comparing takes a few milliseconds. If it ever takes longer, the code shows up without its marks at first. */
 const LONGEST_COMPARE_MS = 1_500;
+/** After this, all of the file counts as changed. */
+const MOST_COMPARE_MS = 10_000;
 /** The same goes for the colors, the first time a language is needed. */
 const LONGEST_COLORS_MS = 500;
 const FADE_MS = 180;
@@ -89,6 +91,11 @@ export function openStepEditor(container: HTMLElement, change: StepText, { creat
   let ready = false;
   let gone = false;
   let stopScroll = () => {};
+  /** The code scrolls by itself, too fast to read it. */
+  let moving = false;
+  let overdue = false;
+  /** Nobody knows yet what changed. */
+  const isComparing = () => !created && !overdue && !editor.getLineChanges();
 
   // Keeps the change in sight, also in a window that gets smaller, until someone starts to look around. Picking a line to ask about isn't that.
   let looking = false;
@@ -112,7 +119,16 @@ export function openStepEditor(container: HTMLElement, change: StepText, { creat
     if (looking) return;
     const start = code.getScrollTop();
     if (!smooth) return code.setScrollTop(top, monaco.editor.ScrollType.Immediate);
-    stopScroll = ease(420, (progress) => code.setScrollTop(start + (top - start) * progress, monaco.editor.ScrollType.Immediate));
+    moving = true;
+    const stop = ease(420, (progress) => {
+      moving = progress < 1;
+      code.setScrollTop(start + (top - start) * progress, monaco.editor.ScrollType.Immediate);
+      if (!moving) look();
+    });
+    stopScroll = () => {
+      stop();
+      moving = false;
+    };
   };
   /** While code is typed, keeps the caret in sight and out from under the cloud. */
   const keepUp = (line: number) => {
@@ -124,19 +140,31 @@ export function openStepEditor(container: HTMLElement, change: StepText, { creat
     else if (top < start) scrollTo(Math.max(0, top - lowest / 2), true);
   };
 
-  const changes = (): Change[] => (created ? [allOf(code.getModel()!)] : (editor.getLineChanges()?.map(toChange) ?? []));
+  const changes = (): Change[] => {
+    const found = created ? null : editor.getLineChanges();
+    return found?.map(toChange) ?? (created || overdue ? [allOf(code.getModel()!)] : []);
+  };
   /** Notices what is on screen now, of the change or of what is typed so far. */
   const look = () => {
     // Before the typing starts, the code is there but nobody sees it.
     if (!ready || gone || play) return;
-    const parts = changes().flatMap((one, index) =>
-      !typing || index < caretChange ? partsOf(code, one, index) : index === caretChange ? partsOf(code, one, index).filter((part) => part.last < caretLine) : [],
-    );
-    const top = code.getScrollTop();
-    sight.look(parts, top, top + Math.min(inSight(), code.getLayoutInfo().height));
-    if (typing) return;
+    if (isComparing()) return onLook('below');
+    const parts = changes().flatMap((one, index) => partsOf(code, one, index));
+    const [top, bottom] = room();
+    if (typing) {
+      // Someone watches the new lines appear, also while the code scrolls, but the old ones just rush by then.
+      const isThere = ({ change, last }: ChangePart) => (change < caretChange || (change === caretChange && last < caretLine)) && !(moving && last === 0);
+      return sight.look(parts.filter(isThere), top, bottom);
+    }
+    if (!moving) sight.look(parts, top, bottom);
     const next = sight.next(parts);
     onLook(next === undefined ? null : next < top ? 'above' : 'below');
+  };
+  /** The part of the code that is in sight now, clear of the cloud. */
+  const room = (): [top: number, bottom: number] => {
+    const [from, to] = clearRoom();
+    const top = code.getScrollTop();
+    return [top + from, top + Math.min(to, code.getLayoutInfo().height)];
   };
   let spot: Spot | null = null;
   let first = 1;
@@ -178,6 +206,7 @@ export function openStepEditor(container: HTMLElement, change: StepText, { creat
     setTimeout(() => covered.forEach((remove) => remove()), FADE_MS);
   };
   let patience: ReturnType<typeof setTimeout> | undefined;
+  let giveUp: ReturnType<typeof setTimeout> | undefined;
   // With the colors at hand, old code has them from the start instead of a moment later.
   const colors = ensureLanguage(languageOf(change.path));
   void Promise.race([colors, new Promise((done) => setTimeout(done, LONGEST_COLORS_MS))]).then(() => {
@@ -187,6 +216,10 @@ export function openStepEditor(container: HTMLElement, change: StepText, { creat
     if (original.getLineCount() <= MOST_LINES_COLORED) void monaco.editor.colorizeModelLine(original, original.getLineCount());
     editor.setModel({ original, modified });
     patience = setTimeout(appear, LONGEST_COMPARE_MS);
+    giveUp = setTimeout(() => {
+      overdue = true;
+      look();
+    }, MOST_COMPARE_MS);
   });
   const compared = editor.onDidUpdateDiff(() => {
     if (!ready) return appear();
@@ -219,6 +252,7 @@ export function openStepEditor(container: HTMLElement, change: StepText, { creat
     gone = true;
     leaving.delete(dispose);
     clearTimeout(patience);
+    clearTimeout(giveUp);
     stopScroll();
     letGo();
     for (const one of [compared, resized, grown, scrolled, picked, editor, ...texts]) one.dispose();
@@ -244,12 +278,7 @@ export function openStepEditor(container: HTMLElement, change: StepText, { creat
             [caretLine, caretChange] = [line, index];
             look();
           },
-          onDone: () => {
-            // The code scrolls a bit later than it is typed, but all of it went by. Old lines can be too many for that.
-            const room = Math.min(inSight(), code.getLayoutInfo().height);
-            if (!looking) sight.end(typed.flatMap((one, index) => partsOf(code, one, index)).filter(({ top, bottom }) => bottom - top <= room));
-            onDone();
-          },
+          onDone,
         });
       };
       begin();
@@ -257,7 +286,7 @@ export function openStepEditor(container: HTMLElement, change: StepText, { creat
     showAll() {
       play = undefined;
       delete layer.dataset['typing'];
-      if (!typist) return;
+      if (!typist) return look();
       // When lines show up again, the editor keeps the first line in place and not the old ones above it.
       const top = code.getScrollTop();
       typist.stop();
@@ -269,12 +298,13 @@ export function openStepEditor(container: HTMLElement, change: StepText, { creat
     showMore() {
       const parts = changes().flatMap((one, index) => partsOf(code, one, index));
       const next = sight.next(parts);
-      if (next === undefined) return look();
-      const before = code.getScrollTop();
-      const top = Math.max(0, next - Math.min(CONTEXT, inSight() / 4));
+      if (next === undefined || isComparing()) return look();
+      const [now, height] = [code.getScrollTop(), room()[1] - room()[0]];
+      const wanted = now + next - room()[0] - Math.min(CONTEXT, height / 4);
+      const top = Math.max(0, Math.min(wanted, code.getScrollHeight() - code.getLayoutInfo().height));
       // There is no way to get there, and nobody should be stuck.
-      if (Math.abs(Math.min(top, code.getScrollHeight() - code.getLayoutInfo().height) - before) < 1) {
-        sight.end(parts);
+      if (Math.abs(top - now) < 1) {
+        sight.look(parts, next, next + height);
         return look();
       }
       looking = false;
@@ -324,16 +354,23 @@ const topOf = (code: monaco.editor.ICodeEditor, line: number) =>
 const bottomOf = (code: monaco.editor.ICodeEditor & { getBottomForLineNumber(line: number, withOldLines?: boolean): number }, line: number) =>
   code.getBottomForLineNumber(line, true);
 
+interface ChangePart extends Part {
+  /** Which change it belongs to. */
+  change: number;
+  /** Its last line, or 0 for old lines. */
+  last: number;
+}
+
 /** The old lines of a change, and each of its new ones. */
-function partsOf(code: monaco.editor.ICodeEditor, { from, to, removed }: Change, index: number): (Part & { last: number })[] {
-  const parts: (Part & { last: number })[] = [];
+function partsOf(code: monaco.editor.ICodeEditor, { from, to, removed }: Change, change: number): ChangePart[] {
+  const parts: ChangePart[] = [];
   // Old lines are drawn right above the line that comes next.
   const next = from <= code.getModel()!.getLineCount() ? code.getTopForLineNumber(from) : code.getContentHeight();
-  if (removed > 0) parts.push({ key: `old ${index}`, top: topOf(code, from), bottom: next, last: 0 });
+  if (removed > 0) parts.push({ key: `old ${change}`, change, top: topOf(code, from), bottom: next, last: 0 });
   const size = Math.ceil((to - from + 1) / MOST_PARTS);
   for (let line = from; line <= to; line += size) {
     const last = Math.min(to, line + size - 1);
-    parts.push({ key: `${line}`, top: code.getTopForLineNumber(line), bottom: code.getBottomForLineNumber(last), last });
+    parts.push({ key: `${line}`, change, top: code.getTopForLineNumber(line), bottom: code.getBottomForLineNumber(last), last });
   }
   return parts;
 }

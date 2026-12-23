@@ -1,5 +1,5 @@
 import type { Step } from '@shared/follow';
-import { blocksOf } from './markdown';
+import { blocksOf, fenced } from './markdown';
 import { describe, readLessons, readNote } from './note';
 import { lettersIn, SIGN } from './reading';
 
@@ -32,7 +32,7 @@ export function lastWords(step: Step): string {
   return step.command && !last.includes(step.command.trim()) ? last + commandOf(step) : last;
 }
 
-const commandOf = ({ command }: Step) => (command ? `\n\`\`\`\n${command}\n\`\`\`` : '');
+const commandOf = ({ command }: Step) => (command ? `\n${fenced(command)}` : '');
 
 /** Whether a line is about the code itself. Then all of that has to be on screen. */
 export const needsCode = (line: Line | undefined) => !line || line.about === 'check' || line.about === 'lesson';
@@ -60,7 +60,7 @@ export function portions(text: string): string[] {
       else evenly(sentencesIn(words)).forEach(add);
     } else if (kind === 'list' && lettersIn(words) > MOST_LIST_LETTERS) for (const item of lines) add(item.replace(/^[-*•]\s+/, ''));
     else {
-      const block = kind === 'code' ? `\`\`\`\n${words}\n\`\`\`` : words;
+      const block = kind === 'code' ? fenced(words) : words;
       // It stays with the sentence before it.
       if (before.length > 0 || parts.length === 0) add(block);
       else parts.at(-1)!.push(block);

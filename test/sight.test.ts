@@ -26,9 +26,11 @@ describe('what was on screen', () => {
     const sight = new Sight();
     sight.look(parts, 0, 60);
     sight.look(parts, 120, 220);
-    // The longer end counts, and what is before it has to come by again.
-    expect(sight.next(parts)).toBe(20);
-    sight.look(parts, 20, 130);
+    expect(sight.next(parts)).toBe(60);
+    sight.look(parts, 180, 200);
+    sight.look(parts, 60, 100);
+    expect(sight.next(parts)).toBe(100);
+    sight.look(parts, 99, 121);
     expect(sight.next(parts)).toBe(500);
   });
   it('stays when the text wraps in another way', () => {
@@ -36,7 +38,8 @@ describe('what was on screen', () => {
     sight.look(parts, 0, 220);
     const wrapped = parts.map((part) => ({ ...part, top: part.top * 2, bottom: part.bottom * 2 }));
     expect(sight.next(wrapped)).toBe(1000);
-    sight.end(wrapped);
+    expect(sight.saw('c')).toBe(false);
+    sight.end('c');
     expect(sight.next(parts)).toBeUndefined();
   });
 });
@@ -53,7 +56,7 @@ let command: (name: string) => Promise<void>;
 
 const button = (name: RegExp | string) => page.locator('.cloud').getByRole('button', { name });
 const next = () => button(/^Next/);
-const more = () => button(/^More below/);
+const more = () => button(/^More (above|below)/);
 const showAll = () => button(/^Show it all/);
 const skip = () => button('Skip');
 /** Whether a line with this text is in the window. */
@@ -65,6 +68,13 @@ const isOnScreen = (text: string) =>
       return line.textContent!.replaceAll('\u00a0', ' ').includes(text) && top > stage.top - 1 && bottom < stage.bottom + 1;
     });
   }, text);
+/** The lines that go away and that can be read now, clear of the cloud. */
+const oldLinesOnScreen = () =>
+  page.locator('.step-code[data-ready] .modified .view-zones .line-delete .view-line').evaluateAll((lines) => {
+    const [stage, cloud] = ['.stage', '.cloud'].map((one) => document.querySelector(one)!.getBoundingClientRect());
+    const isThere = ({ top, bottom, right }: DOMRect) => top > stage!.top - 1 && bottom < stage!.bottom + 1 && (right < cloud!.left || bottom < cloud!.top + 1 || top > cloud!.bottom - 1);
+    return lines.filter((line) => isThere(line.firstElementChild!.getBoundingClientRect())).map((line) => line.textContent!.replaceAll('\u00a0', ' '));
+  });
 /** Long enough that a press isn't taken for one that was meant for something else. */
 const settle = () => page.waitForTimeout(1100);
 /** Presses until Next is what comes next, and counts. */
@@ -147,17 +157,76 @@ it('finds a second place far down in the file, also when someone scrolls there',
   await skip().click();
   await showAll().click();
   await more().waitFor();
+  // The first place has to come to rest before it counts.
+  await settle();
   const stage = (await page.locator('.stage').boundingBox())!;
   await page.mouse.move(stage.x + 80, stage.y + 100);
-  for (let i = 0; i < 80 && !(await isOnScreen('secondB')); i++) {
+  for (let i = 0; i < 80 && !(await next().count()); i++) {
     await page.mouse.wheel(0, 100);
-    await page.waitForTimeout(20);
+    // Whatever goes by between two frames was never on screen.
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   }
-  await next().waitFor();
   await settle();
   await next().click();
   expect(await again.decision).toBe('allow');
 }, 30_000);
+
+it('stops at each page of old code that goes away', async () => {
+  for (const [kept, file] of [[0, 'gone.ts'], [30, 'less.ts']] as const) {
+    writeFileSync(join(project, file), `${values(130).join('\n')}\n`);
+    // The first time, a change this long is sent back for smaller steps.
+    await claude.write(file, values(kept).join('\n'));
+    const step = await claude.write(file, values(kept).join('\n'));
+    await skip().click();
+    await page.locator('.step-code[data-typing]').waitFor();
+    await page.locator('.step-code:not([data-typing])').waitFor({ timeout: 15_000 });
+    const seen = new Set<string>();
+    let pages = 0;
+    for (const line of await oldLinesOnScreen()) seen.add(line);
+    for (; (await more().count()) && pages < 20; pages++) {
+      await command('next-step');
+      await page.waitForTimeout(550);
+      for (const line of await oldLinesOnScreen()) seen.add(line);
+    }
+    expect(pages).toBeGreaterThan(2);
+    expect([...values(130).slice(kept)].filter((line) => !seen.has(line))).toEqual([]);
+    await settle();
+    await next().click();
+    expect(await step.decision).toBe('allow');
+  }
+}, 60_000);
+
+it('shows a change that is too long to be typed', async () => {
+  const wide = (count: number) => values(count).map((line) => `${line} // ${'word '.repeat(12)}`);
+  await claude.write('wide.ts', wide(600).join('\n'));
+  const step = await claude.write('wide.ts', wide(600).join('\n'));
+  await skip().click();
+  await page.locator('.step-code:not([data-typing])').waitFor();
+  await more().waitFor();
+  await settle();
+  await command('next-step');
+  await page.waitForTimeout(600);
+  expect(step.waiting()).toBe(true);
+  expect(await more().count()).toBe(1);
+  await command('forward-step');
+  expect(await step.decision).toBe('allow');
+}, 30_000);
+
+it('keeps what is under the cloud for later, also after a click on it that slips', async () => {
+  const step = await claude.write('wide-lines.ts', `${Array.from({ length: 45 }, (_, i) => `export const text${i + 1} = '${'a word '.repeat(18)}';`).join('\n')}\n`);
+  await skip().click();
+  await showAll().click();
+  await more().waitFor();
+  const top = (await page.locator('.cloud-top').boundingBox())!;
+  await page.mouse.move(top.x + 100, top.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(top.x + 101, top.y + 12);
+  await page.mouse.up();
+  await page.waitForTimeout(200);
+  expect(await more().count()).toBe(1);
+  await command('forward-step');
+  await step.decision;
+}, 20_000);
 
 it('shows all of a long command first', async () => {
   const step = await claude.run(`cat > notes.md <<'EOF'\n${Array.from({ length: 80 }, (_, i) => `Line ${i + 1} of the notes`).join('\n')}\nEOF\nrm -rf src`);
@@ -172,6 +241,27 @@ it('shows all of a long command first', async () => {
   expect(await step.decision).toBeUndefined();
 }, 20_000);
 
+it('shows all of a command that has code of its own in it, also after a click on it in the list', async () => {
+  const text = Array.from({ length: 90 }, (_, i) => (i % 30 === 10 ? '```bash' : i % 30 === 20 ? '```' : `Line ${i + 1}`));
+  const step = await claude.run(`cat > guide.md <<'EOF'\n${text.join('\n')}\nEOF\nrm -rf old`);
+  // Hex has more than one line about it.
+  for (let i = 0; i < 6 && !(await more().count()); i++) {
+    await command('next-step');
+    await page.waitForTimeout(500);
+  }
+  await command('toggle-steps');
+  await page.locator('.steps .step-title').last().click();
+  await settle();
+  expect(await more().count()).toBe(1);
+  await command('toggle-steps');
+  expect(await lookOn()).toBeGreaterThan(2);
+  const [end, body] = await Promise.all(['.line.now pre', '.line.now'].map(async (one) => (await page.locator(one).last().boundingBox())!));
+  expect(end!.y + end!.height).toBeLessThanOrEqual(body!.y + body!.height + 1);
+  await settle();
+  await command('next-step');
+  expect(await step.decision).toBeUndefined();
+}, 40_000);
+
 it('lets the countdown go on to the rest too', async () => {
   await command('toggle-countdown');
   const step = await claude.write('timed.ts', `${values(50).join('\n')}\n`);
@@ -185,7 +275,11 @@ it('lets the countdown go on to the rest too', async () => {
     const nextFrame = requestAnimationFrame.bind(window);
     window.requestAnimationFrame = (paint) => nextFrame((time) => paint(time * 8));
   });
+  // Nobody reads behind a dialog, so it doesn't run then.
+  await command('quick-open');
+  await page.waitForTimeout(4000);
   expect(await isOnScreen('value50')).toBe(false);
+  await command('quick-open');
   await expect.poll(() => isOnScreen('value50'), { timeout: 15_000 }).toBe(true);
   expect(step.waiting()).toBe(true);
   expect(await step.decision).toBe('allow');

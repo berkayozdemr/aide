@@ -8,7 +8,7 @@ import { rankFiles } from '../src/renderer/src/fuzzy';
 import { knownLanguages, languageOf } from '../src/renderer/src/languages';
 import { toRanges } from '../src/renderer/src/Marked';
 import { lineMs, readingMs } from '../src/renderer/src/reading';
-import { blocksOf } from '../src/renderer/src/markdown';
+import { blocksOf, fenced } from '../src/renderer/src/markdown';
 import { linesOf, portions, sayingMs, wordsOf } from '../src/renderer/src/speech';
 import { strokesFor, type Place, type Stretch } from '../src/renderer/src/rhythm';
 import { canFit, fits, placeFor, sideFor, startFor, type Spot } from '../src/renderer/src/placing';
@@ -387,6 +387,11 @@ describe('Markdown in notes', () => {
       ['list', [`- ${long} out of room`, '- short and on']],
       ['text', ['The end']],
     ]);
+  });
+  it('keeps code with fences of its own in one piece', () => {
+    const code = 'cat > a.md <<EOF\n```bash\nnpm test\n```\nEOF\nrm -rf old';
+    expect(blocksOf(`Before\n${fenced(code)}\nAfter`)).toEqual([['text', ['Before']], ['code', code.split('\n')], ['text', ['After']]]);
+    expect(fenced('ls')).toBe('```\nls\n```');
   });
 });
 
