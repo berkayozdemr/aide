@@ -8,7 +8,7 @@ export function standIn(home: string, cwd: string, permission_mode = 'default') 
   let prompt = '';
   const report = (event: string, fields: object = {}) => {
     const hook: string = JSON.parse(readFileSync(join(home, '.claude/settings.json'), 'utf8')).hooks.PreToolUse[0].hooks[0].command;
-    const child = spawn('sh', ['-c', hook], { env: { ...process.env, HOME: home } });
+    const child = spawn('sh', ['-c', hook], { env: { ...process.env, HOME: home }, detached: true });
     let output = '';
     let settled = false;
     child.stdout.on('data', (chunk) => (output += chunk));
@@ -19,7 +19,9 @@ export function standIn(home: string, cwd: string, permission_mode = 'default') 
     const decision = new Promise<string | undefined>((done) =>
       child.on('close', () => ((settled = true), done(output ? JSON.parse(output).hookSpecificOutput?.permissionDecision : undefined))),
     );
-    return { decision, waiting: () => !settled };
+    /** Someone pressed Esc in Claude Code. */
+    const interrupt = () => process.kill(-child.pid!, 'SIGKILL');
+    return { decision, waiting: () => !settled, interrupt };
   };
   const use = async (tool_name: string, tool_input: object, note = 'What: This changes something.\nWhy: We do this because it is needed.', more: object = {}) => {
     await report('MessageDisplay', { message_id: `m${++calls}`, index: 0, delta: note }).decision;

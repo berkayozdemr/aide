@@ -78,6 +78,7 @@ export class Follower {
   private readonly turns: Turn[] = [];
   private added = 0;
   private readonly details = new Map<string, Details>();
+  private closed = false;
   /** Files that were already sent back once, so an edit that can't be split still gets through. */
   private readonly sentBack = new Set<string>();
 
@@ -122,6 +123,7 @@ export class Follower {
 
   /** Lets go of everything, when the project closes. Nobody pressed Next, so nothing is approved. */
   close(): void {
+    this.closed = true;
     for (const step of this.steps()) this.release(step, LET_CLAUDE_CODE_ASK);
   }
 
@@ -213,6 +215,8 @@ export class Follower {
     const changes = step.kind === 'edit' || (step.kind === 'command' && (!!extras?.size || changesProject(tool, input, this.root, event.cwd)));
     const { forward } = this.turnOf(conversation);
     const pauses = !forward && changes && event.permission_mode !== 'plan' && !gone.aborted;
+    // The project closed while the note was looked up, so nobody can press Next any more.
+    if (pauses && this.closed) return LET_CLAUDE_CODE_ASK;
     if (step.kind === 'edit') {
       if (step.note) conversation.asked.delete(helper);
       else if (pauses && !conversation.asked.has(helper)) {

@@ -1,5 +1,6 @@
 import { statSync } from 'node:fs';
 import { readFile, realpath, stat } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { extname, join, resolve } from 'node:path';
 import {
   app,
@@ -17,7 +18,7 @@ import {
 import type { ProjectInfo, ProjectSettings, SearchOptions } from '@shared/api';
 import type { Question } from '@shared/follow';
 import { Asker, writePrompt } from './ask';
-import { isConnected, setConnected, socketPath } from './claudeSettings';
+import { isConnected, refreshHooks, setConnected, socketPath } from './claudeSettings';
 import { Follower, FollowHub } from './follower';
 import { listenForHooks } from './hookServer';
 import { removeAllExtras } from './lessons';
@@ -56,8 +57,10 @@ protocol.registerSchemesAsPrivileged([
   { scheme: 'aide-file', privileges: { standard: true, secure: true } },
 ]);
 
+/** Another build can be put where the last one was. Inside a package, Electron makes up when files changed, so this asks about the package itself. */
+const packedAt = () => (createRequire(import.meta.url)('original-fs') as typeof import('node:fs')).statSync(app.getAppPath()).mtimeMs;
 /** A build in development is always a new one. */
-const BUILD = app.isPackaged ? process.execPath : `${DEV_URL ? process.pid : statSync(import.meta.filename).mtimeMs} ${import.meta.filename}`;
+const BUILD = app.isPackaged ? `${packedAt()} ${process.execPath}` : `${DEV_URL ? process.pid : statSync(import.meta.filename).mtimeMs} ${import.meta.filename}`;
 
 /** What each window has open, by its web contents id. */
 const sessions = new Map<number, { project: Project; searcher: Searcher; follower: Follower; asker: Asker }>();
@@ -80,20 +83,26 @@ function closeSession(id: number): void {
   sessions.delete(id);
 }
 
-const waitsIn = (window: BrowserWindow) => sessions.get(window.webContents.id)?.follower.waits ?? false;
-/** Windows that someone is being asked about. */
-const asking = new Set<BrowserWindow>();
+const waitsIn = (window: BrowserWindow) => !window.isDestroyed() && !!sessions.get(window.webContents.id)?.follower.waits;
+/** Questions without an answer yet. Whoever wants to know in the meantime waits for the same one. */
+const questions = new Map<BrowserWindow, Promise<boolean>>();
 /** Everyone was asked, so windows close without another word. */
 let leaving = false;
 
 /** Whether a window can let go of its project. Asks when a change there still waits for Next. */
 async function mayLeave(window: BrowserWindow, reason = ''): Promise<boolean> {
   if (leaving || !waitsIn(window)) return true;
-  if (asking.has(window)) return false;
-  asking.add(window);
-  if (window.isMinimized()) window.restore();
-  window.show();
-  const { response } = await dialog.showMessageBox(window, {
+  if (!questions.has(window)) questions.set(window, askToLeave(window, reason).finally(() => questions.delete(window)));
+  return questions.get(window)!;
+}
+
+async function askToLeave(window: BrowserWindow, reason: string): Promise<boolean> {
+  bringUp(window);
+  // Nobody reads behind a dialog, so the countdown doesn't let the change go in the meantime.
+  window.webContents.send('command', 'stay');
+  // Once nothing waits there any more, the window can close under its question. Then nobody is left to answer it.
+  const closed = new Promise<boolean>((done) => window.once('closed', () => done(true)));
+  const answer = dialog.showMessageBox(window, {
     type: 'warning',
     message: 'A change is still waiting for you',
     detail: `${reason}If you leave now, Claude Code asks about this change in its own window. After that it goes on without AIDE.`,
@@ -101,13 +110,23 @@ async function mayLeave(window: BrowserWindow, reason = ''): Promise<boolean> {
     defaultId: 0,
     cancelId: 0,
   });
-  asking.delete(window);
-  return response === 1;
+  return Promise.race([answer.then(({ response }) => response === 1), closed]);
 }
 
 async function mayQuit(reason?: string): Promise<boolean> {
-  for (const window of BrowserWindow.getAllWindows()) if (!window.isDestroyed() && !(await mayLeave(window, reason))) return false;
+  const asked = new Set<BrowserWindow>();
+  // A change can come in for another window while someone thinks about the first.
+  const next = () => BrowserWindow.getAllWindows().find((window) => waitsIn(window) && !asked.has(window));
+  for (let window = next(); window; window = next()) {
+    if (!(await mayLeave(window, reason))) return false;
+    asked.add(window);
+  }
   return (leaving = true);
+}
+
+function bringUp(window: BrowserWindow): void {
+  if (window.isMinimized()) window.restore();
+  window.show();
 }
 
 async function openProject(window: BrowserWindow, path: string): Promise<ProjectInfo | null> {
@@ -121,7 +140,7 @@ async function openProject(window: BrowserWindow, path: string): Promise<Project
   const contents = window.webContents;
   const open = sessions.get(contents.id);
   if (open?.project.root === root) return open.project.info;
-  if (!(await mayLeave(window))) return null;
+  if (!(await mayLeave(window)) || window.isDestroyed()) return null;
   closeSession(contents.id);
   const send = (channel: string, payload: unknown) => {
     if (!contents.isDestroyed()) contents.send(channel, payload);
@@ -342,17 +361,25 @@ let started = false;
 app.on('open-file', (event, path) => {
   event.preventDefault();
   if (!isFolder(path)) return;
-  if (started) createWindow(path);
+  if (started) void showFolder(path);
   else early.push(path);
 });
+
+/** Claude Code's steps only show up in one window of a project, so an open one comes to the front instead of getting a second. */
+async function showFolder(path: string): Promise<void> {
+  const root = await realpath(path).catch(() => path);
+  const window = BrowserWindow.getAllWindows().find(({ webContents: { id } }) => root === (sessions.get(id)?.project.root ?? queued.get(id)));
+  if (window) bringUp(window);
+  else createWindow(root);
+}
 
 /** Another copy just started. The same build can do what it was asked for here, and any other build takes over. */
 async function welcome({ build, folders }: Hello): Promise<Welcome> {
   app.focus({ steal: true });
   if (build === BUILD) {
     const [window] = BrowserWindow.getAllWindows();
-    if (folders.length > 0) folders.forEach((folder) => createWindow(folder));
-    else if (window) window.show();
+    if (folders.length > 0) for (const folder of folders) await showFolder(folder);
+    else if (window) bringUp(window);
     else createWindow(settings().lastProject ?? undefined);
     return { stays: true };
   }
@@ -375,7 +402,9 @@ void app.whenReady().then(async () => {
     .map((argument) => resolve(argument))
     .filter(isFolder);
   // The other copy saves its settings when it closes, so this comes before they are read.
-  if (!(await mayRun(socketPath(), { build: BUILD, folders: [...early, ...requested] }))) return app.quit();
+  if (!(await mayRun(socketPath(), { build: BUILD, folders: [...early, ...requested] }, () => app.requestSingleInstanceLock()))) return app.quit();
+  // Ctrl+C in the terminal that started it gets the same question as closing a window. Electron sets its own answer to these until it is ready.
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => app.quit());
 
   nativeTheme.themeSource = settings().appearance;
   registerProtocols();
@@ -383,6 +412,7 @@ void app.whenReady().then(async () => {
   buildMenu(() => createWindow());
   const hub = new FollowHub(() => [...sessions.values()].map(({ follower }) => follower));
   void removeAllExtras();
+  refreshHooks();
   app.on('will-quit', listenForHooks(socketPath(), (event, gone) => hub.handle(event, gone), welcome));
 
   const folders = [...early, ...requested];

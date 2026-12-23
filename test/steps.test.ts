@@ -1,7 +1,9 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { withHooks, withoutHooks } from '../src/main/claudeSettings';
+import { renewHooks, withHooks, withoutHooks } from '../src/main/claudeSettings';
 import { inOrder } from '../src/main/follower';
 import { insideProject } from '../src/main/paths';
 import { changesProject, countChanges, describeTool, isGuarded, previewEdit } from '../src/main/steps';
@@ -24,6 +26,33 @@ describe('Claude Code settings', () => {
     const other = { type: 'command', command: 'say done' };
     connected.hooks.Stop[0]!.hooks.push(other);
     expect(withoutHooks(connected)).toEqual({ hooks: { Stop: [{ hooks: [other] }] } });
+  });
+  it('renews the hooks of an older AIDE in their places', () => {
+    const old = withHooks(mine) as { hooks: Record<string, { hooks: { command: string }[] }[]> };
+    const now = structuredClone(old);
+    old.hooks['PreToolUse']![0]!.hooks[0]!.command = '[ -S "$HOME/.aide/claude.sock" ] && something else';
+    old.hooks['Stop']!.reverse();
+    now.hooks['Stop']!.reverse();
+    expect(renewHooks(old)).toEqual(now);
+    expect(renewHooks(now)).toEqual(now);
+    expect(renewHooks({ model: 'opus' })).toEqual({ model: 'opus' });
+  });
+  it('lets Claude Code ask when the line goes dead, and only then', () => {
+    const { hooks } = withHooks({}) as { hooks: Record<string, { hooks: { command: string }[] }[]> };
+    const home = mkdtempSync('/tmp/aide-');
+    mkdirSync(join(home, '.aide'));
+    mkdirSync(join(home, 'bin'));
+    const run = (event: string, code: number) => {
+      writeFileSync(join(home, 'bin/curl'), `#!/bin/sh\nexit ${code}\n`, { mode: 0o755 });
+      return execFileSync('sh', ['-c', hooks[event]![0]!.hooks[0]!.command], { env: { HOME: home, PATH: `${join(home, 'bin')}:/usr/bin:/bin` }, encoding: 'utf8' });
+    };
+    expect(run('PreToolUse', 52)).toBe('');
+    const server = createServer().listen(join(home, '.aide/claude.sock'));
+    expect(JSON.parse(run('PreToolUse', 52)).hookSpecificOutput).toMatchObject({ hookEventName: 'PreToolUse', permissionDecision: 'ask' });
+    // Nobody listens there, or everything went well.
+    for (const [event, code] of [['PreToolUse', 7], ['PreToolUse', 0], ['Stop', 52]] as const) expect(run(event, code)).toBe('');
+    server.close();
+    rmSync(home, { recursive: true });
   });
 });
 

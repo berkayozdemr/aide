@@ -24,12 +24,22 @@ export interface Welcome {
 /** To answer at all. A question to the reader comes after that, and can take as long as it needs. */
 const ANSWER_MS = 3_000;
 const LEAVE_MS = 10_000;
+/** For a copy that started at the same moment to answer. A copy that hangs must not keep this one from running. */
+const START_MS = 5_000;
 
-/** Whether this copy should run. If so, the other one is gone by now, unless it is too old to know about this. */
-export async function mayRun(path: string, hello: Hello): Promise<boolean> {
-  const { stays, leaves } = await greet(path, hello);
-  for (const start = Date.now(); leaves && isRunning(leaves) && Date.now() - start < LEAVE_MS; ) await sleep(50);
-  return !stays;
+/**
+ * Whether this copy should run. If so, the other one is gone by now, unless it is too old to know about this. Two copies
+ * that start at the same moment can't say hello yet, so `lock` lets only one of them go on.
+ */
+export async function mayRun(path: string, hello: Hello, lock: () => boolean): Promise<boolean> {
+  for (let locked: number | undefined; ; await sleep(100)) {
+    const { stays, leaves } = await greet(path, hello);
+    if (stays) return false;
+    for (const start = Date.now(); leaves && isRunning(leaves) && Date.now() - start < LEAVE_MS; ) await sleep(50);
+    if (lock()) return true;
+    locked ??= Date.now();
+    if (Date.now() - locked > START_MS) return true;
+  }
 }
 
 function greet(path: string, hello: Hello): Promise<Welcome> {
