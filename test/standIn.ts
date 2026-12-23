@@ -6,6 +6,7 @@ import { join } from 'node:path';
 export function standIn(home: string, cwd: string, permission_mode = 'default') {
   let calls = 0;
   let prompt = '';
+  const open = new Set<() => void>();
   const report = (event: string, fields: object = {}) => {
     const hook: string = JSON.parse(readFileSync(join(home, '.claude/settings.json'), 'utf8')).hooks.PreToolUse[0].hooks[0].command;
     const child = spawn('sh', ['-c', hook], { env: { ...process.env, HOME: home }, detached: true });
@@ -21,6 +22,8 @@ export function standIn(home: string, cwd: string, permission_mode = 'default') 
     );
     /** Someone pressed Esc in Claude Code. */
     const interrupt = () => process.kill(-child.pid!, 'SIGKILL');
+    open.add(interrupt);
+    child.on('close', () => open.delete(interrupt));
     return { decision, waiting: () => !settled, interrupt };
   };
   const use = async (tool_name: string, tool_input: object, note = 'What: This changes something.\nWhy: We do this because it is needed.', more: object = {}) => {
@@ -29,6 +32,8 @@ export function standIn(home: string, cwd: string, permission_mode = 'default') 
   };
   return {
     report,
+    /** Leaves nothing behind that waits, for the next test. */
+    stop: () => open.forEach((interrupt) => interrupt()),
     use,
     prompt: (text: string) => {
       prompt = `p${++calls}`;

@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ElectronApplication, Page } from 'playwright-core';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { launch } from '../scripts/drive.mjs';
 import { Sight } from '../src/renderer/src/sight';
 import { standIn } from './standIn';
@@ -98,6 +98,7 @@ beforeAll(async () => {
 beforeEach(async (context) => {
   if (page) await claude.prompt(context.task.name);
 });
+afterEach(() => claude.stop());
 afterAll(async () => {
   await app?.close();
   rmSync(box, { recursive: true, force: true });
@@ -175,7 +176,7 @@ it('stops at each page of old code that goes away', async () => {
   for (const [kept, file] of [[0, 'gone.ts'], [30, 'less.ts']] as const) {
     writeFileSync(join(project, file), `${values(130).join('\n')}\n`);
     // The first time, a change this long is sent back for smaller steps.
-    await claude.write(file, values(kept).join('\n'));
+    expect(await (await claude.write(file, values(kept).join('\n'))).decision).toBe('deny');
     const step = await claude.write(file, values(kept).join('\n'));
     await skip().click();
     await page.locator('.step-code[data-typing]').waitFor();
@@ -198,7 +199,7 @@ it('stops at each page of old code that goes away', async () => {
 
 it('shows a change that is too long to be typed', async () => {
   const wide = (count: number) => values(count).map((line) => `${line} // ${'word '.repeat(12)}`);
-  await claude.write('wide.ts', wide(600).join('\n'));
+  expect(await (await claude.write('wide.ts', wide(600).join('\n'))).decision).toBe('deny');
   const step = await claude.write('wide.ts', wide(600).join('\n'));
   await skip().click();
   await page.locator('.step-code:not([data-typing])').waitFor();

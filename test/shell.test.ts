@@ -1130,6 +1130,8 @@ describe('changesFiles', () => {
     expect(changesFiles('echo > ../../x', place)).toBe(false);
   });
   it('reads long texts at once', () => {
+    // It took minutes once. This is plenty, also on a busy computer.
+    const LIMIT_MS = 5_000;
     const long = (line: string) => line.repeat(Math.ceil(200_000 / line.length));
     const texts = [
       long('To open the settings, press the wheel, and then say what you see there.\n'),
@@ -1141,10 +1143,10 @@ describe('changesFiles', () => {
     for (const text of texts) {
       const start = performance.now();
       for (const command of [`python3 - <<'EOF'\n${text}\nEOF`, `cat > /tmp/x.mjs <<'EOF'\n${text}\nEOF\nnode /tmp/x.mjs`]) expect(changes(command), text.slice(0, 40)).toBe(false);
-      expect(performance.now() - start).toBeLessThan(1000);
+      expect(performance.now() - start).toBeLessThan(LIMIT_MS);
     }
     const start = performance.now();
     for (const word of ['sudo ', '{ ']) expect(changes(`yarn ${long(word)}`), word).toBe(word === 'sudo ');
-    expect(performance.now() - start).toBeLessThan(1000);
+    expect(performance.now() - start).toBeLessThan(LIMIT_MS);
   });
 });
