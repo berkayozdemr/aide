@@ -140,7 +140,8 @@ it('goes on by itself, but never past his last words', async () => {
   await held.reply;
 
   // The bubble stays small while Claude Code works, and makes room for what it says at the end.
-  await page.locator('.cloud').getByText('Claude Code is working').waitFor();
+  const busy = page.locator('.cloud').getByText(/^Claude is \S+ing…$/);
+  const word = await busy.textContent();
   expect(await says()).toBe(lines[1]);
   await report('PostToolUse', { tool_use_id: `tool-${calls}` }).reply;
   await report('Stop', { last_assistant_message: 'Your page is ready.' }).reply;
@@ -148,7 +149,7 @@ it('goes on by itself, but never past his last words', async () => {
   expect(await page.locator('.cloud h3').textContent()).toBe('Claude Code is done');
   // What he said last isn't about the next request.
   await report('UserPromptSubmit', { prompt: 'Make it blue', prompt_id: 'prompt-2' }).reply;
-  await page.locator('.cloud').getByText('Claude Code is working').waitFor();
+  expect(await busy.textContent()).not.toBe(word);
   expect(await talks()).toBe(0);
   await report('Stop', { prompt_id: 'prompt-2', last_assistant_message: 'It is blue already.' }).reply;
   await page.locator('.cloud').getByText('It is blue already.').waitFor();

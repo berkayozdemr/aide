@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { Step, Turn } from '@shared/follow';
+import { Busy } from './Busy';
 import { showStep, waitingStep } from './follow';
 import { KindIcon } from './icons';
 import { calm } from './motion';
@@ -78,7 +79,7 @@ function TurnView({ turn }: { turn: Turn }) {
           ),
         )}
       </ol>
-      {idle && <p className="working" data-busy="">Claude Code is working…</p>}
+      {idle && <Busy />}
       {turn.state === 'stopped' && <p className="working">Stopped.</p>}
       {turn.closing && <Prose text={turn.closing} />}
     </section>

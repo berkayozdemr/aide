@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { FollowState, Step, Turn } from '@shared/follow';
 import { toggleCountdown } from './actions';
+import { Busy } from './Busy';
 import { attachCloud, restCloud, startDrag } from './cloud';
 import { Countdown } from './Countdown';
 import { ask, cancelQuestion, closeStep, endingSeen, forwardRequest, forwardStep, goOn, hasBubble, lineNow, setConnected, stay, turnOf, waitingStep } from './follow';
@@ -154,9 +155,10 @@ export function Ready({ onClose }: { onClose?: () => void }) {
 function Working({ turn }: { turn: Turn | undefined }) {
   // It may be waiting itself, for an answer that someone has to give in Claude Code.
   const doing = turn?.steps.findLast((one) => one.asks && one.status === 'running')?.label;
+  if (!doing && !turn?.forward) return <Busy />;
   return (
     <p className="working" data-busy="">
-      {doing ?? (turn?.forward ? 'Fast-forwarding…' : 'Claude Code is working…')}
+      {doing ?? 'Fast-forwarding…'}
     </p>
   );
 }

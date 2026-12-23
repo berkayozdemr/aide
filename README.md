@@ -103,6 +103,7 @@ A step has no panel of its own. Its explanation and Next float over the code, ne
 | File in `src/renderer/src` | What it does |
 | --- | --- |
 | `StepCloud.tsx` | What is in the cloud: a step, a question, what Claude Code said at the end, the way back to a waiting step, or the button to connect |
+| `Busy.tsx`, `busyWords.ts` | "Claude is vibing…": what it says while Claude Code works, and the words it picks from |
 | `placing.ts` | Finds a place for it: beside the change, else below it, else in the corner |
 | `cloud.ts` | Moves it along with the code, and lets someone drag it |
 | `Hex.tsx`, `hex.png` | The wizard in the cloud, on the start screen and next to the question who the explanations are for |
@@ -117,6 +118,7 @@ A step has no panel of its own. Its explanation and Next float over the code, ne
 - For someone who is new to coding, Hex explains the waiting step himself instead of the cloud: what it does, why, a warning if there is one, and then the lesson. He goes on after some time to read (`lineMs` in `reading.ts`), which a circle shows, or when someone presses Go on. Going back a line makes him wait for that button from then on.
 - His last words stay, with Next below them. Read again opens the cloud with all of it, which is also where to ask something. Skip goes there at once. Next starts to work after a second without a press, so nobody who goes through his lines in a steady rhythm lets the step go ahead by accident.
 - He says what and why while the code is typed. Warnings and lessons are about the code, so they wait until all of it is there.
+- While Claude Code works, a random silly word says so, and another one takes its place after about six seconds. To add one, put it in the list in `busyWords.ts`. They never claim to know what Claude Code is really doing.
 - Hex casts while code is typed, waits while you read, puts up a "!" for a warning, thinks while Claude Code works, waves when a step waits in another file, holds up a book for a lesson, and cheers when the request is done. `poseFor` in `StepCloud.tsx` decides which. He never says anything that isn't there in words too. **View > Show or Hide Hex the Wizard** sends him away.
 - `hex.png` has his 22 frames side by side, 34 by 28 pixels each. Any pixel editor can change it. `MOVES` in `Hex.tsx` says which frames make up a pose.
 - When Claude Code moves on to another file, its name shows up large and flies to its place. The typing waits for it.

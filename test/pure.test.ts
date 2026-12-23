@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { decodeText } from '../src/main/decode';
 import { describeProject, resolveInside } from '../src/main/paths';
 import { parseMatch } from '../src/main/ripgrep';
+import { BUSY_WORDS } from '../src/renderer/src/busyWords';
 import { fileKind, folderKind } from '../src/renderer/src/fileKinds';
 import { rankFiles } from '../src/renderer/src/fuzzy';
 import { knownLanguages, languageOf } from '../src/renderer/src/languages';
@@ -457,5 +458,12 @@ describe('what Hex says', () => {
 
   it('stays long enough to be read', () => {
     for (const text of ['Short.', 'word '.repeat(30)]) expect(lineMs(text)).toBeGreaterThan(sayingMs(text) + 1_500);
+  });
+});
+
+describe('the words for a wait', () => {
+  it('are all different, and fit after "Claude is" in the small cloud', () => {
+    expect(new Set(BUSY_WORDS).size).toBe(BUSY_WORDS.length);
+    for (const word of BUSY_WORDS) expect(word).toMatch(/^[a-z-]{3,13}ing$/);
   });
 });

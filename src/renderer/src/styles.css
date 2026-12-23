@@ -973,6 +973,10 @@ input::placeholder {
 .cloud .working {
   padding: 0;
 }
+/* As wide as the longest word, or the cloud and Hex would jump sideways with each new one. */
+.cloud .busy {
+  min-width: 14.5em;
+}
 .step {
   position: relative;
   padding: 6px 0;

@@ -50,6 +50,8 @@ const next = () => page.getByRole('button', { name: /^Next/ });
 const showAll = () => page.locator('.cloud').getByRole('button', { name: /^Show it all/ });
 const code = () => typedText(page.locator('.step-code[data-ready] .modified .view-lines').last());
 const status = () => page.locator('.path-bar .facts').textContent();
+/** What it says while Claude Code works. The word is picked at random. */
+const BUSY = /^Claude is \S+ing…$/;
 const title = () => page.locator('.cloud h3').textContent();
 /** What Hex, the wizard in the cloud, is up to. */
 const pose = () => page.locator('.cloud > .hex').getAttribute('data-pose');
@@ -120,6 +122,20 @@ it('asks for small steps when a prompt comes in', async () => {
   const reply = await report('UserPromptSubmit', { prompt: 'Add a total' }).reply;
   expect(reply.hookSpecificOutput?.additionalContext).toContain('one small step');
   await eventually(() => page.locator('.turn h3').textContent()).toBe('Add a total');
+});
+
+it('says something silly while Claude Code works, and something else after a while', async () => {
+  const says = () => page.locator('.cloud .working').textContent();
+  const listed = () => page.locator('.turn > .working').textContent();
+  const width = () => page.locator('.cloud').evaluate((cloud) => (cloud as HTMLElement).offsetWidth);
+  await eventually(says).toMatch(BUSY);
+  const [first, wide] = [await says(), await width()];
+  expect(await listed()).toBe(first);
+  await expect.poll(says, { timeout: 8000 }).not.toBe(first);
+  expect(await says()).toMatch(BUSY);
+  expect(await listed()).toBe(await says());
+  // Or Hex would jump sideways with every word.
+  expect(await width()).toBe(wide);
 });
 
 it('holds a change, shows what and why, and lets it go on Next', async () => {
@@ -613,7 +629,7 @@ it('shows how each prompt ended, and goes on with the next one', async () => {
   const refused = { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: question, is_error: true }] } };
   writeFileSync(more.transcript_path, `${JSON.stringify(refused)}\n${logged({ type: 'tool_use', id: `tool-${calls + 1}` })}`);
   await use('Bash', { command: 'npm test', description: 'Run the tests' }, undefined, more).reply;
-  await eventually(() => page.locator('.cloud .working').textContent()).toBe('Claude Code is working…');
+  await eventually(() => page.locator('.cloud .working').textContent()).toMatch(BUSY);
   await finish();
   await report('Stop', { last_assistant_message: 'The cart has a `total` now.' }).reply;
   await eventually(answer).toContain('The cart has a total now.');
@@ -624,7 +640,7 @@ it('shows how each prompt ended, and goes on with the next one', async () => {
   for (const [prompt_id, words] of [['prompt-2', 'Yes, it is.'], ['prompt-3', 'It really is.']] as const) {
     await report('UserPromptSubmit', { prompt: 'Is it done?', prompt_id }).reply;
     if (prompt_id === 'prompt-3') await page.locator('.tree-row').filter({ hasText: 'long.ts' }).click();
-    await eventually(() => page.locator('.cloud .working').textContent()).toBe('Claude Code is working…');
+    await eventually(() => page.locator('.cloud .working').textContent()).toMatch(BUSY);
     expect(await page.locator('.cloud').textContent()).not.toContain('is done');
     await report('Stop', { last_assistant_message: words, prompt_id }).reply;
     await eventually(answer).toContain(words);
@@ -671,7 +687,7 @@ it('keeps the Pause button of a conversation that does not wait, also when anoth
   await eventually(working).toBe('Fast-forwarding…');
   await eventually(pose).toBe('rush');
   await page.locator('.cloud').getByRole('button', { name: 'Pause' }).click();
-  await eventually(working).toBe('Claude Code is working…');
+  await eventually(working).toMatch(BUSY);
   for (const it of [one, two]) await report('Stop', { last_assistant_message: 'Done.', ...it }).reply;
 });
 
