@@ -17,15 +17,22 @@ export function linesOf(step: Step): Line[] {
   if (![step.note, step.check, step.lesson].some((text) => text?.trim())) return [];
   const { what, why, rest } = readNote(step.note);
   // A command goes ahead like a change does, so it is there from the start.
-  const command = step.command ? `\n\`\`\`\n${step.command}\n\`\`\`` : '';
   const about = (about: Line['about'], text: string, title?: string): Line[] => portions(text).map((part) => ({ about, text: part, ...(title === undefined ? {} : { title }) }));
   return [
-    ...about('what', (what || rest || describe(step).title) + command),
+    ...about('what', (what || rest || describe(step).title) + commandOf(step)),
     ...about('why', why),
     ...about('check', step.check ?? ''),
     ...readLessons(step.lesson ?? '').flatMap(({ title, body }) => about('lesson', body, title)),
   ];
 }
+
+/** What stays when he is done. A command goes ahead with Next, so it is there once more. */
+export function lastWords(step: Step): string {
+  const last = linesOf(step).at(-1)?.text ?? '';
+  return step.command && !last.includes(step.command.trim()) ? last + commandOf(step) : last;
+}
+
+const commandOf = ({ command }: Step) => (command ? `\n\`\`\`\n${command}\n\`\`\`` : '');
 
 /** Whether a line is about the code itself. Then all of that has to be on screen. */
 export const needsCode = (line: Line | undefined) => !line || line.about === 'check' || line.about === 'lesson';

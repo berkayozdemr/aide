@@ -1416,7 +1416,7 @@ input::placeholder {
   border-radius: 17px;
 }
 /* The button empties from right to left, a second at a time. */
-.cloud-foot .next {
+:is(.cloud-foot, .talk-foot) .next {
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -1587,6 +1587,7 @@ input::placeholder {
 .line h4 {
   display: flex;
   gap: 6px;
+  padding-right: 20px;
   margin-bottom: 4px;
 }
 .line h4 mark {
@@ -1611,21 +1612,22 @@ input::placeholder {
 }
 .talk-foot {
   flex: none;
+  min-height: 54px;
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 8px 12px 12px;
 }
-.talk-foot .round {
+.talk-foot > .round {
   flex: none;
   width: 30px;
   height: 30px;
   border-radius: 15px;
 }
-.talk-foot .round:disabled {
+.talk-foot > .round:disabled {
   visibility: hidden;
 }
-.talk-foot .quiet {
+.talk-foot > .quiet {
   display: block;
   min-width: 0;
   padding: 6px 10px;
@@ -1634,43 +1636,70 @@ input::placeholder {
   white-space: nowrap;
   border-color: transparent;
 }
-.talk-foot .primary {
+.talk-foot > .primary {
   flex: none;
   border-radius: 17px;
 }
-.talk-marks {
+.talk-foot small {
+  flex: none;
+  margin-right: auto;
+  font-size: 12px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+/* Like the hand of a clock, it wipes the circle away until he goes on. */
+.talk-timer {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-left: 6px;
+  rotate: -90deg;
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 3;
+}
+.talk-timer > :last-child {
+  stroke: var(--ink-2);
+  stroke-dasharray: 1;
+  stroke-dashoffset: calc(var(--left) - 1);
+  transition: stroke-dashoffset 1s linear;
+}
+@starting-style {
+  .talk-timer > :last-child {
+    stroke-dashoffset: 0;
+  }
+}
+/* He is done, and the last words stay. */
+.talk-foot[data-told] {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  animation: appear 400ms;
+}
+.talk-foot[data-told] > :is(.quiet, .round) {
+  height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 17px;
+}
+.talk-foot[data-told] > .round {
+  width: 34px;
+}
+.talk-foot[data-told] > .quiet {
+  flex: none;
+  padding-inline: 14px;
+}
+.talk-foot[data-told] > .next {
+  margin-left: auto;
+}
+.talk-foot .cloud-progress {
   flex: 1;
-  min-width: 0;
-  display: flex;
-  gap: 4px;
-}
-.talk-marks > span {
-  flex: 0 1 18px;
-  height: 3px;
-  overflow: hidden;
-  background: var(--line);
-  border-radius: 2px;
-}
-.talk-marks > [data-said],
-.talk-marks > span > span {
-  display: block;
-  height: 100%;
-  background: var(--ink-3);
-}
-.talk-marks > [data-said] {
-  height: 3px;
-}
-.talk-marks > span > span {
-  transform: scaleX(var(--gone));
-  transform-origin: left;
-  transition: transform 1s linear;
+  justify-content: flex-end;
 }
 /* The cloud opens from where he stood. */
-.cloud[data-told] {
+.cloud[data-opened] {
   transform-origin: 0 0;
   animation: unfold 340ms var(--smooth);
 }
-.cloud[data-told] > .hex {
+.cloud[data-opened] > .hex {
   transform-origin: 0 0;
   animation: step-back 340ms var(--smooth);
 }
@@ -1683,6 +1712,11 @@ input::placeholder {
   from {
     translate: -10px 20px;
     scale: 1.5;
+  }
+}
+@container (width < 420px) {
+  .talk-foot > button kbd {
+    display: none;
   }
 }
 /* In a low window, what the step says needs the room more. */
@@ -1709,7 +1743,7 @@ input::placeholder {
   }
   .cloud-foot small,
   .cloud-foot > button kbd,
-  .talk-foot kbd {
+  .talk-foot > button kbd {
     display: none;
   }
   .cloud-foot {

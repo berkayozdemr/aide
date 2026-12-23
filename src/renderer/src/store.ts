@@ -89,8 +89,8 @@ export interface State {
   ended: { turn: string; seen: boolean } | null;
   /** The step that someone wants to stay at, so it doesn't go ahead by itself. */
   stay: string | null;
-  /** How far Hex is with what he says about a step. It is over when all of it was told, or when someone skipped the rest. */
-  talks: Readonly<Record<string, { at: number; over?: 'told' | 'skipped' }>>;
+  /** How far Hex is with what he says about a step. It is over when he told all of it, and then someone can open the cloud to read it. */
+  talks: Readonly<Record<string, { at: number; over?: 'told' | 'open' }>>;
   /** The lines selected in that change. */
   selected: Question['lines'] | null;
   asked: Asked[];

@@ -3,7 +3,7 @@ import type { FollowState, Step, Turn } from '@shared/follow';
 import { toggleCountdown } from './actions';
 import { attachCloud, restCloud, startDrag } from './cloud';
 import { Countdown } from './Countdown';
-import { ask, cancelQuestion, closeStep, endingSeen, forwardRequest, forwardStep, goOn, lineNow, setConnected, stay, turnOf, waitingStep } from './follow';
+import { ask, cancelQuestion, closeStep, endingSeen, forwardRequest, forwardStep, goOn, hasBubble, lineNow, setConnected, stay, turnOf, waitingStep } from './follow';
 import { Hex, type Pose } from './Hex';
 import { Icon, KindIcon } from './icons';
 import { keys } from './keys';
@@ -12,7 +12,7 @@ import { describe, readLessons } from './note';
 import { Prose } from './Prose';
 import { useStore, type Asked, type State } from './store';
 import { StatusMark } from './StatusMark';
-import { Talk, talkStart } from './Talk';
+import { ReadAll, Talk, talkStart } from './Talk';
 import { sayingMs } from './speech';
 import { lineNumbers } from './text';
 
@@ -31,10 +31,16 @@ export function StepCloud() {
   const shown = useStore((state) => state.step?.id);
   const ended = useStore(endedTurn);
   const seen = useStore((state) => state.ended?.seen);
-  const talks = useStore((state) => !!lineNow(state));
+  const bubble = useStore(hasBubble);
+  const typing = useStore((state) => state.step?.typing);
+  const told = useStore((state) => !lineNow(state));
 
   const step = turn?.steps.find((one) => one.id === shown);
-  if (step && talks) return <Cloud label="Step"><Talk key={step.id} step={step} count={countOf(step, turn!)} /></Cloud>;
+  const end = useStore((state) => step && endAfter(state.follow, turn!, step));
+  if (step && bubble && end && !typing) return <Cloud label="Claude Code"><Answer turn={end} step={step} /></Cloud>;
+  // The next request is at work, and his last words weren't about that one.
+  if (bubble && turn?.state !== 'working' && working && !typing) return <Cloud key="small" label="Claude Code" small><Progress /></Cloud>;
+  if (step && bubble) return <Cloud label="Step" bubble><Talk key={step.id} step={step} count={countOf(step, turn!)} foot={told ? <ToldFoot waiting={waiting} step={step} /> : undefined} /></Cloud>;
   if (step) return <Cloud label="Step"><StepNote key={step.id} step={step} turn={turn!} /><StepFoot waiting={waiting} step={step} /></Cloud>;
   if (waiting) return <Cloud label="Waiting step"><Elsewhere step={waiting} /><StepFoot waiting={waiting} /></Cloud>;
   if (ended?.closing && !seen) return <Cloud key="ending" label="Claude Code"><Answer turn={ended} /></Cloud>;
@@ -44,7 +50,7 @@ export function StepCloud() {
   return null;
 }
 
-function Cloud({ label, small, children }: { label: string; small?: boolean; children: ReactNode }) {
+function Cloud({ label, small, bubble, children }: { label: string; small?: boolean; /** Hex says it. */ bubble?: boolean; children: ReactNode }) {
   const box = useRef<HTMLElement>(null);
   const id = useStore((state) => state.step?.id);
   const hasCode = useStore((state) => !!state.step?.text);
@@ -53,8 +59,8 @@ function Cloud({ label, small, children }: { label: string; small?: boolean; chi
   const hex = useStore((state) => state.hex && state.picker !== 'guide');
   const pose = useStore(poseFor);
   // Each line is a new start for him, also when it is the same one again.
-  const line = useStore((state) => lineNow(state)?.at);
-  const told = useStore((state) => !!state.talks[state.step?.id ?? '']?.over);
+  const line = useStore((state) => (bubble ? (state.talks[state.step?.id ?? '']?.at ?? 0) : undefined));
+  const opened = useStore((state) => state.talks[state.step?.id ?? '']?.over === 'open');
 
   useLayoutEffect(() => attachCloud(box.current!), []);
   useLayoutEffect(() => {
@@ -68,7 +74,7 @@ function Cloud({ label, small, children }: { label: string; small?: boolean; chi
   }, [id, arrives]);
 
   return (
-    <section ref={box} className="cloud" aria-label={label} data-small={small || undefined} data-talk={line === undefined ? undefined : ''} data-told={told || undefined}>
+    <section ref={box} className="cloud" aria-label={label} data-small={small || undefined} data-talk={bubble ? '' : undefined} data-opened={opened || undefined}>
       <span className="puff" />
       <span className="puff" />
       {hex && <Hex key={line} pose={pose} talksFor={talkMs()} />}
@@ -280,15 +286,25 @@ function Ending({ turn }: { turn: Turn }) {
   );
 }
 
-/** What the agent said at the end, when there is no step on screen to add it to. */
-function Answer({ turn }: { turn: Turn }) {
+/** What the agent said at the end, when no step on screen has it. After a step that Hex explained, that one can be read again. */
+function Answer({ turn, step }: { turn: Turn; step?: Step }) {
+  useEffect(() => {
+    if (step) endingSeen(turn.id);
+  }, [turn.id, turn.closing, step]);
   return (
     <>
-      <Close label="Close" onClick={() => endingSeen(turn.id)} />
+      <Close label="Close" onClick={() => (step ? void closeStep() : endingSeen(turn.id))} />
       <h3 className="cloud-title">{endingOf(turn)}</h3>
-      <div className="cloud-body">
-        <Prose text={turn.closing} />
-      </div>
+      {turn.closing && (
+        <div className="cloud-body">
+          <Prose text={turn.closing} />
+        </div>
+      )}
+      {step && (
+        <footer className="cloud-foot">
+          <ReadAll>Read the last step again</ReadAll>
+        </footer>
+      )}
     </>
   );
 }
@@ -330,13 +346,10 @@ function QuestionView({ asked }: { asked: Asked }) {
 }
 
 function StepFoot({ waiting, step }: { waiting: Step | undefined; step?: Step }) {
-  const typing = useStore((state) => state.step?.typing);
   const working = useStore(isWorking);
   const selected = useStore((state) => state.selected);
   const [draft, setDraft] = useState('');
   const here = !!waiting && waiting.id === step?.id;
-  // A warning is only worth something if someone sees it, and nobody reads behind a dialog.
-  const counts = useStore((state) => !!state.projectSettings.countdown && state.stay !== step?.id && state.picker !== 'guide') && here && !step?.check;
   const label = selected ? `Ask about ${lineNumbers(selected)}` : 'Ask about this step';
 
   return (
@@ -352,21 +365,53 @@ function StepFoot({ waiting, step }: { waiting: Step | undefined; step?: Step })
           <input id="step-question" type="text" value={draft} placeholder={here && !selected ? 'Ask about it' : label} aria-label={label} onFocus={stay} onChange={(event) => setDraft(event.target.value)} />
         </form>
       )}
-      {waiting && (
-        <button className="primary next" onClick={goOn} onKeyDown={(event) => event.repeat && event.preventDefault()}>
-          {!here ? 'Go to the waiting step' : typing ? 'Show it all' : 'Next'}{' '}
-          {counts && !typing ? <Countdown key={waiting.id} step={waiting} /> : <kbd>{keys('↵')}</kbd>}
-        </button>
-      )}
+      {waiting && <Next waiting={waiting} here={here} />}
+      {here && <small>To change it, press Esc in Claude Code and tell it there.</small>}
+      {!waiting && working && <Progress />}
+    </footer>
+  );
+}
+
+/** Under Hex's last words. */
+function ToldFoot({ waiting, step }: { waiting: Step | undefined; step: Step }) {
+  const working = useStore(isWorking);
+  return (
+    <>
+      {step.status !== 'waiting' && <Close label="Close this step" onClick={() => void closeStep()} />}
+      <footer className="talk-foot" data-told="">
+        <ReadAll>Read again</ReadAll>
+        {waiting ? <Next waiting={waiting} here={waiting.id === step.id} /> : working && <Progress />}
+      </footer>
+    </>
+  );
+}
+
+/** Next, and the other ways to let the waiting step go ahead. */
+function Next({ waiting, here }: { waiting: Step; /** It is the one on screen. */ here: boolean }) {
+  const typing = useStore((state) => state.step?.typing);
+  // A warning is only worth something if someone sees it, and nobody reads behind a dialog.
+  const counts = useStore((state) => !!state.projectSettings.countdown && state.stay !== waiting.id && state.picker !== 'guide') && here && !waiting.check;
+  return (
+    <>
+      <button
+        className="primary next"
+        onClick={(event) => {
+          // After a click with the mouse, the space bar must not press what this button says next.
+          if (event.detail > 0) event.currentTarget.blur();
+          goOn();
+        }}
+        onKeyDown={(event) => event.repeat && event.preventDefault()}
+      >
+        {!here ? 'Go to the waiting step' : typing ? 'Show it all' : 'Next'}{' '}
+        {!counts ? <kbd>{keys('↵')}</kbd> : !typing && <Countdown key={waiting.id} step={waiting} />}
+      </button>
       {counts && (
         <button className="icon-button round" aria-label="Stop the countdown" title={`Stop the countdown  ${keys('.')}`} onClick={stay}>
           <Icon name="pause" />
         </button>
       )}
       {here && <FastForward />}
-      {here && <small>To change it, press Esc in Claude Code and tell it there.</small>}
-      {!waiting && working && <Progress />}
-    </footer>
+    </>
   );
 }
 
