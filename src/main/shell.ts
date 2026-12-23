@@ -1,9 +1,9 @@
 import { homedir, tmpdir } from 'node:os';
 import { basename, resolve } from 'node:path';
 import {
-  ALWAYS, BUILDS, CHANGES, CHECKING_SCRIPT, COMPRESSES, CONTAINER_VALUES, COPIES, EXEC_BUILT_IN, GENERATES, INTERPRETERS, LASTS, LOOKS, ONLY_LOOKS, OUTPUT, READS, REWRITES, REWRITING_END,
-  REWRITING_SCRIPT, RUNNING_MODULES, RUNS_IN_CODE, RUNS_SCRIPTS, RUNS_TASKS, SAME, SCRIPT_FILE, SHELLS, TARGETS, TASKS, TESTS, UPDATES_TESTS, UPDATING_VARIABLE, VALUES, WITH,
-  WITHOUT, WRAPS, WRITES_IN_CODE,
+  ALWAYS, BUILDS, CHANGES, CHANGES_DATABASE, CHECKING_SCRIPT, COMPRESSES, CONTAINER_VALUES, COPIES, EXEC_BUILT_IN, GENERATES, INTERPRETERS, LASTS, LOOKS, ONLY_LOOKS, OUTPUT, READS, REWRITES,
+  REWRITING_END, REWRITING_SCRIPT, RUNNING_MODULES, RUNS_IN_CODE, RUNS_SCRIPTS, RUNS_TASKS, SAME, SCRIPT_FILE, SETS_VARIABLES, SHELLS, SUBCOMMAND, TARGETS, TASKS, TESTS, UPDATES_TESTS,
+  UPDATING_VARIABLE, VALUES, WITH, WITHOUT, WRAPS, WRITES_IN_CODE,
 } from './programs';
 import { parse, type Command, type Item, type Word } from './shellParser';
 
@@ -39,7 +39,7 @@ function judged(judge: () => boolean): boolean {
 const UNKNOWN = '\0';
 /** Stands for every place that isn't a file on this computer. */
 const NOWHERE = '/dev/null';
-const DEVICE = /^\/dev\/(null|stdout|stderr|stdin|tty|fd\/\d+|(tcp|udp)\/.+)$/;
+const DEVICE = /^\/dev\/(null|stdout|stderr|stdin|tty|fd\/\d*|(tcp|udp)\/.+)$/;
 /** On a Mac these two are links. */
 const plain = (path: string) => path.replace(/^\/private(?=\/(tmp|var)(\/|$))/, '');
 const isWithin = (folder: string, path: string) => path === folder || path.startsWith(folder.endsWith('/') ? folder : `${folder}/`);
@@ -56,7 +56,9 @@ class Shell {
   private readonly scripts = new Map<string, string | null>();
   /** In a container, the folders of this computer that it can see: where they are in there, and here. */
   private mounts: [inside: string, here: string][] | undefined;
+  /** How many scripts run each other here, and how many programs do. */
   private depth = 0;
+  private nested = 0;
 
   constructor(private readonly place: Place) {
     this.root = plain(place.root);
@@ -64,7 +66,7 @@ class Shell {
   }
 
   run(text: string): boolean {
-    if (++this.depth > 12) return true;
+    if (++this.depth > 8) return true;
     const changes = this.runAll(parse(text));
     this.depth--;
     return changes;
@@ -80,11 +82,12 @@ class Shell {
     return false;
   }
 
-  private runOne({ words, writes, input }: Command): boolean {
+  private runOne({ words, writes, input, from }: Command): boolean {
     const inside = [...words, ...writes, ...(input ? [input] : [])].flat();
     for (const piece of inside) if (typeof piece === 'object' && 'script' in piece && this.apart(() => this.runAll(piece.script))) return true;
     const targets = writes.map((word) => this.expand(word));
-    const text = input && this.expand(input);
+    const printed = from && this.outputOf([from]);
+    const text = input ? this.expand(input) : printed?.includes(UNKNOWN) ? undefined : printed;
     const all = words.map((word) => this.expand(word));
 
     // These two write just the text that they are given, so a script made this way can be read.
@@ -99,7 +102,9 @@ class Shell {
   /** Judges what can't take the shell itself to another folder. */
   private apart(judge: () => boolean): boolean {
     const { cwd, mounts } = this;
+    if (++this.nested > 50) return true;
     const changes = judge();
+    this.nested--;
     [this.cwd, this.mounts] = [cwd, mounts];
     return changes;
   }
@@ -119,6 +124,7 @@ class Shell {
     if (words[0] === 'pwd') return this.cwd;
     if (words.join(' ') === 'git rev-parse --show-toplevel') return this.root;
     if (words[0] === 'cat' && words.length === 1 && command.input) return this.expand(command.input);
+    if (setsVariables([nameOf(words[0] ?? ''), ...words.slice(1)])) return '';
     return UNKNOWN;
   }
 
@@ -156,9 +162,13 @@ class Shell {
   /** What one program does with the words after its name. */
   private does(command: string[], input?: string): boolean {
     let at = 0;
+    // Such as in `function f {` and `time {`.
+    while (command[at] === '{') at++;
     for (let value; (value = /^(\w+)\+?=([^]*)$/.exec(command[at] ?? '')); at++) this.variables.set(value[1]!, value[2]!);
     if (at >= command.length) return false;
     const [first, ...rest] = command.slice(at) as [string, ...string[]];
+    // A variable can hold a program together with its first words. The name of a file with a space in it mostly comes with its folder.
+    if (/^[^/~.]\S*\s/.test(first)) return rest.length === 0 ? this.run(first) : this.does([...first.trim().split(/\s+/), ...rest], input);
     if (first.includes(UNKNOWN) && basename(first).includes(UNKNOWN)) return true;
     const name = nameOf(first);
     const args = Object.hasOwn(VALUES, name) ? subcommandFirst(rest, VALUES[name]!) : rest;
@@ -174,7 +184,7 @@ class Shell {
 
     const wrapper = entryOf(WRAPS, name, args);
     if (wrapper) return this.wraps(wrapper.key, wrapper.entry, wrapper.rest, input);
-    if (READS.has(name)) return false;
+    if (READS.has(name) || setsVariables([name, ...args])) return false;
     const looks = entryOf(LOOKS, name, args);
     if (looks?.rest.some((one) => looks.entry.test(one))) return false;
     // Installed somewhere else, it only changes what lies beside it.
@@ -196,7 +206,7 @@ class Shell {
       case 'case':
         return false;
       case 'function':
-        return this.does(args.slice(args[1] === '{' ? 2 : 1), input);
+        return this.does(args.slice(1), input);
       case 'cd':
       case 'pushd': {
         const folder = given[0] === '-' ? UNKNOWN : this.pathOf(given[0] ?? '~');
@@ -225,9 +235,9 @@ class Shell {
       case 'git':
         return this.gitCommand(this.skip(args, 'C c git-dir work-tree namespace exec-path'));
       case 'docker':
-        return args[0] === 'compose' ? this.does(['docker-compose', ...args.slice(1)]) : this.docker(name, args);
+        return args[0] === 'compose' ? this.does(['docker-compose', ...args.slice(1)], input) : this.docker(name, args, input);
       case 'docker-compose':
-        return this.docker(name, args);
+        return this.docker(name, args, input);
       case 'yarn':
         // These run yarn again, in parts of the project.
         if (/^(workspace |workspaces (foreach|run)( |$))/.test(args.join(' '))) return this.does(['yarn', ...afterOptions(args.slice(2), 'from include exclude j jobs')]);
@@ -239,7 +249,7 @@ class Shell {
       case 'chmod':
       case 'chown':
       case 'chgrp':
-        return given.slice(1).some((one) => this.matters(one));
+        return given.slice(has(/^-[rwxXst]+$/) ? 0 : 1).some((one) => this.matters(one));
       case 'sed':
         return has(/^(-[nErsuz]*i.*|--in-place.*)$/) && this.touchHere(operands('e f').slice(has(/^(-\w*[ef]|--expression|--file)/) ? 0 : 1));
       case 'sd':
@@ -271,6 +281,22 @@ class Shell {
       case 'dot':
       case 'cwebp':
         return this.touch(valuesOf(args, /^(-o|--output)$/));
+      case 'pg_dump':
+        return this.touch(valuesOf(args, /^(-f|--file)$/));
+      case 'libreoffice':
+        return has(/^--convert-to$/) && this.touchHere(valuesOf(args, /^--outdir$/));
+      case 'sqlite3': {
+        // Without a word of SQL here, it comes from a file.
+        const said = [...given.slice(1), input ?? ''].join('\n').trim();
+        return !has(/^-readonly$/) && (said === '' || CHANGES_DATABASE.test(said)) && this.touch(given.slice(0, 1));
+      }
+      case 'tmux': {
+        // What a new window runs, or what is typed into one.
+        const typed = /^(new|neww|new-session|new-window|splitw|split-window|send|send-keys)$/.test(args[0] ?? '') ? operandsOf(args.slice(1), 't s n c x y F e') : [];
+        return [...typed, typed.join(' ')].some((one) => this.run(one));
+      }
+      case 'concurrently':
+        return given.some((one) => this.run(one));
       case 'openssl':
         return this.touch(valuesOf(args, /^-(out|keyout)$/));
       case 'ssh-keygen':
@@ -291,11 +317,14 @@ class Shell {
     }
     if (COMPRESSES.has(name)) return !has(/^(-\w*[clt]\w*|--stdout|--list|--test)$/) && this.touch(given);
     if (Object.hasOwn(CHANGES, name)) return this.touch(operands(CHANGES[name]));
-    if (Object.hasOwn(COPIES, name)) {
-      const files = operands(COPIES[name]);
-      // For these a dash is the output. For the others it is a file with that name.
-      if (files.length === 0 || (files.at(-1) === '-' && /^(convert|magick|ffmpeg|pdftotext)$/.test(name))) return false;
-      const target = valuesOf(args, /^(-t|--target-directory)$/)[0] ?? (files.length > 1 ? files.at(-1)! : '.');
+    const copies = entryOf(COPIES, name, args);
+    if (copies) {
+      const files = operandsOf(copies.rest, copies.entry);
+      // For these a dash is a file with that name, and -t names the folder. For the others a dash is the output.
+      const copy = /^(cp|ln|ditto|install)$/.test(name);
+      if (files.length === 0 || (files.at(-1) === '-' && !copy)) return false;
+      const last = files.length > 1 || /^(ffmpeg|screencapture)$/.test(name) ? files.at(-1)! : '.';
+      const target = (copy && valuesOf(args, /^(-t|--target-directory)$/)[0]) || last;
       return !/^[\w.@-]+:/.test(target) && this.touch([target]);
     }
     if (SHELLS.has(name)) return this.shell(args, input);
@@ -319,17 +348,18 @@ class Shell {
     const args = folder === undefined ? all : all.filter((one, i) => !PROJECT_FOLDER.test(one.split('=')[0]!) && !PROJECT_FOLDER.test(all[i - 1] ?? ''));
     const has = (option: RegExp) => args.some((one) => option.test(one));
     const given = operandsOf(args, VALUES[name]);
+    const files = (from: string[]) => from.filter((one) => !SUBCOMMAND.test(one));
 
     // On their own, these two install everything.
     if ((name === 'yarn' || name === 'bundle') && given.length === 0) return !has(/^-v$/) && this.touchHere([]);
     if (ALWAYS.has(name) || (runsTests(name, args) && has(UPDATES_TESTS))) return this.touchHere([]);
     const without = entryOf(WITHOUT, name, args);
     if (without) {
-      const files = operandsOf(without.rest);
-      return ![...without.rest, ...(files.length === 0 ? [''] : [])].some((one) => without.entry.test(one)) && this.touchHere(files);
+      const named = operandsOf(without.rest);
+      return ![...without.rest, ...(named.length === 0 ? [''] : [])].some((one) => without.entry.test(one)) && this.touchHere(named);
     }
     const option = entryOf(WITH, name, args);
-    if (option?.rest.some((one) => option.entry.test(one))) return this.touchHere(operandsOf(option.rest).filter((one) => !/^(check|lint|format|test|run|eval|e|ea)$/.test(one)));
+    if (option?.rest.some((one) => option.entry.test(one))) return this.touchHere(files(operandsOf(option.rest)));
     if (isTask(name, args)) {
       const target = entryOf(TARGETS, name, args);
       const named = target && (typeof target.entry === 'number' ? operandsOf(target.rest, VALUES[name])[target.entry] : valuesOf(target.rest, target.entry)[0]);
@@ -345,7 +375,7 @@ class Shell {
     }
     // Only what looks like a path is a file, not a format such as `-o yaml`.
     if (!BUILDS.has(name) && this.touch(valuesOf(args, OUTPUT).filter((one) => /^[^={}]*[/.\0][^={}]*$/.test(one)))) return true;
-    return has(REWRITES) && this.touchHere(given.filter((one) => /[/.]/.test(one)));
+    return has(REWRITES) && this.touchHere(files(given));
   }
 
   /** Everything after the options at the start, in the folder that one of them names. */
@@ -358,7 +388,8 @@ class Shell {
   /** A program that runs the one after it. */
   private wraps(key: string, [values, skip = 0]: [string, number?], args: string[], input?: string): boolean {
     if (key === 'command' && /^-[vV]/.test(args[0] ?? '')) return false;
-    const rest = this.skip(args, values).slice(skip);
+    // A dash is Python that comes in.
+    const rest = key === 'uv run' && args.includes('-') ? ['python', '-'] : this.skip(args, values).slice(skip);
     const inline = /^(npx|npm exec|npm x)$/.test(key) ? valuesOf(args.slice(0, args.length - rest.length), /^(-c|--call)$/)[0] : undefined;
     if (inline !== undefined) return this.run(inline);
     // This dot is the program in the folder, not the shell's word for source.
@@ -372,7 +403,7 @@ class Shell {
   }
 
   /** What a program in a container does to the folders of this computer that it can see. */
-  private docker(name: string, args: string[]): boolean {
+  private docker(name: string, args: string[], input?: string): boolean {
     const [verb = '', ...rest] = args[0] === 'container' ? args.slice(1) : args;
     if (verb === 'cp') return this.does(['cp', ...rest]);
     if (verb !== 'run' && verb !== 'exec') return this.tool(name, args);
@@ -387,10 +418,10 @@ class Shell {
       if (this.pathOf(folder) === NOWHERE) mounts.push([resolve(folder), this.cwd]);
       this.cwd = this.pathOf(folder);
     }
-    if (this.does(command)) return true;
+    if (this.does(command, input)) return true;
     // An image can be a program itself, such as composer:2.
     const program = valuesOf(options, /^--entrypoint$/)[0] ?? image.replace(/[:@][^/]*$/, '');
-    return verb === 'run' && command.length > 0 && this.does([program, ...command]);
+    return verb === 'run' && command.length > 0 && this.does([program, ...command], input);
   }
 
   private shell(args: string[], input?: string): boolean {
@@ -399,7 +430,7 @@ class Shell {
     if (options.some((one) => /^(-n|--version|--help)$/.test(one))) return false;
     if (options.some((one) => /^-\w*c$/.test(one))) return this.run(file ?? '');
     // Nobody can tell what comes in from another program, such as curl.
-    if (file === undefined || file === '-') return input === undefined || this.run(input);
+    if (file === undefined || file === '-' || options.some((one) => /^-\w*s$/.test(one))) return input === undefined || this.run(input);
     return this.script(file, 'sh');
   }
 
@@ -414,8 +445,8 @@ class Shell {
     if (name === 'deno' && args[0] === 'eval') return this.code(args.slice(1).join('\n'), name);
     if (code !== -1) return this.code(args.slice(code + 1).join('\n'), name);
     if (options.some((one) => /^(-v|-V|--version|-h|--help|--check)$/.test(one))) return false;
-    if (name === 'bun' || name === 'deno') if (file === undefined || !SCRIPT_FILE.test(file)) return this.tool(name, args);
-    if (file === undefined || file === '-') return input === undefined ? args.every((one) => one === '-') : this.code(input, name);
+    if (/^(bun|deno)$/.test(name) && !SCRIPT_FILE.test(file ?? '')) return this.tool(name, args);
+    if (file === undefined || file === '-') return input === undefined ? file === '-' || args.length === 0 : this.code(input, name);
     if (basename(file) in TASKS || /(^|\/)(node_modules|vendor\/bin)\//.test(file)) return this.does([basename(file).replace(/\.[cm]?js$/, ''), ...args.slice(options.length + 1)]);
     return this.script(file, name) || (args.some((one) => REWRITES.test(one)) && this.touchHere([]));
   }
@@ -432,7 +463,7 @@ class Shell {
 
   /** Python, JavaScript and the like. */
   code(source: string, language = ''): boolean {
-    const known = source.replace(/(['"`])((?:~|\/)[^'"`\n]*)\1/g, (all, _quote, path: string) => (this.matters(path) ? all : 'TEMP'));
+    const known = withNames(source.replace(/(?:\b[rfbuRFBU]{1,2})?(['"`])((?:~|\/)[^'"`\n]*)\1/g, (all, _quote, path: string) => (this.matters(path) ? all : 'TEMP')));
     // In a folder for temporary files, only code that names another place can change something else.
     const free = !this.matters('.') && !/(['"`])[~/]|\bhome|\benv/i.test(known);
     if (!free && WRITES_IN_CODE.some((pattern) => pattern.test(known))) return true;
@@ -563,9 +594,18 @@ class Shell {
   }
 }
 
+/** Reads the names that some code gives to temporary paths. Only names that keep what they stand for count. */
+function withNames(code: string): string {
+  const names = new Set([...code.matchAll(/(?:\bconst (\w+)|\b([A-Z][A-Z\d_]*))\s*=\s*TEMP\s*(?:;|$)/gm)].map(([, one, other]) => one ?? other!));
+  for (const [, name] of code.matchAll(/\b(\w+)\s*=(?![=>]|\s*TEMP\s*(?:;|$))/gm)) names.delete(name!);
+  if (names.size === 0) return code;
+  const read = code.replace(/(?:\b[fF])?(['"`])\$?\{(\w+)\}[^'"`\n]*\1|\b\w+\b/g, (all, _quote, start?: string) => (names.has(start ?? all) ? 'TEMP' : all));
+  return read.replace(/\b(?:\w+\.)*join\(\s*TEMP\s*,[^()\n]*\)/g, 'TEMP');
+}
+
 /** The program behind a path, a version or another name, such as prettier for node_modules/.bin/prettier@3. */
 function nameOf(first: string): string {
-  const full = first.replace(/(?<=[^/])@[^/]*$/, '');
+  const full = first.replace(/^(npm|jsr):|(?<=[^/])@[^/]*$/g, '');
   const bare = basename(full);
   for (const one of [full, bare]) if (Object.hasOwn(SAME, one)) return SAME[one]!;
   return /^python[\d.]*$/.test(bare) ? 'python' : bare.toLowerCase();
@@ -580,6 +620,7 @@ function entryOf<T>(table: Record<string, T>, name: string, args: string[]): { k
   return undefined;
 }
 
+const setsVariables = (words: string[]) => SETS_VARIABLES.test(words.slice(0, 3).join(' '));
 const rewrites = (script: string) => REWRITING_END.test(script) || (REWRITING_SCRIPT.test(script) && !CHECKING_SCRIPT.test(script));
 
 /** The first two words, as long as no option comes before them. */

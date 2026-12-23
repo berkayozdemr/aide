@@ -86,11 +86,16 @@ const inWords = (name: string) => name.replace(/([a-z])([A-Z])/g, '$1_$2').repla
 const toolName = (tool: string) => `_${inWords(tool.split('__').slice(2).join('_'))}`;
 
 /** What a server's tool runs in a shell, and the code that it runs. */
-const commandOf = (input: Input) => text(input['command']) || text(input['cmd']) || text(input['script']);
+function commandOf(input: Input): string {
+  const command = input['command'] || input['cmd'] || input['script'];
+  const quoted = (words: unknown) => [words].flat().filter((one) => typeof one === 'string').map((one) => `'${one.replaceAll("'", `'\\''`)}'`);
+  if (Array.isArray(command)) return quoted(command).join(' ');
+  return text(command) && [text(command), ...quoted(input['args'])].join(' ');
+}
 const codeOf = (tool: string, input: Input) => (/_(execute|run)(_|$)/.test(toolName(tool)) ? text(input['code']) : '');
 
 const CHANGES =
-  /_(multi)?(write|edit|create|update|delete|remove|rm|move|mv|rename|replace|append|insert|patch|modify|copy|save|apply|format|reformat|refactor|refactoring|mkdir|make|put|set|add|checkout|reset|restore|download|scaffold|generate|fix|manage)(_|$)/;
+  /_(multi)?(write|edit|create|update|delete|remove|rm|move|mv|rename|replace|append|insert|patch|modify|copy|save|apply|format|reformat|refactor|refactoring|mkdir|make|put|set|add|checkout|reset|restore|download|scaffold|generate|fix|manage|stash|merge|pull|clean|rebase|revert|undo|cherry_pick|clone|discard|trash)(_|$)/;
 const PATHS = /path|director(y|ies)|(dir|root)s?(_|$)|(?<!pro)file(_?name)?s?$|(folder|source|destination|uri)s?$/;
 /** Names that say themselves that something is written there. */
 const WRITTEN = /^output_|_writes?$/;

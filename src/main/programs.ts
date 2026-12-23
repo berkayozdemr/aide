@@ -11,12 +11,14 @@ export const SAME: Record<string, string> = {
   ...Object.fromEntries('sed awk cp mv rm ln tar find xargs truncate split timeout touch mkdir chmod install dd'.split(' ').map((name) => [`g${name}`, name])),
   ...{ pip3: 'pip', mamba: 'conda', 'apt-get': 'apt', mawk: 'awk', nawk: 'awk', nodejs: 'node', fdfind: 'fd', bsdtar: 'tar', parallel: 'xargs', sg: 'ast-grep', ncu: 'npm-check-updates' },
   ...{ gradlew: 'gradle', podman: 'docker', 'podman-compose': 'docker-compose', 'ts-node-esm': 'ts-node', 'dotenv-cli': 'dotenv', 'cpy-cli': 'cpy', 'sequelize-cli': 'sequelize', 'grpc_tools.protoc': 'protoc' },
-  ...{ '@angular/cli': 'ng', '@nestjs/cli': 'nest', '@changesets/cli': 'changeset', '@graphql-codegen/cli': 'graphql-codegen', '@tailwindcss/upgrade': 'tailwindcss-upgrade' },
+  ...{ mvnw: 'mvn', py: 'python', django: 'django-admin', soffice: 'libreoffice' },
+  ...Object.fromEntries('dnf yum zypper snap port winget choco scoop'.split(' ').map((name) => [name, 'apt'])),
+  ...{ '@angular/cli': 'ng', '@nestjs/cli': 'nest', '@changesets/cli': 'changeset', '@graphql-codegen/cli': 'graphql-codegen', '@tailwindcss/upgrade': 'tailwindcss-upgrade', '@astrojs/upgrade': 'astro-upgrade' },
 };
 
 /** Programs that only read or print, whatever else stands in the command. */
 export const READS = words(
-  'echo printf cat ls grep egrep fgrep rg ag ack head tail less more wc diff cmp comm jq test [ : true false which type whereis pwd date stat file du df ps kill sleep man tr cut uniq column basename dirname realpath readlink printenv uname whoami id hostname lsof nl od hexdump strings md5 md5sum shasum sha256sum cksum seq expr read return exit break continue shift set unset shopt alias hash ulimit umask wait jobs history open say ping dig host nslookup ssh tmux',
+  'echo printf cat ls grep egrep fgrep rg ag ack head tail less more wc diff cmp comm jq test [ : true false which type whereis pwd date stat file du df ps kill sleep man tr cut uniq column basename dirname realpath readlink printenv uname whoami id hostname lsof nl od hexdump strings md5 md5sum shasum sha256sum cksum seq expr read return exit break continue shift set unset shopt alias hash ulimit umask wait jobs history open say ping dig host nslookup ssh',
 );
 /** Programs from the tables below that only look with one of these words. */
 export const LOOKS: Record<string, RegExp> = {
@@ -34,20 +36,26 @@ export const LOOKS: Record<string, RegExp> = {
   wget: /^--(spider|help|version)$/,
   sips: /^(-g|--getProperty)$/,
   'ssh-keygen': /^-[lyF]/,
+  pdfimages: /^-list$/,
+  qpdf: /^--(check|show|json|is-|requires-)/,
 };
+/** Programs whose output only sets variables, as in `eval "$(fnm env)"`. */
+export const SETS_VARIABLES = /^(ssh-agent|direnv (export|hook)|fnm env|(py|rb|nod|j)env (virtualenv-)?init|mise (env|activate)|brew shellenv|conda shell\.\w+|opam env|minikube docker-env)\b/;
 /** Only the shell's own words can take it to another folder for good. */
 export const LASTS = words('cd pushd popd eval source . builtin command time function');
 
 /** Programs that change the files they are given, and their options that take a value. */
 export const CHANGES: Record<string, string> = {
-  ...each('rm rmdir unlink trash trash-put trash-cli rimraf del del-cli rd ren mv rename mmv tee sponge dos2unix unix2dos mkfifo ed ex vi vim nvim nano emacs mogrify venv virtualenv'),
+  ...each('rm rmdir unlink trash trash-put trash-cli rimraf del del-cli rd ren mv rename mmv tee sponge dos2unix unix2dos mkfifo ed ex vi vim nvim nano emacs mogrify optipng jpegoptim pngquant venv virtualenv'),
   ...{ shred: 'n s', truncate: 's r', touch: 't d r', mkdir: 'm', mkdirp: 'm mode' },
   ...each('remove-item move-item copy-item rename-item new-item set-content add-content clear-content out-file tee-object expand-archive compress-archive set-itemproperty'),
 };
 /** Programs that write to the last file they are given. */
 export const COPIES: Record<string, string> = {
-  ...each('cp ln ditto convert magick ncp'),
-  ...{ install: 'm o g', rsync: 'e', scp: 'P i o', ffmpeg: 'i f c vf ss t', pdftotext: 'f l', cpy: 'cwd rename concurrency', copyfiles: 'u up e exclude' },
+  ...each('cp ln ditto convert magick ncp qpdf pdfunite wkhtmltopdf'),
+  ...{ install: 'm o g', rsync: 'e', scp: 'P i o', ffmpeg: 'i f c vf ss t', pdftotext: 'f l', pdftoppm: 'f l r', pdfimages: 'f l', screencapture: 't T l R D', cpy: 'cwd rename concurrency', copyfiles: 'u up e exclude' },
+  ...{ 'aws s3 cp': 'profile region exclude include', 'aws s3 sync': 'profile region exclude include', 'gsutil cp': '', 'gsutil rsync': 'x', 'gcloud storage cp': '', 'gcloud storage rsync': '' },
+  ...{ 'rclone copy': '', 'rclone copyto': '', 'rclone sync': '', 'rclone move': '', 'kubectl cp': 'n namespace c container context', 'adb pull': '', 'simctl io': '', 'playwright screenshot': '' },
 };
 export const COMPRESSES = words('gzip gunzip bzip2 bunzip2 xz unxz zstd unzstd');
 
@@ -55,17 +63,26 @@ export const COMPRESSES = words('gzip gunzip bzip2 bunzip2 xz unxz zstd unzstd')
 export const WRAPS: Record<string, [values: string, skip?: number]> = {
   sudo: ['u g h p C T'],
   doas: ['u C'],
-  env: ['u C S'],
+  env: ['u C'],
   'cross-env': [''],
   'env-cmd': ['f file e environments r rc-file'],
   nohup: [''],
   time: ['f o'],
+  coproc: [''],
   timeout: ['k s', 1],
   nice: ['n'],
   ionice: ['c n p'],
   stdbuf: ['i o e'],
   caffeinate: ['t w'],
   setsid: [''],
+  watch: ['n interval'],
+  entr: [''],
+  flock: ['w timeout', 1],
+  strace: ['o e p s'],
+  unbuffer: [''],
+  busybox: [''],
+  'xvfb-run': ['s n e'],
+  'nix develop': [''],
   exec: ['a'],
   builtin: [''],
   command: [''],
@@ -73,7 +90,7 @@ export const WRAPS: Record<string, [values: string, skip?: number]> = {
   corepack: [''],
   arch: ['arch'],
   shx: [''],
-  npx: ['p package w workspace c call'],
+  npx: ['p package w workspace c call prefix'],
   pnpx: ['p package'],
   bunx: ['p package'],
   uvx: ['from with python p'],
@@ -84,7 +101,7 @@ export const WRAPS: Record<string, [values: string, skip?: number]> = {
   'yarn exec': ['cwd'],
   'yarn dlx': ['p package'],
   'bun x': ['p package'],
-  'uv run': ['with python p extra group with-requirements directory project env-file'],
+  'uv run': ['with python p extra group with-requirements with-editable package directory project env-file'],
   'uv tool run': ['from with python p'],
   'pipx run': ['spec python pip-args'],
   'poetry run': ['C directory P project'],
@@ -121,7 +138,7 @@ export const VALUES: Record<string, string> = {
   pip: 'python proxy log cache-dir',
   uv: 'directory project p python color cache-dir config-file',
   poetry: 'C directory P project',
-  cargo: 'C color config Z',
+  cargo: 'C color config Z manifest-path',
   go: 'C',
   composer: 'd working-dir',
   flask: 'A app e env-file',
@@ -130,6 +147,9 @@ export const VALUES: Record<string, string> = {
   docker: 'c context H host l log-level config',
   'docker-compose': 'f file p project-name profile env-file project-directory',
   jj: 'R repository config',
+  gh: 'R repo hostname',
+  gsutil: 'o h',
+  kubectl: 'n namespace context kubeconfig',
 };
 /** Options that take a value when a program is run in a container. */
 export const CONTAINER_VALUES =
@@ -137,20 +157,21 @@ export const CONTAINER_VALUES =
 
 /** Subcommands that install or remove packages, create files from a template, or rewrite code. A star stands for anything. */
 export const TASKS: Record<string, string> = {
-  npm: 'install i in add ci clean-install a remove rm r un uninstall unlink link ln update up upgrade dedupe ddp prune init create innit pkg:set pkg:delete pkg:fix audit:fix shrinkwrap install-test it',
-  pnpm: 'install i add remove rm un uninstall unlink link ln update up upgrade dedupe prune init create import patch patch-commit patch-remove audit:fix fetch rebuild env:use env:add env:remove approve-builds',
-  yarn: 'install add remove up upgrade upgrade-interactive dedupe init create link unlink import set patch patch-commit version autoclean plugin workspaces:focus',
+  npm: 'install i in add ci clean-install a remove rm r un uninstall unlink link ln update up upgrade dedupe ddp prune init create innit pkg:set pkg:delete pkg:fix audit:fix shrinkwrap install-test it rebuild pack',
+  pnpm: 'install i add remove rm un uninstall unlink link ln update up upgrade dedupe prune init create import patch patch-commit patch-remove audit:fix fetch rebuild env:use env:add env:remove approve-builds pack',
+  yarn: 'install add remove up upgrade upgrade-interactive dedupe init create link unlink import set patch patch-commit version autoclean plugin workspaces:focus pack',
   bun: 'install i add a remove rm update init create c link unlink patch',
   deno: 'install add remove uninstall init fmt upgrade',
   pip: 'install uninstall',
   uv: 'add remove sync lock init venv pip:install pip:uninstall pip:sync tool:install tool:uninstall format',
   poetry: 'add remove install update init new lock sync',
+  piptools: 'compile sync',
   pipenv: 'install uninstall update lock sync clean',
   pdm: 'add remove install update init lock sync',
   hatch: 'new fmt',
   rye: 'add remove sync lock init fmt',
   conda: 'install remove update create env:create env:update env:remove',
-  cargo: 'add remove rm new init update install uninstall fmt fix generate clean vendor sqlx:prepare insta:accept insta:review insta:reject',
+  cargo: 'add remove rm new init update install uninstall fmt fix generate clean vendor sqlx:prepare insta:accept insta:review insta:reject upgrade sort set-version',
   go: 'get mod:tidy mod:init mod:edit mod:vendor fmt fix generate work:init work:use work:sync',
   gem: 'install uninstall update',
   bundle: 'install update add remove init lock clean',
@@ -158,16 +179,23 @@ export const TASKS: Record<string, string> = {
   pod: 'install update init deintegrate',
   brew: 'install uninstall remove rm upgrade reinstall link unlink bundle tap untap',
   apt: 'install remove purge upgrade autoremove',
+  apk: 'add del upgrade',
+  nix: 'fmt flake:update flake:init flake:lock',
+  asdf: 'local set',
+  volta: 'pin',
+  mise: 'use unuse set settings:set',
   swift: 'package:init package:update package:resolve package:add-dependency package:add-target',
   dotnet: 'new add remove format restore sln:add ef:migrations tool:install',
   mix: 'deps.get deps.update format new phx.new phx.gen.* ecto.gen.migration',
   dart: 'pub:add pub:get pub:remove pub:upgrade create format',
   flutter: 'pub:add pub:get pub:remove pub:upgrade create format gen-l10n',
   build_runner: 'build watch',
+  mvn: '*:format *:apply *:generate versions:set versions:use-* versions:update-*',
   gradle: 'init wrapper *spotlessapply *ktlintformat',
+  kustomize: 'create edit',
   terraform: 'fmt init',
   tofu: 'fmt init',
-  helm: 'create',
+  helm: 'create dependency:update dependency:build dep:update dep:build',
   docker: 'init',
   biome: 'init',
   zig: 'fmt init fetch',
@@ -189,6 +217,12 @@ export const TASKS: Record<string, string> = {
   rake: 'db:migrate db:rollback db:schema:dump *:install',
   importmap: 'pin unpin update',
   artisan: 'make:* key:generate vendor:publish',
+  symfony: 'new console:make:*',
+  console: 'make:* doctrine:migrations:diff doctrine:migrations:generate',
+  rector: 'process',
+  hugo: 'new',
+  jekyll: 'new',
+  mkdocs: 'new',
   prisma: 'init generate format migrate:dev migrate:reset db:pull',
   'drizzle-kit': 'generate pull introspect up',
   typeorm: 'init migration:generate migration:create entity:create subscriber:create',
@@ -217,12 +251,15 @@ export const TASKS: Record<string, string> = {
   changeset: 'init add version',
   lerna: 'init version add import',
   'pre-commit': 'run autoupdate migrate-config',
-  gh: 'pr:checkout co repo:clone repo:sync run:download release:download',
+  hg: 'update up checkout co revert merge rebase graft import shelve unshelve purge remove rm move mv rename copy cp',
+  svn: 'update up checkout co switch sw revert merge patch cleanup delete rm move mv copy cp',
+  gh: 'pr:checkout co gist:clone repo:clone repo:sync run:download release:download',
   glab: 'mr:checkout repo:clone',
   gt: 'sync get checkout co up down top bottom restack move fold reorder split delete pop undo continue abort absorb',
   jj: 'restore undo redo abandon edit rebase revert backout next prev fix resolve op:restore op:undo op:revert git:clone',
   gio: 'trash remove move copy rename mkdir save',
-  claude: 'mcp:add mcp:add-json mcp:add-from-claude-desktop mcp:remove',
+  claude: 'mcp:add mcp:add-json mcp:add-from-claude-desktop mcp:remove plugin:install plugin:uninstall plugin:enable plugin:disable',
+  skills: 'add remove update init',
   agvtool: 'new-* next-* bump',
   'php-cs-fixer': 'fix',
   playwright: 'install',
@@ -235,6 +272,8 @@ export const TARGETS: Record<string, RegExp | number> = {
   'uv venv': 0,
   'pip install': /^(-t|--target)$/,
   'uv pip install': /^(-t|--target)$/,
+  'npm pack': /^--pack-destination$/,
+  'pnpm pack': /^--pack-destination$/,
 };
 
 /** Tools that change files only with one of these options. */
@@ -267,6 +306,11 @@ export const WITH: Record<string, RegExp> = {
   markdownlint: /^(-f|--fix)$/,
   'markdownlint-cli2': /^--fix$/,
   'npm-check-updates': /^(-\w*u\w*|--upgrade)$/,
+  'npm-check': /^(-\w*[uy]\w*|--update(-all)?)$/,
+  taze: /^-\w*w\w*$/,
+  comby: /^-(i|in-place)$/,
+  json: /^-I$/,
+  exiftool: /^-[\w:]+[-+]?=/,
   jupytext: /^(-o|--(sync|to|output|set-formats))$/,
   tsc: /^--init$/,
   jest: /^--init$/,
@@ -276,11 +320,18 @@ export const WITH: Record<string, RegExp> = {
   'poetry version': /^[^-]/,
   'hatch version': /^[^-]/,
   'jj new': /^[^-]/,
+  'pyenv local': /^[^-]/,
+  'rbenv local': /^[^-]/,
+  'nodenv local': /^[^-]/,
+  'go install': /@/,
+  pacman: /^-[SRU]/,
   'supabase db diff': /^(-f|--file)$/,
   'gh pr merge': /^(-[a-z]*d[a-z]*|--delete-branch)$/,
   'gh issue develop': /^(-c|--checkout)$/,
   'gh repo create': /^(-c|--clone)$/,
   'gh repo fork': /^--clone$/,
+  'codex exec': /^(--full-auto|--yolo|--dangerously-.*|(--sandbox=)?(workspace-write|danger-full-access))$/,
+  gemini: /^(-y|--yolo)$/,
 };
 /** Tools that change the files they are given unless one of these options says to only look. An empty word stands for no file at all. */
 export const WITHOUT: Record<string, RegExp> = {
@@ -297,13 +348,17 @@ export const WITHOUT: Record<string, RegExp> = {
   jscodeshift: /^(-d|--dry.*)$/,
   svgo: /^-$/,
   'pip-compile': /^-n$/,
+  nbstripout: /^(-t|--textconv|)$/,
+  'jupyter nbconvert': /^--stdout$/,
   wire: /^(check|diff|show|help)$/,
   xcodegen: /^(dump|help|version)$/,
 };
 /** Tools that always change the folder they run in. */
 export const ALWAYS = words(
-  'tailwindcss-upgrade migrate-config lint-staged graphql-codegen protoc degit tiged sort-package-json patch-package pod-install cookiecutter pip-sync mockery sourcery swiftgen iconutil',
+  'tailwindcss-upgrade astro-upgrade migrate-config lint-staged graphql-codegen protoc degit tiged sort-package-json patch-package pod-install cookiecutter pip-sync mockery sourcery swiftgen iconutil phpcbf orval relay-compiler plop hygen wizard standard-version commit-and-tag-version release-it auto-changelog bump2version bumpversion aider',
 );
+/** What can follow a formatter's name without being a file. */
+export const SUBCOMMAND = /^(check|lint|format|fmt|fix|test|run|eval|e|ea)$/;
 /** For every program: options with which it only looks. */
 export const ONLY_LOOKS = /^(--help|-h|--dry-run|--check|--check-formatted|--verify-no-changes|--diff|-check|--set-exit-if-changed|--output=none|--output=show)$/;
 /** For every program: options with which it rewrites files. */
@@ -312,7 +367,7 @@ export const REWRITES = /^--(write|fix|fix-only|autofix|autocorrect|reformat|add
 export const GENERATES = /(^|[:_-])(generate|codegen|codemod|scaffold|init|migrate|upgrade|fix|format)($|[:_-])/i;
 
 /** For a program that isn't a build: options that name the file it writes. */
-export const OUTPUT = /^(-o|--?(out|output|destination|out-?(file|dir)|output-?(file|dir|path)))$/i;
+export const OUTPUT = /^(-o|--?(out|output|destination|out-?(file|dir)|output-?(file|dir|path)|export-filename))$/i;
 /** Builds, which are free to write what they make. */
 export const BUILDS = words(
   'build esbuild tsc webpack rollup rolldown vite tsup parcel swc babel ncc next nx ng bun deno go cargo rustc zig gcc g++ cc c++ clang clang++ emcc swiftc javac kotlinc dotnet dart flutter pyinstaller',
@@ -324,6 +379,8 @@ export const RUNS_TASKS = words('make gmake just task rake turbo tox nox');
 export const RUNS_SCRIPTS = words('npm pnpm yarn bun deno composer poe nr mise');
 /** Names of scripts that people give to what rewrites or deletes files. */
 export const REWRITING_SCRIPT = /(^|[:_.-])(fix|format|fmt|prettify|write|codegen|codemod|typegen|generate|gen|scaffold|install|update|clean)($|[:_.-])/i;
+/** SQL that changes a database, and what sqlite3 does to files with its own commands. */
+export const CHANGES_DATABASE = /(^|;)[ \t]*(insert|update|delete|replace|drop|create|alter|vacuum)\b|^[ \t]*\.(import|restore|read|output|once)\b/im;
 /** Such as check:fix, which fixes, whatever else its name says. */
 export const REWRITING_END = /(^|[:_.-])((auto|lint)?fix|write|update)$/i;
 export const CHECKING_SCRIPT = /(^|[:_.-])(check|verify|dry|diff|ci|test|lint-?only)($|[:_.-])/i;
@@ -355,21 +412,27 @@ const ARGUMENTS = String.raw`(?:[^()]|\((?:[^()]|\((?:[^()]|\([^()]{0,200}\)){0,
 const MODE = String.raw`['"](?:[rbt]*[wax][bt+]*|[rbt]+\+[bt]*)(?::\w*)?['"]`;
 /** How common languages change files. TEMP is a path that is free to use. */
 export const WRITES_IN_CODE = [
-  /\b(?:writeFile|appendFile|writeTextFile|createWriteStream|unlink|rmdir|mkdir|truncate|symlink|outputFile|writeJson|writeJSON|ensureDir|emptyDir)(?:Sync)?\s*\((?!\s*TEMP)/,
-  /\b(?:fs|fsp|promises|Deno|fse)\.(?:rm|remove|create)(?:Sync)?\s*\((?!\s*TEMP)/,
+  /\b(?:writeFile|appendFile|writeTextFile|createWriteStream|unlink|rmdir|mkdir|truncate|symlink|linkSync|chmodSync|outputFile|writeJson|writeJSON|ensureDir|emptyDir)(?:Sync)?\s*\((?!\s*TEMP)/,
+  /\b(?:fs|fsp|promises|Deno|fse)(?:['"]\))?\.(?:rm|remove|create)(?:Sync)?\s*\((?!\s*TEMP)/,
   /\brmSync\s*\((?!\s*TEMP)/,
+  // Taken out of the module first, as in import { rm } from 'fs/promises'.
+  /^(?=[^]*?\brm\b[^\n]{0,200}['"](?:node:)?fs(?:\/promises)?['"])[^]*?(?<![.\w])rm\((?!\s*TEMP)/,
   /\bBun\.write\s*\((?!\s*TEMP)/,
-  /(?:\bimwrite|\.toFile|\.extractall)\s*\((?!\s*(?:path\s*=\s*)?TEMP)/,
-  new RegExp(String.raw`\b(?:open|ZipFile)\s*\((?!\s*TEMP)${ARGUMENTS},\s*(?:mode\s*=\s*)?${MODE}`),
+  /(?:\b(?:imwrite|imsave|savetxt|savez\w*|save_screenshot|write_html|write_image)|\.toFile|\.extractall)\s*\((?!\s*(?:path\s*=\s*)?TEMP)/,
+  /\b(?:Canvas|SimpleDocTemplate|xlsxwriter\.Workbook)\s*\(\s*['"]/,
+  /\.(?:screenshot|pdf)\s*\([^)]{0,300}\bpath\s*[:=](?!\s*TEMP)/,
+  new RegExp(String.raw`\b(?:f?open|openSync|ZipFile)\s*\((?!\s*TEMP)${ARGUMENTS},\s*(?:mode\s*=\s*)?${MODE}`),
   // Ruby and Perl can leave the brackets out.
   new RegExp(String.raw`\bopen[ \t]+(?!TEMP)[^\s()][^()\n]{0,200},\s*${MODE}`),
   /\bopen\b[^;\n]{0,80},\s*['"]\s*\+?>/,
   new RegExp(String.raw`(?<!Path\(\s*TEMP\s*\))\.open\s*\(\s*(?:mode\s*=\s*)?${MODE}`),
   /(?<!Path\(\s*TEMP\s*\))\.(?:write_text|write_bytes|touch|unlink|mkdir|rmdir)\s*\((?!\s*TEMP)/,
-  /\bos\.(?:remove|removedirs|makedirs|link)\s*\((?!\s*TEMP)/,
+  // Perl again, where a statement can start with these.
+  /(?:^|[;{\n])[ \t]*(?:unlink|rename|mkdir|rmdir)[ \t]+["'$@<]/,
+  /\bos\.(?:remove|removedirs|makedirs|link|chmod)\s*\((?!\s*TEMP)/,
   /\bshutil\.(?:rmtree|make_archive)\s*\((?!\s*TEMP)/,
   // Of a copy only the target counts, and of a move both ends do.
-  /(?:\bcopyFile(?:Sync)?|\bcpSync|\b(?:fs|fsp|promises|fse)\.(?:cp|copy|copySync)|\bshutil\.(?:copy(?!fileobj)\w*|unpack_archive)|\bnbformat\.write|\burlretrieve)\s*\((?![^,]{0,300},\s*(?:\w+\s*=\s*)?TEMP)/,
+  /(?:\bcopyFile(?:Sync)?|\bcpSync|\b(?:fs|fsp|promises|fse)(?:['"]\))?\.(?:cp|copy|copySync)|\bshutil\.(?:copy(?!fileobj)\w*|unpack_archive)|\bnbformat\.write|\burlretrieve)\s*\((?![^,]{0,300},\s*(?:\w+\s*=\s*)?TEMP)/,
   /\b(?:moveSync|(?:fs|fse)\.move|shutil\.move|os\.replace)\s*\((?!\s*TEMP\s*,\s*TEMP)/,
   /(?<!Path\(\s*TEMP\s*\)\.)\brename(?:Sync)?\s*\((?!\s*(?:TEMP\s*,\s*TEMP|(?:columns|index|mapper|axis)\s*=|\{))/,
   /\bPath\(\s*TEMP\s*\)\.rename\s*\((?!\s*TEMP)/,
@@ -377,15 +440,16 @@ export const WRITES_IN_CODE = [
   /\bfileinput\b[^]{0,200}\binplace\s*=\s*(?:True|1)/,
   /\.(?:savefig|save)\s*\((?!\s*(?:TEMP|\)))/,
   // Without a path, pandas returns the text.
-  /\.to_(?:csv|excel|parquet|json)\s*\((?!\s*(?:TEMP|\)|sys\.stdout|\w+\s*=))/,
-  /\.to_(?:csv|excel|parquet|json)\s*\([^)]{0,300}\b(?:path_or_buf|path|excel_writer)\s*=\s*(?!TEMP|None)/,
+  /\.to_(?:csv|excel|parquet|json|markdown|html|pickle|feather)\s*\((?!\s*(?:TEMP|\)|sys\.stdout|\w+\s*=))/,
+  /\.to_(?:csv|excel|parquet|json|markdown|html|pickle|feather)\s*\([^)]{0,300}\b(?:path_or_buf|path|excel_writer)\s*=\s*(?!TEMP|None)/,
   // Elsewhere, saving without a name often means a database.
   /^(?=[^]*?(?:xcodeproj|pbxproj|ts-morph))[^]*?\.save(?:Sync)?\b/,
   /\bFile\.(?:write|delete|rename|binwrite)\s*\(?(?!\s*TEMP)|\bIO\.write\b|\bFileUtils\.\w+/,
   /\bfile_put_contents\s*\((?!\s*TEMP)/,
+  /^(?=[^]*?\bsqlite)(?![^]*?\b(?:connect|Database|DatabaseSync)\(\s*(?:TEMP|['"]:memory:))[^]*?\b(?:execute\w*|exec|prepare)\s*\(\s*\w?['"`]{1,3}\s*(?:insert|update|delete|replace|drop|create|alter)\b/i,
 ];
 /** Code that runs another program, up to where its words begin. */
-export const RUNS_IN_CODE = /\b(system|popen|Popen|exec|execSync|execFile|execFileSync|spawn|spawnSync|run|call|check_call|check_output|shell_exec|do shell script)\b\s*(?:\(\s*)?/g;
+export const RUNS_IN_CODE = /\b(system|popen|Popen|exec|execSync|execFile|execFileSync|spawn|spawnSync|run|call|check_call|check_output|shell_exec|execa|do shell script)\b\s*(?:\(\s*)?/g;
 /** Languages in which exec runs a program. In the others it takes one of these modules, and exec, run and call often mean something else. */
 export const EXEC_BUILT_IN = words('ruby rb perl pl php osascript');
 export const RUNNING_MODULES = /subprocess|child_process|execa|shelljs|cross-spawn|tinyexec|\bzx\b|pexpect|\binvoke\b|\bBun\b|\bDeno\b/;

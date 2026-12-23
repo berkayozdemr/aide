@@ -130,6 +130,8 @@ describe('what waits for Next', () => {
       ['git__git_reset', { repo_path: root }],
       ['git__git_checkout', { repo_path: '/work' }],
       ['git__apply_patch', { repo_path: root, patch: 'a\nb' }],
+      ...['stash', 'merge', 'pull', 'clean', 'rebase', 'revert', 'cherry_pick'].map((name): [string, object] => [`git__git_${name}`, { path: root }]),
+      ['git__git_clone', { url: 'https://a.b/c', localPath: 'c' }],
       ['unity__manage_script', { path: 'a.cs' }],
       ['files__put_file', { path: 'a.ts' }],
       ['files__move_file', { source: 'README', destination: 'docs' }],
@@ -144,6 +146,8 @@ describe('what waits for Next', () => {
       ['jetbrains__execute_terminal_command', { command: 'npx prettier --write .' }],
       ['ide__executeCode', { code: "open('a', 'w').write('x')" }],
       ['editor__edit', { command: 'create', path: 'a.ts' }],
+      ['shell__run_command', { command: 'rm', args: ['-rf', 'src'] }],
+      ['shell__run', { command: ['bash', '-lc', 'rm -rf src'] }],
     ]);
     all(false, [
       ['git__git_diff', { repo_path: root }],
@@ -166,6 +170,9 @@ describe('what waits for Next', () => {
       ['desktop-commander__start_process', { command: 'npm test' }],
       ['serena__execute_shell_command', { command: 'rm -rf src', cwd: '/tmp/x' }],
       ['dart__pub', { command: 'add', packages: ['http'] }],
+      ['shell__run_command', { command: 'git', args: ['status'] }],
+      ['db__run', { command: 5 }],
+      ['github__merge_pull_request', { owner: 'ada', repo: 'shop', path: 'a' }],
       ['ide__executeCode', { code: "print(open('a').read())" }],
     ]);
   });

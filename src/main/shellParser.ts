@@ -10,6 +10,8 @@ export interface Command {
   writes: Word[];
   /** What it reads, when that stands in the command itself. */
   input?: Word;
+  /** The command before the | in front of this one. */
+  from?: Command;
 }
 
 /** Brackets keep what happens between them to themselves, such as another folder. */
@@ -34,6 +36,10 @@ class Parser {
     const items: Item[] = [];
     let command: Command = { words: [], writes: [] };
     let depth = 0;
+    // For every open bracket, where the commands began that a single & sends to the background.
+    const starts = [0];
+    // For every open brace, whether it holds what a function does.
+    const functions: boolean[] = [];
     const end = () => {
       if (command.words.length > 0 || command.writes.length > 0) items.push(command);
       command = { words: [], writes: [] };
@@ -45,6 +51,7 @@ class Parser {
         this.at++;
         this.readAwaited();
         end();
+        starts[0] = items.length;
       } else if (SPACE.test(sign)) this.at++;
       else if (sign === '#') this.at = this.lineEnd();
       else if (redirect) {
@@ -56,6 +63,7 @@ class Parser {
         else {
           end();
           items.push('(');
+          starts.unshift(items.length);
           depth++;
           this.at++;
         }
@@ -64,16 +72,31 @@ class Parser {
         end();
         if (depth === 0 && inside) return items;
         depth = Math.max(0, depth - 1);
+        if (starts.length > 1) starts.shift();
         items.push(')');
       } else if (';|&'.includes(sign)) {
-        this.at++;
+        const [joins] = /^(?:&&|\|\||\|&|.)/.exec(this.text.slice(this.at, this.at + 2))!;
+        this.at += joins.length;
+        const before = command;
         end();
+        if (/^\|&?$/.test(joins)) command.from = before;
+        // What runs in the background can't take the shell itself to another folder.
+        if (joins === '&') {
+          items.splice(starts[0]!, 0, '(');
+          items.push(')');
+        }
+        if (joins === '&' || joins === ';') starts[0] = items.length;
       } else {
         const word = this.word();
         const first = command.words.length === 0 && word.length === 1 ? String(word[0]) : '';
         // A comparison, such as [[ $a > $b ]].
         if (first === '[[') this.skipPast(']]');
         else if (word.length > 0 && !KEYWORD.test(first)) command.words.push(word);
+        else if (first === '{') {
+          // What a function does only counts once something calls it, so a cd in there stays in there.
+          functions.push(items.at(-1) === ')' && items.at(-2) === '(');
+          if (functions.at(-1)) items.push('(');
+        } else if (first === '}' && functions.pop()) items.push(')');
       }
     }
     end();
@@ -106,7 +129,7 @@ class Parser {
       const next = this.text[this.at + 1];
       if ((sign === '<' || sign === '>') && next === '(' && word.length === 0) {
         this.at += 2;
-        return [{ script: this.list(true) }];
+        return ['/dev/fd/', { script: this.list(true) }];
       }
       if (sign === '(' && /^\w+\+?=$/.test(String(word[0]))) {
         // A list of values, such as A=(1 2).
@@ -181,15 +204,16 @@ class Parser {
       this.at += 2;
       return { script: this.list(true) };
     }
-    const braces = /^\$\{(\w+)((?:%|:\?|:?-)[^}]*)?\}/.exec(rest);
+    const braces = /^\$\{(\w+)((?:%|:\?|:?-)(?:[^}$`]|\$(?!\())*)?\}/.exec(rest);
     const name = braces ?? /^\$(\w+|[?!#@*$-])/.exec(rest);
     if (name) {
       this.at += name[0].length;
       return { variable: name[1]! };
     }
     if (rest.startsWith('${')) {
-      this.skipPast('}');
-      return UNKNOWN;
+      this.at += 2;
+      // A command in there runs too, as in ${A:-$(pwd)}.
+      return { script: [{ words: [[':'], this.quoted('}')], writes: [] }] };
     }
     this.at++;
     return '$';
