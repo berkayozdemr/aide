@@ -8,6 +8,9 @@ const root = resolve(import.meta.dirname, '..');
 const read = (...path) => readFileSync(join(root, ...path), 'utf8').replaceAll('\r\n', '\n').trim();
 const installed = (name) => JSON.parse(read('node_modules', name, 'package.json')).version;
 
+const TEXTMATE = `Permission to copy, use, modify, sell and distribute this software is granted. This software is provided "as is" without
+express or implied warranty, and with no claim as to its suitability for any purpose.`;
+
 /** The grammars in the built app. Some are inside the file of another one, so this looks for their scopes. */
 export function builtGrammars() {
   const assets = join(root, 'out/renderer/assets');
@@ -48,8 +51,11 @@ export function writeLicenses(folder) {
     ours.forEach((name) => files.delete(name));
     return ours.length ? [notice.replace(names, ours.map((name) => name.replace(/\.json$/, '')).join(', ')).trim()] : [];
   });
-  const rest = inApp.filter(({ name }) => files.has(`${name}.json`)).map(({ name, source }) => `${name}: ${source}`);
-  add('The grammars that color the code, from @shikijs/langs', [...texts, `Grammars whose source names no license file:\n${rest.join('\n')}`].join(`\n\n${'-'.repeat(100)}\n`));
+  // These have their license in a README, where tm-grammars doesn't look.
+  const rest = inApp.filter(({ name }) => files.has(`${name}.json`));
+  const unknown = rest.filter(({ source }) => !source?.startsWith('https://github.com/textmate/'));
+  if (unknown.length) throw new Error(`No license is known for these grammars: ${unknown.map(({ name }) => name).join(', ')}`);
+  add('The grammars that color the code, from @shikijs/langs', [...texts, `${rest.map(({ name, source }) => `${name}: ${source}`).join('\n')}\n\n${TEXTMATE}`].join(`\n\n${'-'.repeat(100)}\n`));
 
   const ripgrep = read('scripts/licenses/ripgrep.txt');
   if (!ripgrep.includes(`@vscode/ripgrep ${installed('@vscode/ripgrep')}.`)) throw new Error('scripts/licenses/ripgrep.txt is for another version of @vscode/ripgrep');

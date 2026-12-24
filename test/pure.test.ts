@@ -263,9 +263,10 @@ describe('languages', () => {
   });
   it('only uses grammars whose license fits an app under the MIT license', async () => {
     const { grammars } = await import('tm-grammars');
-    const gpl = grammars.filter(({ license }) => /GPL|GNU/.test(license ?? '')).map(({ name }) => name);
-    expect(gpl).toContain('nginx');
-    expect([...knownLanguages()].filter((id) => gpl.includes(id))).toEqual([]);
+    const fits = ({ license, source }: (typeof grammars)[number]) => (license ? !/GPL|GNU/.test(license) : source?.startsWith('https://github.com/textmate/'));
+    const others = grammars.filter((grammar) => !fits(grammar)).map(({ name }) => name);
+    expect(others).toEqual(expect.arrayContaining(['nginx', 'glsl']));
+    expect([...knownLanguages()].filter((id) => others.includes(id))).toEqual([]);
   });
 });
 
