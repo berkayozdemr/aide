@@ -5,6 +5,13 @@
   font-weight: 100 800;
   font-display: swap;
 }
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('fonts/jetbrains-mono-ext.woff2') format('woff2');
+  font-weight: 100 800;
+  font-display: swap;
+  unicode-range: U+0100-0130, U+0132-0151, U+0154-02BA;
+}
 :root {
   color-scheme: light dark;
   --marker: #ffd23f;
@@ -76,10 +83,13 @@ body > section { padding-block: clamp(56px, 7vw, 104px); }
 
 /* The opening: yellow, because yellow means "look here" */
 .hero { background: var(--marker); color: var(--night); padding-bottom: clamp(40px, 5vw, 72px); }
-.top { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 20px; }
-.brand { display: flex; align-items: center; gap: 10px; min-height: 44px; font: 800 21px/1 var(--code); letter-spacing: -0.03em; text-decoration: none; }
+.top { display: flex; align-items: center; gap: 16px clamp(16px, 2.4vw, 32px); padding-block: 20px; }
+.brand { margin-right: auto; display: flex; align-items: center; gap: 10px; min-height: 44px; font: 800 21px/1 var(--code); letter-spacing: -0.03em; text-decoration: none; }
 nav { display: flex; gap: clamp(16px, 2.4vw, 32px); }
-nav a { display: flex; align-items: center; min-height: 44px; font-weight: 550; text-decoration: none; }
+nav a { white-space: nowrap; display: flex; align-items: center; min-height: 44px; font-weight: 550; text-decoration: none; }
+.languages { gap: 4px; }
+.languages a { justify-content: center; min-width: 44px; border-radius: 10px; font-size: 16px; }
+.languages a[aria-current] { background: var(--night); color: #fff; min-height: 34px; margin-block: 5px; }
 nav a:hover { text-decoration: underline; text-decoration-thickness: 2px; }
 .opening { display: grid; gap: 40px clamp(36px, 4.5vw, 72px); align-items: center; padding-top: clamp(8px, 1.6vw, 24px); }
 h1 { font-size: clamp(36px, 4.3vw, 58px); }
@@ -180,6 +190,7 @@ h1 { font-size: clamp(36px, 4.3vw, 58px); }
 .says h2[data-about='lesson'] { color: var(--ink); }
 .says p { line-height: 1.45; text-wrap: pretty; }
 .foot { display: flex; align-items: center; gap: 10px; min-height: 62px; padding: 6px 12px 12px 20px; font-size: 14px; color: var(--ink-3); }
+.foot span { flex: none; white-space: nowrap; }
 .foot button {
   min-height: 44px;
   margin-left: auto;
@@ -258,8 +269,8 @@ figcaption { max-width: 44em; margin-top: 20px; color: var(--ink-2); }
 .closing .hex { --pixel: clamp(5px, 0.75vw, 9px); }
 footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 32px; padding-block: 26px; background: var(--night); color: #b4bbc3; font-size: 15px; }
 
+@media (max-width: 760px) { nav:not(.languages) { display: none; } }
 @media (max-width: 640px) {
-  nav a:not(:last-child) { display: none; }
   .opening { gap: 32px; }
   .stage { width: auto; margin-inline: -6px; }
   .agent { font-size: 13px; padding-inline: 16px; }
@@ -274,6 +285,7 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6p
   .talker .hex { --pixel: 2px; }
   .says { min-height: 148px; padding: 13px 16px 0; }
   .foot { padding-left: 16px; }
+  .foot button { padding-inline: 18px; white-space: nowrap; }
   /* The whole window would be too small to read, so this is the part with the explanation. */
   .shot img { width: 226%; max-width: none; margin-left: -126%; }
   .shot .lights { display: none; }
@@ -281,7 +293,7 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6p
 @media (max-width: 350px) {
   .code { font-size: 11px; min-height: calc(14 * 1.65em); }
   .says { min-height: 176px; }
-  .bar { gap: 8px; }
+  .bar .lights, .foot span { display: none; }
   .state { font-size: 13px; white-space: nowrap; }
 }
 @media (prefers-reduced-motion: reduce) {

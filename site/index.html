@@ -1,75 +1,75 @@
 <!doctype html>
-<html lang="en">
+<html lang="{{lang}}">
   <head>
     <meta charset="utf-8" />
-    <title>AIDE for Mac</title>
+    <title>{{title}}</title>{{detect}}
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="Watch your AI code and understand every step. AIDE is a Mac app that sits next to Claude Code, shows each change before it is made, and explains what it does and why." />
+    <meta name="description" content="{{description}}" />
     <meta name="theme-color" content="#ffd23f" />
-    <link rel="canonical" href="https://ki-ide.com/" />
+    <link rel="canonical" href="{{here}}" />
+    {{alternates}}
     <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://ki-ide.com/" />
-    <meta property="og:title" content="AIDE: watch your AI code, and understand it" />
-    <meta property="og:description" content="A Mac app that sits next to Claude Code, shows each change before it is made, and explains what it does and why." />
-    <meta property="og:image" content="https://ki-ide.com/img/share.png" />
+    <meta property="og:url" content="{{here}}" />
+    <meta property="og:title" content="{{share.title}}" />
+    <meta property="og:description" content="{{share.description}}" />
+    <meta property="og:image" content="https://ki-ide.com/img/share-{{lang}}.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="627" />
-    <meta property="og:image:alt" content="Hex, a small pixel wizard, explains a change to the code in AIDE" />
+    <meta property="og:image:alt" content="{{share.alt}}" />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="icon" href="img/icon.svg" type="image/svg+xml" />
-    <link rel="preload" href="fonts/jetbrains-mono.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="style.css" />
+    <link rel="icon" href="{{root}}img/icon.svg" type="image/svg+xml" />
+    <link rel="preload" href="{{root}}fonts/jetbrains-mono.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="{{root}}style.css" />
   </head>
   <body>
     <div class="hero" id="top">
       <header class="top">
-        <a class="brand" href="#top"><img src="img/icon.svg" alt="" width="36" height="36" />AIDE</a>
-        <nav aria-label="On this page">
-          <a href="#control">What it does</a>
-          <a href="#you">Who it is for</a>
-          <a href="#setup">Set it up</a>
+        <a class="brand" href="#top"><img src="{{root}}img/icon.svg" alt="" width="36" height="36" />AIDE</a>
+        <nav aria-label="{{nav.label}}">
+          <a href="#control">{{nav.control}}</a>
+          <a href="#you">{{nav.you}}</a>
+          <a href="#setup">{{nav.setup}}</a>
         </nav>
+        <nav class="languages" aria-label="{{nav.languages}}">{{languages}}</nav>
       </header>
 
       <main class="opening">
         <div class="pitch">
-          <h1>Watch your AI code. Understand every step.</h1>
-          <p class="lead">AIDE is a Mac app that sits next to Claude Code while it writes your code. It shows each change before it is made. Hex, a small wizard, tells you what it does and why. Then you press Next.</p>
-          <a class="get" href="{{download}}" download>
+          <h1>{{headline}}</h1>
+          <p class="lead">{{lead}}</p>
+          <a class="get" href="{{root}}{{download}}" download>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14" /></svg>
-            Download for Mac
+            {{get}}
           </a>
-          <p class="fine">Version {{version}}, an early one. {{size}} MB. For Macs with Apple silicon (M1 or later). Your Mac will block it at first. <a href="#setup">This is how you allow it</a>.</p>
-          <p class="elsewhere" hidden>
-            You are not on a Mac right now. <button type="button" id="share-top">Send yourself the link</button>
-          </p>
+          <p class="fine">{{fine}}</p>
+          <p class="elsewhere" hidden>{{elsewhere}} <button type="button" id="share-top">{{send}}</button></p>
         </div>
 
-        <section class="stage" id="demo" aria-label="A small copy of AIDE to try">
+        <section class="stage" id="demo" aria-label="{{demo.label}}">
           <div class="agent">
             <p class="agent-name">Claude Code</p>
-            <p><span class="caret-mark" aria-hidden="true">&gt;</span> Add a total to the cart, and a discount</p>
-            <p class="agent-says" id="agent">Waiting for you in AIDE</p>
+            <p><span class="caret-mark" aria-hidden="true">&gt;</span> {{demo.prompt}}</p>
+            <p class="agent-says" id="agent">{{demo.waiting}}</p>
           </div>
           <div class="window">
             <div class="bar">
               <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
               <span class="file"><b class="ts">TS</b> cart.ts</span>
-              <span class="state" id="state">Not in the file yet</span>
+              <span class="state" id="state">{{demo.notYet}}</span>
             </div>
-            <div class="code" id="code" role="img" aria-label="Code of a shopping cart, with the new lines marked in yellow"><div class="row" data-n="1"><span><span class="k">export</span> <span class="k">class</span> <span class="t">Cart</span> {</span></div><div class="row" data-n="2"><span>  <span class="k">private</span> items: <span class="t">Item</span>[] = [];</span></div><div class="row" data-n="3" data-new><span></span></div><div class="row" data-n="4" data-new><span>  <span class="f">total</span>(): <span class="t">number</span> {</span></div><div class="row" data-n="5" data-new><span>    <span class="k">return</span> <span class="k">this</span>.items.<span class="f">reduce</span>((sum, item) =&gt; sum + item.price, <span class="v">0</span>);</span></div><div class="row" data-n="6" data-new><span>  }</span></div><div class="row" data-n="7"><span>}</span></div></div>
+            <div class="code" id="code" role="img" aria-label="{{demo.code}}"><div class="row" data-n="1"><span><span class="k">export</span> <span class="k">class</span> <span class="t">Cart</span> {</span></div><div class="row" data-n="2"><span>  <span class="k">private</span> items: <span class="t">Item</span>[] = [];</span></div><div class="row" data-n="3" data-new><span></span></div><div class="row" data-n="4" data-new><span>  <span class="f">total</span>(): <span class="t">number</span> {</span></div><div class="row" data-n="5" data-new><span>    <span class="k">return</span> <span class="k">this</span>.items.<span class="f">reduce</span>((sum, item) =&gt; sum + item.price, <span class="v">0</span>);</span></div><div class="row" data-n="6" data-new><span>  }</span></div><div class="row" data-n="7"><span>}</span></div></div>
           </div>
           <div class="talker">
             <span class="hex" id="hex" aria-hidden="true"></span>
             <div class="bubble">
               <div class="says" aria-live="polite">
-                <h2 id="topic">Step 1</h2>
-                <p id="words">This adds a total, which adds up the price of every item.</p>
+                <h2 id="topic">{{demo.steps.0.0.0}}</h2>
+                <p id="words">{{demo.steps.0.0.1}}</p>
               </div>
               <div class="foot">
                 <svg class="timer" id="timer" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" /><circle cx="10" cy="10" r="8" pathLength="1" /></svg>
                 <span id="count"></span>
-                <button type="button" id="go" hidden>Go on</button>
+                <button type="button" id="go" hidden>{{demo.goOn}}</button>
               </div>
             </div>
           </div>
@@ -78,67 +78,67 @@
     </div>
 
     <section class="control" id="control">
-      <h2>Vibe coding, under control</h2>
-      <p class="sub">You keep prompting in Claude Code, as you do now. AIDE turns what comes back into small steps, and each one waits for you.</p>
+      <h2>{{control.title}}</h2>
+      <p class="sub">{{control.intro}}</p>
       <ul class="powers">
         <li>
           <span class="hex" data-pose="check" aria-hidden="true"></span>
-          <h3>See what needs a second look</h3>
-          <p>A yellow “Check this” points out guesses, risks, and things you didn’t ask for. It’s on if you choose to keep an eye on the AI, and anyone can turn it on. It comes from the same AI that writes the code, so it won’t catch everything.</p>
+          <h3>{{control.check.0}}</h3>
+          <p>{{control.check.1}}</p>
         </li>
         <li>
           <span class="hex" data-pose="teach" aria-hidden="true"></span>
-          <h3>Ask about any change</h3>
-          <p>Select code in a step and ask. A copy of your conversation answers, and it can only read files. Your question never changes the code.</p>
+          <h3>{{control.ask.0}}</h3>
+          <p>{{control.ask.1}}</p>
         </li>
         <li>
           <span class="hex" data-pose="rush" aria-hidden="true"></span>
-          <h3>Fast-forward what you know</h3>
-          <p>Seen enough? Let one step go ahead at once, or the whole request. Claude Code can still ask you before it runs a command.</p>
+          <h3>{{control.forward.0}}</h3>
+          <p>{{control.forward.1}}</p>
         </li>
         <li>
           <span class="hex" data-pose="happy" aria-hidden="true"></span>
-          <h3>Or sit back and watch</h3>
-          <p>Turn on the countdown. Each change then goes ahead by itself, after enough time to read it. A “Check this” still waits for you, and so does a command that Claude Code asks about.</p>
+          <h3>{{control.watch.0}}</h3>
+          <p>{{control.watch.1}}</p>
         </li>
       </ul>
     </section>
 
     <section class="you" id="you">
-      <h2>One change, explained for you</h2>
-      <p class="sub">Tell AIDE who is reading. You can choose again for every project, and at any time.</p>
+      <h2>{{you.title}}</h2>
+      <p class="sub">{{you.intro}}</p>
       <pre class="sample"><code data-code>discounted(percent: number): number {
   return this.total() * (1 - percent / 100);
 }</code></pre>
       <div class="readers">
         <article>
-          <h3>I’m new to coding</h3>
+          <h3>{{you.beginner.name}}</h3>
           <div class="note">
-            <p>This creates a way to take a percentage off the total.</p>
-            <h4>Why</h4>
-            <p>We do this because a discount code should lower the price.</p>
-            <h4 class="lesson">What a parameter is</h4>
-            <p><code>percent</code> is a blank that you fill in each time. With <code>discounted(10)</code>, the price drops by 10%.</p>
+            <p>{{you.beginner.what}}</p>
+            <h4>{{you.why}}</h4>
+            <p>{{you.beginner.why}}</p>
+            <h4 class="lesson">{{you.beginner.lesson.0}}</h4>
+            <p>{{you.beginner.lesson.1}}</p>
           </div>
         </article>
         <article>
-          <h3>I code, and I’m learning a new tech</h3>
+          <h3>{{you.tech.name}}</h3>
           <div class="note">
-            <p>This adds <code>discounted()</code>, which takes a percentage off the total.</p>
-            <h4>Why</h4>
-            <p>We do this because the checkout has to apply discount codes.</p>
-            <h4 class="lesson">Types, next to Python</h4>
-            <p><code>percent: number</code> looks like a type hint. But TypeScript checks it before the code runs, so <code>discounted("10")</code> is an error.</p>
+            <p>{{you.coder.what}}</p>
+            <h4>{{you.why}}</h4>
+            <p>{{you.coder.why}}</p>
+            <h4 class="lesson">{{you.tech.lesson.0}}</h4>
+            <p>{{you.tech.lesson.1}}</p>
           </div>
         </article>
         <article>
-          <h3>I code, and I’m keeping an eye on the AI</h3>
+          <h3>{{you.reviewer.name}}</h3>
           <div class="note">
-            <p>This adds <code>discounted()</code>, which takes a percentage off the total.</p>
-            <h4>Why</h4>
-            <p>We do this because the checkout has to apply discount codes.</p>
-            <h4><mark>Check this</mark></h4>
-            <p>Nothing stops a percent above 100, which makes the price negative. Your prompt doesn’t give a limit.</p>
+            <p>{{you.coder.what}}</p>
+            <h4>{{you.why}}</h4>
+            <p>{{you.coder.why}}</p>
+            <h4><mark>{{you.reviewer.check.0}}</mark></h4>
+            <p>{{you.reviewer.check.1}}</p>
           </div>
         </article>
       </div>
@@ -149,69 +149,62 @@
         <div class="shot">
           <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
           <picture>
-            <source srcset="img/aide-dark.webp" media="(prefers-color-scheme: dark)" />
-            <img src="img/aide-light.webp" width="2360" height="1200" loading="lazy" alt="AIDE with a small shop project. A new page, index.html, is on screen. Next to it, a card says what the page is for, why it is needed and what HTML is, with a Next button." />
+            <source srcset="{{root}}img/aide-dark.webp" media="(prefers-color-scheme: dark)" />
+            <img src="{{root}}img/aide-light.webp" width="2360" height="1200" loading="lazy" alt="{{real.alt}}" />
           </picture>
         </div>
-        <figcaption>AIDE itself, with a first web page for someone who is new to coding. It opens projects of any size, and follows your Mac’s light or dark mode.</figcaption>
+        <figcaption>{{real.caption}}</figcaption>
       </figure>
     </section>
 
     <section class="setup" id="setup">
       <div class="steps">
-        <h2>Set it up</h2>
+        <h2>{{setup.title}}</h2>
         <ol>
           <li>
-            <h3>Put AIDE in your Applications folder</h3>
-            <p><a href="{{download}}" download>Download the zip</a> and open it. Then drag AIDE to Applications.</p>
+            <h3>{{setup.install.0}}</h3>
+            <p>{{setup.install.1}}</p>
           </li>
           <li>
-            <h3>Allow it once</h3>
-            <p>Open AIDE. Your Mac will stop it the first time, because this early version isn’t registered with Apple yet. Close that message, but don’t move AIDE to the Trash. Then open System Settings, go to Privacy &amp; Security, scroll down and click Open Anyway. Your Mac asks once more, and for your password. The button is there for about an hour after you try to open AIDE. <a href="https://support.apple.com/en-us/102445">Apple explains it here</a>.</p>
+            <h3>{{setup.allow.0}}</h3>
+            <p>{{setup.allow.1}}</p>
           </li>
           <li>
-            <h3>Open your project and connect</h3>
-            <p>Open a folder in AIDE, say who the explanations are for, and press Connect Claude Code.</p>
+            <h3>{{setup.connect.0}}</h3>
+            <p>{{setup.connect.1}}</p>
           </li>
           <li>
-            <h3>Prompt as always</h3>
-            <p>Start Claude Code in the same folder and ask for something. The first step shows up in AIDE.</p>
+            <h3>{{setup.prompt.0}}</h3>
+            <p>{{setup.prompt.1}}</p>
           </li>
         </ol>
       </div>
       <div class="facts">
-        <h3>What you need</h3>
-        <ul>
-          <li>A Mac with Apple silicon and macOS {{macos}} or later</li>
-          <li><a href="https://code.claude.com/docs/en/overview">Claude Code</a>, the coding agent from Anthropic, set up and signed in. It can run in a terminal or in the Claude desktop app.</li>
-          <li>If you use the desktop app and want to ask questions in AIDE, also the <code>claude</code> command in your terminal</li>
-        </ul>
-        <h3>What it does on your Mac</h3>
-        <ul>
-          <li>AIDE only reads your project. Claude Code makes the changes.</li>
-          <li>For lessons and “Check this”, Claude Code writes short notes into a folder called <code>.aide</code> in your home folder. AIDE deletes them right after.</li>
-          <li>Connect adds AIDE to your Claude Code settings, for all your projects. It only does something while AIDE has the project open. To undo it, choose File, then Disconnect Claude Code.</li>
-          <li>There is no AIDE account and no AIDE server. Claude Code writes the explanations and answers your questions, so both count towards your Claude usage.</li>
-        </ul>
+        <h3>{{needs.title}}</h3>
+        <ul>{{needs.list}}</ul>
+        <h3>{{does.title}}</h3>
+        <ul>{{does.list}}</ul>
       </div>
     </section>
 
     <section class="closing">
       <span class="hex" data-pose="cheer" aria-hidden="true"></span>
       <div>
-        <h2>Your next prompt could teach you something</h2>
-        <a class="get" href="{{download}}" download>
+        <h2>{{closing}}</h2>
+        <a class="get" href="{{root}}{{download}}" download>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14" /></svg>
-          Download for Mac
+          {{get}}
         </a>
-        <p class="elsewhere" hidden>You are not on a Mac right now. <button type="button" id="share-end">Send yourself the link</button></p>
+        <p class="elsewhere" hidden>{{elsewhere}} <button type="button" id="share-end">{{send}}</button></p>
       </div>
     </section>
 
     <footer>
       <p>AIDE {{version}}</p>
-      <p>AIDE is an independent app. Claude Code is made by Anthropic, which has nothing to do with AIDE.</p>
+      <p>{{independent}}</p>
     </footer>
-    <script src="page.js"></script>
+    <!-- What page.js says, in this page's language. -->
+    <script type="application/json" id="demo-words">{{demoWords}}</script>
+    <script src="{{root}}page.js"></script>
   </body>
 </html>
