@@ -1,3 +1,4 @@
+import { words } from '@shared/words';
 import { ensureLanguage, isLoaded } from './highlight';
 import { languageOf } from './languages';
 import { monaco } from './monaco';
@@ -30,7 +31,6 @@ export const readerOptions = {
   fontFamily: `${FONT}, ui-monospace, "SF Mono", Menlo, monospace`,
   fontLigatures: false,
   readOnly: true,
-  readOnlyMessage: { value: 'AIDE is for reading. Make changes in your coding agent.' },
   automaticLayout: true,
   minimap: { enabled: false },
   contextmenu: false,
@@ -54,6 +54,7 @@ export const viewOptions = (): monaco.editor.IEditorOptions => ({
   fontSize: options.fontSize,
   lineHeight: Math.round(options.fontSize * 1.62),
   wordWrap: options.wrap ? 'on' : 'off',
+  readOnlyMessage: { value: words().file.readOnly },
 });
 
 export function attachEditor(container: HTMLElement): () => void {

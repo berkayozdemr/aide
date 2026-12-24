@@ -1,19 +1,11 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import type { StepStatus, StepText } from '@shared/follow';
+import type { StepText } from '@shared/follow';
+import { words } from '@shared/words';
 import { FileTitle } from './FileTitle';
 import { allSteps, codeShown, finishTyping, pace, setUnseen, sightOf, stay, typeAgain, watch } from './follow';
 import { Icon } from './icons';
 import { openStepEditor, type StepEditor } from './stepEditor';
 import { useStore } from './store';
-
-const FACTS: Record<StepStatus, string> = {
-  waiting: 'Not in the file yet',
-  running: 'Being written',
-  done: 'Written',
-  failed: 'Not written, Claude Code hit an error',
-  'sent-back': 'Not written, sent back for smaller steps',
-  stopped: 'Stopped before it was written',
-};
 
 const useShownStep = () => useStore((state) => allSteps(state.follow).find((one) => one.id === state.step?.id));
 
@@ -22,6 +14,7 @@ export function StepView({ id, change }: { id: string; change: StepText }) {
   const step = useShownStep();
   const typing = useStore((state) => state.step?.typing ?? false);
   const fontSize = useStore((state) => state.fontSize);
+  const language = useStore((state) => state.language);
   const container = useRef<HTMLDivElement>(null);
   const editor = useRef<StepEditor>(undefined);
   const created = step?.created ?? false;
@@ -49,7 +42,7 @@ export function StepView({ id, change }: { id: string; change: StepText }) {
     if (typing) editor.current?.play({ speed: pace, arrives, onDone: finishTyping });
     else editor.current?.showAll();
   }, [typing, arrives, change, created]);
-  useEffect(() => editor.current?.updateOptions(), [fontSize]);
+  useEffect(() => editor.current?.updateOptions(), [fontSize, language]);
 
   return <div ref={container} className="step-layers" />;
 }
@@ -59,13 +52,14 @@ export function StepBar({ change }: { change: StepText }) {
   const step = useShownStep();
   const typing = useStore((state) => state.step?.typing ?? false);
   const arrives = useStore((state) => state.step?.arrives ?? false);
-  const fact = step ? (step.created && step.status === 'waiting' ? 'Not created yet' : FACTS[step.status]) : '';
-  const label = typing ? 'Show it all' : 'Type it again';
+  const says = words().step;
+  const fact = step ? (step.created && step.status === 'waiting' ? says.notCreated : says.facts[step.status]) : '';
+  const label = typing ? says.showAll : says.typeAgain;
   return (
     <div className="path-bar">
       <FileTitle key={change.path} path={change.path} created={step?.created} arrives={arrives && typing} />
       <span className="facts">
-        {[change.hides && 'Something goes away that can’t be shown', change.partial && 'Only the changed part', fact].filter(Boolean).join('   ')}
+        {[change.hides && says.hides, change.partial && says.partial, fact].filter(Boolean).join('   ')}
       </span>
       <button className="icon-button" aria-label={label} title={label} onClick={typing ? finishTyping : typeAgain}>
         <Icon name={typing ? 'skip' : 'again'} />

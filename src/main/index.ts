@@ -17,10 +17,12 @@ import {
 } from 'electron';
 import type { ProjectInfo, ProjectSettings, SearchOptions } from '@shared/api';
 import type { Question } from '@shared/follow';
+import { ALL_LANGUAGES, readLanguage, spoken, words, wordsIn, type Language } from '@shared/words';
 import { Asker, writePrompt } from './ask';
 import { isConnected, refreshHooks, setConnected, socketPath } from './claudeSettings';
 import { Follower, FollowHub } from './follower';
 import { listenForHooks } from './hookServer';
+import { chooseLanguage, languageOfNotes, speakChosen } from './language';
 import { removeAllExtras } from './lessons';
 import { buildMenu } from './menu';
 import { mayRun, type Hello, type Welcome } from './oneCopy';
@@ -104,9 +106,9 @@ async function askToLeave(window: BrowserWindow, reason: string): Promise<boolea
   const closed = new Promise<boolean>((done) => window.once('closed', () => done(true)));
   const answer = dialog.showMessageBox(window, {
     type: 'warning',
-    message: 'A change is still waiting for you',
-    detail: `${reason}If you leave now, Claude Code asks about this change in its own window. After that it goes on without AIDE.`,
-    buttons: ['Keep Reading', 'Leave Anyway'],
+    message: words().dialog.waits,
+    detail: [reason, words().dialog.waitsHint].filter(Boolean).join(' '),
+    buttons: [words().dialog.stay, words().dialog.leave],
     defaultId: 0,
     cancelId: 0,
   });
@@ -163,6 +165,7 @@ async function openProject(window: BrowserWindow, path: string): Promise<Project
       if (!window.isDestroyed() && !window.isFocused() && (check || !projectSettings(root).countdown)) window.flashFrame(true);
     },
     () => projectSettings(root).guide,
+    languageOfNotes,
   );
   sessions.set(contents.id, {
     project,
@@ -217,7 +220,14 @@ function createWindow(folder?: string): void {
   const { id } = contents;
   if (folder) queued.set(id, folder);
 
-  window.once('ready-to-show', () => window.show());
+  // "ready-to-show" comes too early: the page is there, but the code that draws in it is still loading.
+  const show = () => {
+    clearTimeout(late);
+    contents.ipc.removeListener('drawn', show);
+    if (!window.isDestroyed()) window.show();
+  };
+  const late = setTimeout(show, 5000);
+  contents.ipc.on('drawn', show);
   let sure = false;
   window.on('close', (event) => {
     saveSettings({ bounds: window.getNormalBounds() });
@@ -243,8 +253,8 @@ function createWindow(folder?: string): void {
   contents.on('context-menu', (_event, params) => {
     if (params.selectionText.trim() || params.isEditable) {
       Menu.buildFromTemplate([
-        { role: 'copy' },
-        ...(params.isEditable ? [{ role: 'paste' } as const] : []),
+        { role: 'copy', label: words().menu.copy },
+        ...(params.isEditable ? [{ role: 'paste', label: words().menu.paste } as const] : []),
       ]).popup({ window });
     }
   });
@@ -260,6 +270,17 @@ const isFolder = (path: string) => {
   }
 };
 
+/** Claude Code shows a few words of AIDE's in its own window. */
+const renewClaudeCode = () => refreshHooks(words().inClaudeCode.waiting, ALL_LANGUAGES.map((one) => wordsIn(one).inClaudeCode.waiting));
+
+/** Changes the language everywhere at once. Without one, AIDE goes by the computer's. Claude Code hears about it at its next step. */
+function pickLanguage(language: Language | undefined): void {
+  chooseLanguage(language);
+  buildMenu(() => createWindow(), pickLanguage);
+  renewClaudeCode();
+  for (const window of BrowserWindow.getAllWindows()) if (!window.isDestroyed()) window.webContents.send('language', spoken());
+}
+
 function registerIpc(): void {
   const windowOf = (event: IpcMainEvent | IpcMainInvokeEvent) => {
     const window = BrowserWindow.fromWebContents(event.sender);
@@ -267,6 +288,8 @@ function registerIpc(): void {
     return window;
   };
 
+  ipcMain.handle('language', () => spoken());
+  ipcMain.on('set-language', (_event, language: Language) => pickLanguage(readLanguage(language)));
   ipcMain.handle('initial-project', (event) => {
     // Reloading the page must bring back the same project.
     const open = sessions.get(event.sender.id);
@@ -279,8 +302,8 @@ function registerIpc(): void {
     const window = windowOf(event);
     const { filePaths } = await dialog.showOpenDialog(window, {
       properties: ['openDirectory'],
-      buttonLabel: 'Open',
-      message: 'Choose a project folder',
+      buttonLabel: words().dialog.open,
+      message: words().dialog.chooseFolder,
     });
     return filePaths[0] ? openProject(window, filePaths[0]) : null;
   });
@@ -306,7 +329,7 @@ function registerIpc(): void {
   ipcMain.on('cancel-search', (event) => sessions.get(event.sender.id)?.searcher.cancel());
   ipcMain.handle('follow-state', (event) => sessionOf(event).follower.state);
   ipcMain.handle('is-connected', () => isConnected());
-  ipcMain.handle('set-connected', (_event, on: boolean) => setConnected(on));
+  ipcMain.handle('set-connected', (_event, on: boolean) => setConnected(on, words().inClaudeCode.waiting));
   ipcMain.handle('step-text', (event, id: string) => sessionOf(event).follower.text(id));
   ipcMain.on('next-step', (event, id: string, read: boolean) => {
     // Another change can come in behind an open question, and the countdown starts over for that one.
@@ -319,7 +342,7 @@ function registerIpc(): void {
     const { follower, asker } = sessionOf(event);
     const step = follower.state.turns.flatMap((turn) => turn.steps).find((one) => one.id === question.stepId);
     const conversation = follower.conversationOf(question.stepId);
-    if (step && conversation) void asker.ask(question.id, writePrompt(question, step, follower.text(step.id), projectSettings(follower.root).guide), conversation);
+    if (step && conversation) void asker.ask(question.id, writePrompt(question, step, follower.text(step.id), projectSettings(follower.root).guide, languageOfNotes()), conversation);
   });
   ipcMain.on('cancel-question', (event, id: number) => sessions.get(event.sender.id)?.asker.cancel(id));
   ipcMain.on('close-window', (event) => windowOf(event).close());
@@ -327,12 +350,12 @@ function registerIpc(): void {
     const absolute = resolveInside(sessionOf(event).project.root, path);
     Menu.buildFromTemplate([
       {
-        label: process.platform === 'darwin' ? 'Reveal in Finder' : 'Show in Folder',
+        label: process.platform === 'darwin' ? words().menu.showInFinder : words().menu.showInFolder,
         click: () => (dir ? void shell.openPath(absolute) : shell.showItemInFolder(absolute)),
       },
       { type: 'separator' },
-      { label: 'Copy Path', click: () => clipboard.writeText(absolute) },
-      { label: 'Copy Relative Path', click: () => clipboard.writeText(path) },
+      { label: words().menu.copyPath, click: () => clipboard.writeText(absolute) },
+      { label: words().menu.copyRelativePath, click: () => clipboard.writeText(path) },
     ]).popup({ window: windowOf(event) });
   });
 }
@@ -395,7 +418,7 @@ async function welcome({ build, folders }: Hello): Promise<Welcome> {
     else createWindow(settings().lastProject ?? undefined);
     return { stays: true };
   }
-  if (!(await mayQuit('Another version of AIDE just started, and only one can run at a time. '))) return { stays: true };
+  if (!(await mayQuit(words().dialog.otherVersion))) return { stays: true };
   // After the answer is out.
   setTimeout(() => app.quit(), 100);
   return { leaves: process.pid };
@@ -421,10 +444,11 @@ void app.whenReady().then(async () => {
   nativeTheme.themeSource = settings().appearance;
   registerProtocols();
   registerIpc();
-  buildMenu(() => createWindow());
+  speakChosen();
+  buildMenu(() => createWindow(), pickLanguage);
   const hub = new FollowHub(() => [...sessions.values()].map(({ follower }) => follower));
   void removeAllExtras();
-  refreshHooks();
+  renewClaudeCode();
   app.on('will-quit', listenForHooks(socketPath(), (event, gone) => hub.handle(event, gone), welcome));
 
   const folders = [...early, ...requested];

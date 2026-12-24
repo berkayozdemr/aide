@@ -1,4 +1,5 @@
 import { useEffect, useState, type CSSProperties, type DragEvent } from 'react';
+import { words } from '@shared/words';
 import { openFolder, openGuide, runCommand } from './actions';
 import { CodePane } from './CodePane';
 import { FileTree } from './FileTree';
@@ -16,9 +17,15 @@ export function App() {
   const project = useStore((state) => state.project);
   const picker = useStore((state) => state.picker);
   const drop = useFolderDrop();
+  const drawn = started || !!project;
+  useEffect(() => {
+    if (drawn) window.aide.drawn();
+  }, [drawn]);
+  // Everything below asks for its words when it draws, so all of it draws again in another language.
+  useStore((state) => state.language);
 
   return (
-    <div className="app" data-dropping={drop.active || undefined} {...drop.handlers}>
+    <div className="app" data-dropping={drop.active ? words().window.dropFolder : undefined} {...drop.handlers}>
       {project ? <Workspace /> : started ? <Welcome /> : null}
       {(picker === 'files' || picker === 'line') && <FilePicker key={picker} start={picker === 'line' ? ':' : ''} />}
       {picker === 'projects' && <ProjectPicker />}
@@ -34,6 +41,7 @@ function Workspace() {
   const width = useStore((state) => state.sidebarWidth);
   const listOpen = useStore((state) => state.listOpen);
   const guide = useStore((state) => state.projectSettings.guide);
+  const says = words().window;
 
   return (
     <div className="workspace" data-sidebar={sidebarOpen ? 'open' : 'closed'} data-steps={listOpen ? 'open' : 'closed'}>
@@ -41,8 +49,8 @@ function Workspace() {
         <div className="sidebar-top drag">
           <button
             className="icon-button"
-            aria-label="Files"
-            title={`Files  ${keys('E', 'shift')}`}
+            aria-label={says.files}
+            title={`${says.files}  ${keys('E', 'shift')}`}
             aria-pressed={sidebar === 'files'}
             onClick={() => useStore.setState({ sidebar: 'files' })}
           >
@@ -50,8 +58,8 @@ function Workspace() {
           </button>
           <button
             className="icon-button"
-            aria-label="Search project"
-            title={`Search project  ${keys('F', 'shift')}`}
+            aria-label={says.search}
+            title={`${says.search}  ${keys('F', 'shift')}`}
             aria-pressed={sidebar === 'search'}
             onClick={() => runCommand('search')}
           >
@@ -60,14 +68,14 @@ function Workspace() {
         </div>
         <button
           className="project-name"
-          title={`${project.root}\nSwitch project`}
+          title={`${project.root}\n${says.switchProject}`}
           onClick={() => useStore.setState({ picker: 'projects' })}
         >
           <span>{project.name}</span>
           <Icon name="chevron" />
         </button>
         {sidebar === 'files' ? <FileTree /> : <SearchPanel />}
-        <button className="guide-name" title={`Change the explanations  ${keys(',')}`} onClick={openGuide}>
+        <button className="guide-name" title={`${says.explanations}  ${keys(',')}`} onClick={openGuide}>
           <Icon name="book" />
           <span>{guideName(guide)}</span>
         </button>
@@ -89,7 +97,7 @@ function SidebarEdge({ width }: { width: number }) {
       className="sidebar-edge"
       role="separator"
       aria-orientation="vertical"
-      aria-label="Sidebar width"
+      aria-label={words().window.sidebarWidth}
       aria-valuenow={width}
       tabIndex={0}
       onKeyDown={(event) => {

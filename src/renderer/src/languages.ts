@@ -1,3 +1,6 @@
+// The build reads this file too, and doesn't know "@shared".
+import { words } from '../../shared/words';
+
 /**
  * Picks a grammar from a file's name. Anything unknown is shown as plain text.
  * Only these grammars go into the app. A test keeps out those whose license doesn't fit: nginx, Ada, Racket and V
@@ -39,11 +42,11 @@ const byExtension: Record<string, string> = {
 };
 
 const labels: Record<string, string> = {
-  plaintext: 'Plain text', typescript: 'TypeScript', tsx: 'TypeScript React', javascript: 'JavaScript', jsx: 'JavaScript React', json: 'JSON',
+  typescript: 'TypeScript', tsx: 'TypeScript React', javascript: 'JavaScript', jsx: 'JavaScript React', json: 'JSON',
   jsonc: 'JSON', json5: 'JSON5', jsonl: 'JSON Lines', html: 'HTML', css: 'CSS', scss: 'SCSS', cpp: 'C++', csharp: 'C#', fsharp: 'F#', 'objective-c': 'Objective-C',
   'objective-cpp': 'Objective-C++', php: 'PHP', sql: 'SQL', graphql: 'GraphQL', yaml: 'YAML', toml: 'TOML', ini: 'INI', xml: 'XML', csv: 'CSV', tsv: 'TSV',
   shellscript: 'Shell', powershell: 'PowerShell', docker: 'Dockerfile', make: 'Makefile', cmake: 'CMake', mdx: 'MDX', latex: 'LaTeX', asm: 'Assembly',
-  hlsl: 'HLSL', wgsl: 'WGSL', hcl: 'HCL', vhdl: 'VHDL', viml: 'Vim script', rst: 'reStructuredText', dotenv: 'Environment', bat: 'Batch',
+  hlsl: 'HLSL', wgsl: 'WGSL', hcl: 'HCL', vhdl: 'VHDL', viml: 'Vim script', rst: 'reStructuredText', bat: 'Batch',
   ocaml: 'OCaml', proto: 'Protocol Buffers', gdscript: 'GDScript', postcss: 'PostCSS', erb: 'ERB', vb: 'Visual Basic', http: 'HTTP',
 };
 
@@ -61,6 +64,6 @@ export function languageOf(path: string): string {
 }
 
 export const languageLabel = (id: string) =>
-  labels[id] ?? id.charAt(0).toUpperCase() + id.slice(1).replaceAll('-', ' ');
+  id === 'plaintext' ? words().file.plainText : id === 'dotenv' ? words().file.environment : labels[id] ?? id.charAt(0).toUpperCase() + id.slice(1).replaceAll('-', ' ');
 
 export const knownLanguages = () => new Set([...Object.values(byName), ...Object.values(byExtension)]);

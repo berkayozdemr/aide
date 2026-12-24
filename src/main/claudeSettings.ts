@@ -62,11 +62,12 @@ export function withoutHooks(settings: Json): Json {
   return Object.keys(hooks).length > 0 ? { ...settings, hooks } : rest;
 }
 
-export function withHooks(settings: Json): Json {
+/** `waiting` is what Claude Code shows while a step waits in AIDE. */
+export function withHooks(settings: Json, waiting = 'Waiting for Next in AIDE'): Json {
   const clean = withoutHooks(settings);
   const hooks: Json = isObject(clean['hooks']) ? { ...clean['hooks'] } : {};
   for (const event of EVENTS) {
-    const pause = event === 'PreToolUse' ? { timeout: LONGEST_PAUSE_SECONDS, statusMessage: 'Waiting for Next in AIDE' } : {};
+    const pause = event === 'PreToolUse' ? { timeout: LONGEST_PAUSE_SECONDS, statusMessage: waiting } : {};
     const before = Array.isArray(hooks[event]) ? hooks[event] : [];
     hooks[event] = [...before, { hooks: [{ type: 'command', command: commandFor(event), ...pause }] }];
   }
@@ -82,7 +83,7 @@ function readSettings(): { settings: Json; indent: string } {
     throw error;
   }
   const settings: unknown = text.trim() ? JSON.parse(text) : {};
-  if (!isObject(settings)) throw new Error('it does not hold a JSON object');
+  if (!isObject(settings)) throw new SyntaxError('Not an object');
   return { settings, indent: /^([ \t]+)"/m.exec(text)?.[1] ?? '  ' };
 }
 
@@ -96,27 +97,41 @@ export function isConnected(): boolean {
   }
 }
 
-/** Someone who connected an older AIDE gets the hooks of this one, in the same places. A hook that someone changed by hand stays as it is. */
-export function renewHooks(settings: Json): Json {
+/**
+ * Someone who connected an older AIDE gets the hooks of this one, in the same places. A hook that someone changed by hand stays
+ * as it is. `waiting` is what it says from now on, in place of any of `saidBefore`, which are the same in other languages.
+ */
+export function renewHooks(settings: Json, waiting?: string, saidBefore: string[] = []): Json {
   if (!isObject(settings['hooks'])) return settings;
+  const renewed = (hook: Json, event: string): Json => ({
+    ...hook,
+    ...(OLDER.includes(hook['command']) ? { command: commandFor(event) } : {}),
+    ...(waiting && isOurs(hook) && saidBefore.includes(hook['statusMessage'] as string) ? { statusMessage: waiting } : {}),
+  });
   const renew = (event: string, groups: unknown) => {
     if (!Array.isArray(groups) || !EVENTS.includes(event)) return groups;
     return groups.map((group: unknown) =>
-      isObject(group) && Array.isArray(group['hooks']) ? { ...group, hooks: group['hooks'].map((hook) => (isObject(hook) && OLDER.includes(hook['command']) ? { ...hook, command: commandFor(event) } : hook)) } : group,
+      isObject(group) && Array.isArray(group['hooks']) ? { ...group, hooks: group['hooks'].map((hook) => (isObject(hook) ? renewed(hook, event) : hook)) } : group,
     );
   };
   return { ...settings, hooks: Object.fromEntries(Object.entries(settings['hooks']).map(([event, groups]) => [event, renew(event, groups)])) };
 }
 
-export function refreshHooks(): void {
-  if (isConnected()) change(renewHooks);
+export function refreshHooks(waiting: string, saidBefore: string[]): void {
+  if (isConnected()) change((settings) => renewHooks(settings, waiting, saidBefore));
+}
+
+interface Problem {
+  is: 'settings' | 'settingsForbidden' | 'settingsNotJson';
+  file: string;
+  reason: string;
 }
 
 /** Returns what went wrong, or null. */
-export const setConnected = (on: boolean): string | null => change(on ? withHooks : withoutHooks);
+export const setConnected = (on: boolean, waiting?: string): Problem | null => change((settings) => (on ? withHooks(settings, waiting) : withoutHooks(settings)));
 
 /** A file that can't be understood is left alone. */
-function change(how: (settings: Json) => Json): string | null {
+function change(how: (settings: Json) => Json): Problem | null {
   try {
     const { settings, indent } = readSettings();
     const changed = how(settings);
@@ -135,6 +150,8 @@ function change(how: (settings: Json) => Json): string | null {
     renameSync(draft, file);
     return null;
   } catch (error) {
-    return `AIDE couldn’t change ${settingsPath()}: ${(error as Error).message}`;
+    const { code, message } = error as NodeJS.ErrnoException;
+    const is = error instanceof SyntaxError ? 'settingsNotJson' : code === 'EACCES' || code === 'EPERM' ? 'settingsForbidden' : 'settings';
+    return { is, file: settingsPath(), reason: message };
   }
 }

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { Step, Turn } from '@shared/follow';
+import { labelOf, words } from '@shared/words';
 import { Busy } from './Busy';
 import { showStep, waitingStep } from './follow';
 import { KindIcon } from './icons';
@@ -30,9 +31,9 @@ export function StepsPanel({ open }: { open: boolean }) {
 
   if (connected === null) return <aside className="steps" />;
   return (
-    <aside className="steps" aria-label="Steps" inert={!open}>
+    <aside className="steps" aria-label={words().step.all} inert={!open}>
       <header className="steps-top">
-        <h2>Steps</h2>
+        <h2>{words().step.all}</h2>
       </header>
       {turns.length > 0 ? (
         <div className="turns" ref={list}>
@@ -67,12 +68,12 @@ function TurnView({ turn }: { turn: Turn }) {
   const idle = turn.state === 'working' && !turn.steps.some((step) => step.status === 'waiting');
   return (
     <section className="turn">
-      <h3 title={turn.prompt ?? undefined}>{turn.prompt ?? 'Work that was already under way'}</h3>
+      <h3 title={turn.prompt ?? undefined}>{turn.prompt ?? words().step.earlier}</h3>
       <ol>
         {group(turn.steps).map((row) =>
           'looks' in row ? (
             <li key={row.looks[0]!.id} className="looks">
-              Looked at {listNames(row.looks.map((step) => step.label))}
+              {words().step.lookedAt([...new Set(row.looks.map((step) => labelOf(step)))])}
             </li>
           ) : (
             <StepRow key={row.step.id} step={row.step} />
@@ -80,17 +81,10 @@ function TurnView({ turn }: { turn: Turn }) {
         )}
       </ol>
       {idle && <Busy />}
-      {turn.state === 'stopped' && <p className="working">Stopped.</p>}
+      {turn.state === 'stopped' && <p className="working">{words().step.stopped}</p>}
       {turn.closing && <Prose text={turn.closing} />}
     </section>
   );
-}
-
-function listNames(names: string[]): string {
-  const unique = [...new Set(names)];
-  if (unique.length === 1) return unique[0]!;
-  if (unique.length <= 3) return `${unique.slice(0, -1).join(', ')} and ${unique.at(-1)}`;
-  return `${unique.slice(0, 2).join(', ')} and ${unique.length - 2} more`;
 }
 
 function StepRow({ step }: { step: Step }) {
@@ -100,18 +94,18 @@ function StepRow({ step }: { step: Step }) {
       <button className="step-title" aria-current={shown ? 'step' : undefined} onClick={() => void showStep(step.id)}>
         <StatusMark status={step.status} />
         <span className="step-name">{describe(step).title}</span>
-        {step.check && <mark className="check-tag">Check</mark>}
+        {step.check && <mark className="check-tag">{words().cloud.check}</mark>}
       </button>
       {step.path && (
         <p className="step-file" title={step.path}>
           <KindIcon path={step.path} />
           <span>{step.label}</span>
-          {step.created && <span>new</span>}
+          {step.created && <span>{words().step.created}</span>}
           {!!step.added && <span>+{step.added}</span>}
           {!!step.removed && <span>−{step.removed}</span>}
         </p>
       )}
-      {step.status === 'sent-back' && <p className="step-aside">Too much at once. AIDE asked for smaller steps.</p>}
+      {step.status === 'sent-back' && <p className="step-aside">{words().step.tooMuch}</p>}
     </li>
   );
 }

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { FollowState, Step, Turn } from '@shared/follow';
+import { labelOf, tell, words } from '@shared/words';
 import { toggleCountdown } from './actions';
 import { Busy } from './Busy';
 import { attachCloud, restCloud, startDrag } from './cloud';
@@ -15,7 +16,6 @@ import { useStore, type Asked, type State } from './store';
 import { StatusMark } from './StatusMark';
 import { ReadAll, Talk, talkStart } from './Talk';
 import { sayingMs } from './speech';
-import { lineNumbers } from './text';
 import { useCloudSight } from './useCloudSight';
 
 const isWorking = (state: State) => state.follow.turns.at(-1)?.state === 'working';
@@ -39,20 +39,28 @@ export function StepCloud() {
 
   const step = turn?.steps.find((one) => one.id === shown);
   const end = useStore((state) => step && endAfter(state.follow, turn!, step));
-  if (step && bubble && end && !typing) return <Cloud label="Claude Code"><Answer turn={end} step={step} /></Cloud>;
+  if (step && bubble && end && !typing) return <Cloud about="claude"><Answer turn={end} step={step} /></Cloud>;
   // The next request is at work, and his last words weren't about that one.
-  if (bubble && turn?.state !== 'working' && working && !typing) return <Cloud key="small" label="Claude Code" small><Progress /></Cloud>;
-  if (step && bubble) return <Cloud label="Step" bubble><Talk key={step.id} step={step} count={countOf(step, turn!)} foot={told ? <ToldFoot waiting={waiting} step={step} /> : undefined} /></Cloud>;
-  if (step) return <Cloud label="Step"><StepNote key={step.id} step={step} turn={turn!} /><StepFoot waiting={waiting} step={step} /></Cloud>;
-  if (waiting) return <Cloud label="Waiting step"><Elsewhere step={waiting} /><StepFoot waiting={waiting} /></Cloud>;
-  if (ended?.closing && !seen) return <Cloud key="ending" label="Claude Code"><Answer turn={ended} /></Cloud>;
-  if (working) return <Cloud key="small" label="Claude Code" small><Progress /></Cloud>;
-  if (connected === false && invites) return <Cloud label="Connect Claude Code"><Connect onClose={() => useStore.setState({ inviteClosed: true })} /></Cloud>;
-  if (connected && justConnected && quiet) return <Cloud label="Claude Code"><Ready onClose={() => useStore.setState({ justConnected: false })} /></Cloud>;
+  if (bubble && turn?.state !== 'working' && working && !typing) return <Cloud key="small" about="claude" small><Progress /></Cloud>;
+  if (step && bubble) return <Cloud about="step" bubble><Talk key={step.id} step={step} count={countOf(step, turn!)} foot={told ? <ToldFoot waiting={waiting} step={step} /> : undefined} /></Cloud>;
+  if (step) return <Cloud about="step"><StepNote key={step.id} step={step} turn={turn!} /><StepFoot waiting={waiting} step={step} /></Cloud>;
+  if (waiting) return <Cloud about="waiting"><Elsewhere step={waiting} /><StepFoot waiting={waiting} /></Cloud>;
+  if (ended?.closing && !seen) return <Cloud key="ending" about="claude"><Answer turn={ended} /></Cloud>;
+  if (working) return <Cloud key="small" about="claude" small><Progress /></Cloud>;
+  if (connected === false && invites) return <Cloud about="connect"><Connect onClose={() => useStore.setState({ inviteClosed: true })} /></Cloud>;
+  if (connected && justConnected && quiet) return <Cloud about="claude"><Ready onClose={() => useStore.setState({ justConnected: false })} /></Cloud>;
   return null;
 }
 
-function Cloud({ label, small, bubble, children }: { label: string; small?: boolean; /** Hex says it. */ bubble?: boolean; children: ReactNode }) {
+/** What a cloud can be about, and its name for a screen reader. */
+const NAMES = {
+  claude: () => 'Claude Code',
+  step: () => words().step.one,
+  waiting: () => words().step.waitingOne,
+  connect: () => words().cloud.connect,
+};
+
+function Cloud({ about, small, bubble, children }: { about: keyof typeof NAMES; small?: boolean; /** Hex says it. */ bubble?: boolean; children: ReactNode }) {
   const box = useRef<HTMLElement>(null);
   const id = useStore((state) => state.step?.id);
   const hasCode = useStore((state) => !!state.step?.text);
@@ -67,7 +75,7 @@ function Cloud({ label, small, bubble, children }: { label: string; small?: bool
   useLayoutEffect(() => attachCloud(box.current!), []);
   useLayoutEffect(() => {
     if (!hasCode) restCloud();
-  }, [id, hasCode, label]);
+  }, [id, hasCode, about]);
   // The name of a new file has the screen to itself for a moment.
   useLayoutEffect(() => {
     if (!arrives || calm()) return;
@@ -76,7 +84,7 @@ function Cloud({ label, small, bubble, children }: { label: string; small?: bool
   }, [id, arrives]);
 
   return (
-    <section ref={box} className="cloud" aria-label={label} data-small={small || undefined} data-talk={bubble ? '' : undefined} data-opened={opened || undefined}>
+    <section ref={box} className="cloud" aria-label={NAMES[about]()} data-small={small || undefined} data-talk={bubble ? '' : undefined} data-opened={opened || undefined}>
       <span className="puff" />
       <span className="puff" />
       {hex && <Hex key={line} pose={pose} talksFor={talkMs()} />}
@@ -124,29 +132,29 @@ export function Connect({ onClose }: { onClose?: () => void }) {
   const error = useStore((state) => state.connectError);
   return (
     <div className="cloud-page">
-      {onClose && <Close label="Not now" onClick={onClose} />}
-      <p>See each change before Claude Code makes it, with a short note on what it does and why.</p>
+      {onClose && <Close label={words().guide.notNow} onClick={onClose} />}
+      <p>{words().cloud.connectWhy}</p>
       <button className="primary" onClick={() => void setConnected(true)}>
-        Connect Claude Code
+        {words().cloud.connect}
       </button>
-      <small>
-        This adds AIDE to your Claude Code settings, for all your projects. It only does something while AIDE has the project open. To
-        undo it, choose File, then Disconnect Claude Code.
-      </small>
-      {error && <p role="alert">{error}</p>}
+      <small>{words().cloud.connectHow}</small>
+      {error && <p role="alert">{tell(error)}</p>}
     </div>
   );
 }
 
 export function Ready({ onClose }: { onClose?: () => void }) {
   const project = useStore((state) => state.project)!;
+  const [before, after] = words().cloud.ready;
   return (
     <div className="cloud-page">
-      {onClose && <Close label="Close" onClick={onClose} />}
+      {onClose && <Close label={words().cloud.close} onClick={onClose} />}
       <p>
-        Connected. Give Claude Code a prompt in <strong>{project.name}</strong>, and its steps show up here.
+        {before}
+        <strong>{project.name}</strong>
+        {after}
       </p>
-      <small>If a session was already open and nothing shows up, start a new one.</small>
+      <small>{words().cloud.readyHint}</small>
     </div>
   );
 }
@@ -155,11 +163,11 @@ export function Ready({ onClose }: { onClose?: () => void }) {
 
 function Working({ turn }: { turn: Turn | undefined }) {
   // It may be waiting itself, for an answer that someone has to give in Claude Code.
-  const doing = turn?.steps.findLast((one) => one.asks && one.status === 'running')?.label;
-  if (!doing && !turn?.forward) return <Busy />;
+  const asking = turn?.steps.findLast((one) => one.asks && one.status === 'running');
+  if (!asking && !turn?.forward) return <Busy />;
   return (
     <p className="working" data-busy="">
-      {doing ?? 'Fast-forwarding…'}
+      {asking ? labelOf(asking) : words().cloud.forwarding}
     </p>
   );
 }
@@ -176,8 +184,8 @@ function Progress() {
     <div className="cloud-progress">
       <Working turn={turn} />
       {turn?.forward && (
-        <button className="quiet" title="Wait at the next change again" onClick={() => window.aide.fastForward(turn.id, false)}>
-          <Icon name="pause" /> Pause
+        <button className="quiet" title={words().cloud.pauseHint} onClick={() => window.aide.fastForward(turn.id, false)}>
+          <Icon name="pause" /> {words().cloud.pause}
         </button>
       )}
     </div>
@@ -200,8 +208,8 @@ function CloudTop({ step, children }: { step: Step; children: ReactNode }) {
       )}
       {/* In a small window the warning itself can be further down. */}
       {step.check && (
-        <button className="check-tag" title="Show what to check" onClick={(event) => event.currentTarget.closest('.cloud')?.querySelector('.check')?.scrollIntoView({ block: 'start', behavior: calm() ? 'auto' : 'smooth' })}>
-          Check
+        <button className="check-tag" title={words().cloud.checkHint} onClick={(event) => event.currentTarget.closest('.cloud')?.querySelector('.check')?.scrollIntoView({ block: 'start', behavior: calm() ? 'auto' : 'smooth' })}>
+          {words().cloud.check}
         </button>
       )}
     </header>
@@ -233,25 +241,25 @@ function StepNote({ step, turn }: { step: Step; turn: Turn }) {
   return (
     <>
       <CloudTop step={step}>
-        <span className="cloud-count">Step {countOf(step, turn)}</span>
+        <span className="cloud-count">{words().step.number(countOf(step, turn))}</span>
       </CloudTop>
-      {step.status !== 'waiting' && <Close label="Close this step" onClick={() => void closeStep()} />}
+      {step.status !== 'waiting' && <Close label={words().cloud.closeStep} onClick={() => void closeStep()} />}
       <div className="cloud-body" ref={body}>
         <h3>{title}</h3>
-        {step.status === 'sent-back' && <p className="step-aside">Too much at once. AIDE asked for smaller steps.</p>}
+        {step.status === 'sent-back' && <p className="step-aside">{words().step.tooMuch}</p>}
         {step.command && <pre>{step.command}</pre>}
         {more && <Prose text={more} />}
         {why && (
           <section>
-            <h4>Why</h4>
+            <h4>{words().cloud.why}</h4>
             <Prose text={why} />
           </section>
         )}
-        {silent && <p className="step-aside">Claude Code didn’t say why. You can ask below.</p>}
+        {silent && <p className="step-aside">{words().cloud.noWhy}</p>}
         {step.check && (
           <section className="cloud-part check">
             <h4>
-              <mark>Check this</mark>
+              <mark>{words().cloud.checkThis}</mark>
             </h4>
             <Prose text={step.check} />
           </section>
@@ -259,7 +267,7 @@ function StepNote({ step, turn }: { step: Step; turn: Turn }) {
         {readLessons(step.lesson ?? '').map(({ title, body }, at) => (
           <section key={at} className="cloud-part lesson">
             <h4>
-              <Icon name="book" /> {title || 'New here'}
+              <Icon name="book" /> {title || words().cloud.newHere}
             </h4>
             <Prose text={body} />
           </section>
@@ -275,7 +283,7 @@ function StepNote({ step, turn }: { step: Step; turn: Turn }) {
   );
 }
 
-const endingOf = (turn: Turn) => (turn.state === 'done' ? 'Claude Code is done' : 'Claude Code stopped');
+const endingOf = (turn: Turn) => (turn.state === 'done' ? words().cloud.done : words().cloud.stopped);
 
 function Ending({ turn }: { turn: Turn }) {
   const box = useRef<HTMLElement>(null);
@@ -298,7 +306,7 @@ function Answer({ turn, step }: { turn: Turn; step?: Step }) {
   }, [turn.id, turn.closing, step]);
   return (
     <>
-      <Close label="Close" onClick={() => (step ? void closeStep() : endingSeen(turn.id))} />
+      <Close label={words().cloud.close} onClick={() => (step ? void closeStep() : endingSeen(turn.id))} />
       <h3 className="cloud-title">{endingOf(turn)}</h3>
       {turn.closing && (
         <div className="cloud-body">
@@ -307,7 +315,7 @@ function Answer({ turn, step }: { turn: Turn; step?: Step }) {
       )}
       {step && (
         <footer className="cloud-foot">
-          <ReadAll>Read the last step again</ReadAll>
+          <ReadAll>{words().cloud.readLast}</ReadAll>
         </footer>
       )}
     </>
@@ -319,7 +327,7 @@ function Elsewhere({ step }: { step: Step }) {
   return (
     <>
       <CloudTop step={step}>
-        <span className="cloud-count">Waiting for you</span>
+        <span className="cloud-count">{words().step.status.waiting}</span>
       </CloudTop>
       <div className="cloud-body">
         <h3>{describe(step).title}</h3>
@@ -338,14 +346,14 @@ function QuestionView({ asked }: { asked: Asked }) {
       <h4>
         <span>{asked.text}</span>
         {!asked.done && (
-          <button className="icon-button" aria-label="Stop asking" title="Stop asking" onClick={() => cancelQuestion(asked.id)}>
+          <button className="icon-button" aria-label={words().question.stop} title={words().question.stop} onClick={() => cancelQuestion(asked.id)}>
             <Icon name="close" />
           </button>
         )}
       </h4>
-      {asked.lines && <p className="step-aside">About {lineNumbers(asked.lines)}</p>}
-      {asked.answer ? <Prose text={asked.answer} /> : !asked.done && <p className="working" data-busy="">Asking a copy of this conversation…</p>}
-      {asked.error && <p role="alert">{asked.error}</p>}
+      {asked.lines && <p className="step-aside">{words().question.asked(asked.lines.from, asked.lines.to)}</p>}
+      {asked.answer ? <Prose text={asked.answer} /> : !asked.done && <p className="working" data-busy="">{words().question.asking}</p>}
+      {asked.error && <p role="alert">{tell(asked.error)}</p>}
     </section>
   );
 }
@@ -355,7 +363,8 @@ function StepFoot({ waiting, step }: { waiting: Step | undefined; step?: Step })
   const selected = useStore((state) => state.selected);
   const [draft, setDraft] = useState('');
   const here = !!waiting && waiting.id === step?.id;
-  const label = selected ? `Ask about ${lineNumbers(selected)}` : 'Ask about this step';
+  const says = words().question;
+  const label = selected ? says.aboutLines(selected.from, selected.to) : says.aboutStep;
 
   return (
     <footer className="cloud-foot">
@@ -367,11 +376,11 @@ function StepFoot({ waiting, step }: { waiting: Step | undefined; step?: Step })
             setDraft('');
           }}
         >
-          <input id="step-question" type="text" value={draft} placeholder={here && !selected ? 'Ask about it' : label} aria-label={label} onFocus={stay} onChange={(event) => setDraft(event.target.value)} />
+          <input id="step-question" type="text" value={draft} placeholder={here && !selected ? says.aboutIt : label} aria-label={label} onFocus={stay} onChange={(event) => setDraft(event.target.value)} />
         </form>
       )}
       {waiting && <Next waiting={waiting} here={here} />}
-      {here && <small>To change it, press Esc in Claude Code and tell it there.</small>}
+      {here && <small>{says.change}</small>}
       {!waiting && working && <Progress />}
     </footer>
   );
@@ -382,9 +391,9 @@ function ToldFoot({ waiting, step }: { waiting: Step | undefined; step: Step }) 
   const working = useStore(isWorking);
   return (
     <>
-      {step.status !== 'waiting' && <Close label="Close this step" onClick={() => void closeStep()} />}
+      {step.status !== 'waiting' && <Close label={words().cloud.closeStep} onClick={() => void closeStep()} />}
       <footer className="talk-foot" data-told="">
-        <ReadAll>Read again</ReadAll>
+        <ReadAll>{words().cloud.readAgain}</ReadAll>
         {waiting ? <Next waiting={waiting} here={waiting.id === step.id} /> : working && <Progress />}
       </footer>
     </>
@@ -396,6 +405,7 @@ function Next({ waiting, here }: { waiting: Step; /** It is the one on screen. *
   const typing = useStore((state) => state.step?.typing);
   const unseen = useStore((state) => state.step && unseenOf(state.step));
   // A warning is only worth something if someone sees it, and nobody reads behind a dialog.
+  const says = words().next;
   const counts = useStore((state) => !!state.projectSettings.countdown && state.stay !== waiting.id && state.picker === null) && here && !waiting.check;
   return (
     <>
@@ -408,11 +418,11 @@ function Next({ waiting, here }: { waiting: Step; /** It is the one on screen. *
         }}
         onKeyDown={(event) => event.repeat && event.preventDefault()}
       >
-        {!here ? 'Go to the waiting step' : typing ? 'Show it all' : unseen ? `More ${unseen}` : 'Next'}{' '}
+        {!here ? says.toWaiting : typing ? words().step.showAll : unseen ? says.more[unseen] : says.next}{' '}
         {!counts ? <kbd>{keys('↵')}</kbd> : !typing && <Countdown key={waiting.id} step={waiting} />}
       </button>
       {counts && (
-        <button className="icon-button round" aria-label="Stop the countdown" title={`Stop the countdown  ${keys('.')}`} onClick={stay}>
+        <button className="icon-button round" aria-label={says.stopCountdown} title={`${says.stopCountdown}  ${keys('.')}`} onClick={stay}>
           <Icon name="pause" />
         </button>
       )}
@@ -423,24 +433,25 @@ function Next({ waiting, here }: { waiting: Step; /** It is the one on screen. *
 
 function FastForward() {
   const countdown = useStore((state) => !!state.projectSettings.countdown);
+  const says = words().next;
   return (
     <>
-      <button className="icon-button round" aria-label="Fast-forward" title="Fast-forward" aria-haspopup="menu" popoverTarget="forward-menu">
+      <button className="icon-button round" aria-label={says.forward} title={says.forward} aria-haspopup="menu" popoverTarget="forward-menu">
         <Icon name="forward" />
       </button>
-      <div id="forward-menu" className="menu" role="menu" aria-label="Fast-forward" popover="auto">
+      <div id="forward-menu" className="menu" role="menu" aria-label={says.forward} popover="auto">
         <button role="menuitem" popoverTarget="forward-menu" popoverTargetAction="hide" onClick={forwardStep}>
-          Only this step <kbd>{keys('↵', 'shift')}</kbd>
+          {says.onlyStep} <kbd>{keys('↵', 'shift')}</kbd>
         </button>
         <button role="menuitem" popoverTarget="forward-menu" popoverTargetAction="hide" onClick={forwardRequest}>
-          The whole request <kbd>{keys('↵', 'alt')}</kbd>
+          {says.wholeRequest} <kbd>{keys('↵', 'alt')}</kbd>
         </button>
-        <p>Claude Code then finishes without waiting. Your next prompt pauses at each change again.</p>
+        <p>{says.forwardHint}</p>
         <hr />
         <button role="menuitemcheckbox" aria-checked={countdown} popoverTarget="forward-menu" popoverTargetAction="hide" onClick={toggleCountdown}>
-          Go on after a countdown {countdown && <Icon name="check" />}
+          {says.countdown} {countdown && <Icon name="check" />}
         </button>
-        <p>Each change stays long enough to read, and then goes ahead by itself.</p>
+        <p>{says.countdownHint}</p>
       </div>
     </>
   );

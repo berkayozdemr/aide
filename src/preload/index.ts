@@ -11,6 +11,9 @@ function subscribe<T>(channel: string) {
 
 const api: AideApi = {
   platform: process.platform,
+  drawn: () => ipcRenderer.send('drawn'),
+  language: () => ipcRenderer.invoke('language'),
+  setLanguage: (language) => ipcRenderer.send('set-language', language),
   initialProject: () => ipcRenderer.invoke('initial-project'),
   pickFolder: () => ipcRenderer.invoke('pick-folder'),
   openFolder: (path) => ipcRenderer.invoke('open-folder', path),
@@ -41,6 +44,7 @@ const api: AideApi = {
   onFollow: subscribe('follow'),
   onAnswer: subscribe('answer'),
   onCommand: subscribe('command'),
+  onLanguage: subscribe('language'),
 };
 
 contextBridge.exposeInMainWorld('aide', api);

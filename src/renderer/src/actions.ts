@@ -389,6 +389,11 @@ function setView(change: { fontSize?: number; wrap?: boolean }): void {
 }
 setView({});
 
+// The editor says why it can't be changed, so it needs to hear about another language.
+useStore.subscribe(({ language }, before) => {
+  if (language !== before.language) setView({});
+});
+
 const resize = (by: number) => setView({ fontSize: Math.min(28, Math.max(9, get().fontSize + by)) });
 
 const LETS_GO: ReadonlySet<Command> = new Set(['next-step', 'forward-step', 'forward-request']);

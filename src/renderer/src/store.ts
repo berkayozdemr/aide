@@ -1,6 +1,7 @@
-import type { Entry, ProjectInfo, ProjectSettings, SearchMatch } from '@shared/api';
+import type { Entry, ProjectInfo, ProjectSettings, SearchError, SearchMatch } from '@shared/api';
 import type { FollowState, Question, StepText } from '@shared/follow';
 import { readGuide, type Guide } from '@shared/guide';
+import type { Language, Trouble } from '@shared/words';
 import { create } from 'zustand';
 import type { Target } from './documents';
 import type { Unseen } from './sight';
@@ -11,6 +12,7 @@ export type FileInfo =
   | { kind: 'image'; url: string; size: number }
   | { kind: 'binary'; size: number }
   | { kind: 'missing' }
+  | { kind: 'forbidden' }
   | { kind: 'error'; message: string };
 
 export interface Tab {
@@ -24,7 +26,7 @@ export interface SearchState {
   regex: boolean;
   matchCase: boolean;
   status: 'idle' | 'running' | 'done';
-  error: string | null;
+  error: SearchError | null;
   limited: boolean;
   files: { path: string; matches: SearchMatch[] }[];
   collapsed: ReadonlySet<string>;
@@ -34,10 +36,12 @@ export interface SearchState {
 export interface Asked extends Question {
   answer: string;
   done: boolean;
-  error?: string;
+  error?: Trouble;
 }
 
 export interface State {
+  /** Only so that the window draws again in another one. words() knows it too. */
+  language: Language;
   /** False until we know whether a project opens at launch, so the welcome screen doesn't flash. */
   started: boolean;
   project: ProjectInfo | null;
@@ -65,7 +69,7 @@ export interface State {
   /** Null until we know. */
   connected: boolean | null;
   /** Why connecting failed. */
-  connectError: string | null;
+  connectError: Trouble | null;
   follow: FollowState;
   /** Shows the list of all steps next to the code. */
   listOpen: boolean;
@@ -154,6 +158,7 @@ const preferences = load<Preferences>('preferences', {
 });
 
 export const useStore = create<State>()(() => ({
+  language: 'en',
   started: false,
   project: null,
   recents: [],

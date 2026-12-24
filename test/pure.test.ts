@@ -12,6 +12,7 @@ import { blocksOf, fenced } from '../src/renderer/src/markdown';
 import { linesOf, portions, sayingMs, wordsOf } from '../src/renderer/src/speech';
 import { strokesFor, type Place, type Stretch } from '../src/renderer/src/rhythm';
 import { canFit, fits, placeFor, sideFor, startFor, type Spot } from '../src/renderer/src/placing';
+import { ALL_LANGUAGES } from '../src/shared/words';
 import { ancestorsOf, changedSpan, formatSize, movedLine, newLetters, tabHints } from '../src/renderer/src/text';
 import { flattenTree, withComing, type Folder } from '../src/renderer/src/tree';
 
@@ -153,7 +154,7 @@ describe('flattenTree', () => {
       ['a', []],
     ] as const);
     const rows = flattenTree(folders as never, new Set(['a']));
-    expect(rows.map((row) => [row.name, row.depth])).toEqual([['a', 0], ['Empty', 1], ['b', 0], ['z.ts', 0]]);
+    expect(rows.map((row) => [row.note ?? row.name, row.depth])).toEqual([['a', 0], ['empty', 1], ['b', 0], ['z.ts', 0]]);
   });
 });
 
@@ -161,7 +162,7 @@ describe('withComing', () => {
   const file = (name: string) => ({ name, dir: false });
   const folder = (name: string) => ({ name, dir: true });
   const names = (folders: [string, Folder][], open: string[], path: string) =>
-    flattenTree(...withComing(new Map(folders), new Set(open), path)).map((row) => `${'  '.repeat(row.depth)}${row.name}${row.coming ? ' *' : ''}`);
+    flattenTree(...withComing(new Map(folders), new Set(open), path)).map((row) => `${'  '.repeat(row.depth)}${row.note ?? row.name}${row.coming ? ' *' : ''}`);
   it('puts a new file where it is going to be, with the folders it needs', () => {
     const root: [string, Folder] = ['', [folder('src'), file('a.ts'), file('c.ts')]];
     expect(names([root], [], 'b.ts')).toEqual(['src', 'a.ts', 'b.ts *', 'c.ts']);
@@ -172,7 +173,7 @@ describe('withComing', () => {
     const root: [string, Folder] = ['', [folder('src'), file('a.ts')]];
     expect(names([root], [], 'src/y.ts')).toEqual(['src', 'a.ts']);
     expect(names([root], [], 'a.ts')).toEqual(['src', 'a.ts']);
-    expect(names([root, ['src', { error: 'no' }]], ['src'], 'src/y.ts')).toEqual(['src', '  Can’t read this folder', 'a.ts']);
+    expect(names([root, ['src', { error: 'no' }]], ['src'], 'src/y.ts')).toEqual(['src', '  unreadable', 'a.ts']);
   });
 });
 
@@ -479,7 +480,12 @@ describe('what Hex says', () => {
 
 describe('the words for a wait', () => {
   it('are all different, and fit after "Claude is" in the small cloud', () => {
-    expect(new Set(BUSY_WORDS).size).toBe(BUSY_WORDS.length);
-    for (const word of BUSY_WORDS) expect(word).toMatch(/^[a-z-]{3,13}ing$/);
+    const forms = { en: /^[a-z-]{3,13}ing$/, tr: /^[\p{Ll}’ ]{4,24}$/u, de: /^[\p{L} -]{4,24}$/u };
+    for (const language of ALL_LANGUAGES) {
+      const all = BUSY_WORDS[language];
+      expect(new Set(all).size).toBe(all.length);
+      expect(all.length).toBeGreaterThan(40);
+      for (const word of all) expect(word).toMatch(forms[language]);
+    }
   });
 });

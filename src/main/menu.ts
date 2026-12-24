@@ -1,9 +1,12 @@
 import { app, BrowserWindow, Menu, nativeTheme, type MenuItemConstructorOptions } from 'electron';
 import type { Appearance, Command } from '@shared/api';
+import { ALL_LANGUAGES, LANGUAGES, words, type Language } from '@shared/words';
 import { saveSettings, settings } from './settings';
 
-export function buildMenu(newWindow: () => void): void {
+/** Electron only has English names for the items that it brings along, so all of them get one here. */
+export function buildMenu(newWindow: () => void, pickLanguage: (language: Language | undefined) => void): void {
   const mac = process.platform === 'darwin';
+  const says = words().menu;
   const command = (label: string, name: Command, accelerator?: string): MenuItemConstructorOptions => ({
     label,
     ...(accelerator ? { accelerator } : {}),
@@ -21,77 +24,109 @@ export function buildMenu(newWindow: () => void): void {
       saveSettings({ appearance: value });
     },
   });
+  const language = (label: string, value?: Language): MenuItemConstructorOptions => ({
+    label,
+    type: 'radio',
+    checked: settings().language === value,
+    click: () => pickLanguage(value),
+  });
   const separator: MenuItemConstructorOptions = { type: 'separator' };
+  const appMenu: MenuItemConstructorOptions = {
+    role: 'appMenu',
+    submenu: [
+      { role: 'about', label: says.about },
+      separator,
+      { role: 'services', label: says.services },
+      separator,
+      { role: 'hide', label: says.hide },
+      { role: 'hideOthers', label: says.hideOthers },
+      { role: 'unhide', label: says.showAll },
+      separator,
+      { role: 'quit', label: says.quit },
+    ],
+  };
 
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
-      ...(mac ? [{ role: 'appMenu' } satisfies MenuItemConstructorOptions] : []),
+      ...(mac ? [appMenu] : []),
       {
-        label: 'File',
+        label: says.file,
         submenu: [
-          command('Open Folder…', 'open-folder', 'CmdOrCtrl+O'),
-          { label: 'New Window', accelerator: 'CmdOrCtrl+Shift+N', click: newWindow },
+          command(says.openFolder, 'open-folder', 'CmdOrCtrl+O'),
+          { label: says.newWindow, accelerator: 'CmdOrCtrl+Shift+N', click: newWindow },
           separator,
-          command('Close Tab', 'close-tab', 'CmdOrCtrl+W'),
-          command('Close Project', 'close-project'),
+          command(says.closeTab, 'close-tab', 'CmdOrCtrl+W'),
+          command(says.closeProject, 'close-project'),
           separator,
-          command('Disconnect Claude Code', 'disconnect'),
-          ...(mac ? [] : [separator, { role: 'quit' } satisfies MenuItemConstructorOptions]),
+          command(says.disconnect, 'disconnect'),
+          ...(mac ? [] : [separator, { role: 'quit', label: says.quit } satisfies MenuItemConstructorOptions]),
         ],
       },
       {
-        label: 'Edit',
+        label: says.edit,
         submenu: [
-          { role: 'cut' },
-          { role: 'copy' },
-          { role: 'paste' },
-          { role: 'selectAll' },
+          { role: 'cut', label: says.cut },
+          { role: 'copy', label: says.copy },
+          { role: 'paste', label: says.paste },
+          { role: 'selectAll', label: says.selectAll },
           separator,
-          command('Find in File', 'find', 'CmdOrCtrl+F'),
-          command('Search Project', 'search', 'CmdOrCtrl+Shift+F'),
+          command(says.findInFile, 'find', 'CmdOrCtrl+F'),
+          command(says.searchProject, 'search', 'CmdOrCtrl+Shift+F'),
         ],
       },
       {
-        label: 'View',
+        label: says.view,
         submenu: [
-          command('Files', 'show-files', 'CmdOrCtrl+Shift+E'),
-          command('Show or Hide Sidebar', 'toggle-sidebar', 'CmdOrCtrl+B'),
-          command('Show or Hide Steps', 'toggle-steps', 'CmdOrCtrl+J'),
-          command('Show or Hide Hex the Wizard', 'toggle-hex'),
-          command('Wrap Long Lines', 'toggle-wrap', 'Alt+Z'),
+          command(says.files, 'show-files', 'CmdOrCtrl+Shift+E'),
+          command(says.sidebar, 'toggle-sidebar', 'CmdOrCtrl+B'),
+          command(says.steps, 'toggle-steps', 'CmdOrCtrl+J'),
+          command(says.hex, 'toggle-hex'),
+          command(says.wrap, 'toggle-wrap', 'Alt+Z'),
           separator,
-          command('Explanations…', 'explanations', 'CmdOrCtrl+,'),
-          separator,
-          command('Larger Text', 'text-larger', 'CmdOrCtrl+='),
-          command('Smaller Text', 'text-smaller', 'CmdOrCtrl+-'),
-          command('Default Text Size', 'text-reset', 'CmdOrCtrl+0'),
-          separator,
+          command(says.explanations, 'explanations', 'CmdOrCtrl+,'),
           {
-            label: 'Appearance',
-            submenu: [appearance('Match System', 'system'), appearance('Light', 'light'), appearance('Dark', 'dark')],
+            label: says.language,
+            submenu: [language(says.system), ...ALL_LANGUAGES.map((one) => language(LANGUAGES[one], one))],
           },
           separator,
-          { role: 'togglefullscreen' },
+          command(says.larger, 'text-larger', 'CmdOrCtrl+='),
+          command(says.smaller, 'text-smaller', 'CmdOrCtrl+-'),
+          command(says.defaultSize, 'text-reset', 'CmdOrCtrl+0'),
+          separator,
+          {
+            label: says.appearance,
+            submenu: [appearance(says.system, 'system'), appearance(says.light, 'light'), appearance(says.dark, 'dark')],
+          },
+          separator,
+          { role: 'togglefullscreen', label: says.fullScreen },
           ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' } satisfies MenuItemConstructorOptions]),
         ],
       },
       {
-        label: 'Go',
+        label: says.go,
         submenu: [
-          command('Next Step', 'next-step', 'CmdOrCtrl+Enter'),
-          command('Fast-Forward This Step', 'forward-step', 'CmdOrCtrl+Shift+Enter'),
-          command('Fast-Forward the Whole Request', 'forward-request', 'CmdOrCtrl+Alt+Enter'),
-          command('Turn Countdown On or Off', 'toggle-countdown'),
-          command('Stop the Countdown', 'stay', 'CmdOrCtrl+.'),
+          command(says.next, 'next-step', 'CmdOrCtrl+Enter'),
+          command(says.forwardStep, 'forward-step', 'CmdOrCtrl+Shift+Enter'),
+          command(says.forwardRequest, 'forward-request', 'CmdOrCtrl+Alt+Enter'),
+          command(says.countdown, 'toggle-countdown'),
+          command(says.stay, 'stay', 'CmdOrCtrl+.'),
           separator,
-          command('Go to File…', 'quick-open', 'CmdOrCtrl+P'),
-          command('Go to Line…', 'go-to-line', 'Ctrl+G'),
+          command(says.toFile, 'quick-open', 'CmdOrCtrl+P'),
+          command(says.toLine, 'go-to-line', 'Ctrl+G'),
           separator,
-          command('Next Tab', 'next-tab', mac ? 'Cmd+Shift+]' : 'Ctrl+PageDown'),
-          command('Previous Tab', 'previous-tab', mac ? 'Cmd+Shift+[' : 'Ctrl+PageUp'),
+          command(says.nextTab, 'next-tab', mac ? 'Cmd+Shift+]' : 'Ctrl+PageDown'),
+          command(says.previousTab, 'previous-tab', mac ? 'Cmd+Shift+[' : 'Ctrl+PageUp'),
         ],
       },
-      { role: 'windowMenu' },
+      {
+        role: 'windowMenu',
+        label: says.window,
+        submenu: [
+          { role: 'minimize', label: says.minimize },
+          { role: 'zoom', label: says.zoom },
+          ...(mac ? [separator, { role: 'front', label: says.front } satisfies MenuItemConstructorOptions] : [{ role: 'close', label: says.close } satisfies MenuItemConstructorOptions]),
+        ],
+      },
     ]),
   );
 }

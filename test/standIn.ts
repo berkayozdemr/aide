@@ -16,15 +16,16 @@ export function standIn(home: string, cwd: string, permission_mode = 'default') 
     // Without AIDE, the hook ends before it has read this.
     child.stdin.on('error', () => {});
     child.stdin.end(JSON.stringify({ session_id: 'session', prompt_id: prompt, cwd, permission_mode, hook_event_name: event, ...fields }));
-    /** What AIDE decided, or nothing when it leaves that to Claude Code. */
-    const decision = new Promise<string | undefined>((done) =>
-      child.on('close', () => ((settled = true), done(output ? JSON.parse(output).hookSpecificOutput?.permissionDecision : undefined))),
+    const reply = new Promise<{ permissionDecision?: string; additionalContext?: string } | undefined>((done) =>
+      child.on('close', () => ((settled = true), done(output ? JSON.parse(output).hookSpecificOutput : undefined))),
     );
+    /** What AIDE decided, or nothing when it leaves that to Claude Code. */
+    const decision = reply.then((said) => said?.permissionDecision);
     /** Someone pressed Esc in Claude Code. */
     const interrupt = () => process.kill(-child.pid!, 'SIGKILL');
     open.add(interrupt);
     child.on('close', () => open.delete(interrupt));
-    return { decision, waiting: () => !settled, interrupt };
+    return { reply, decision, waiting: () => !settled, interrupt };
   };
   const use = async (tool_name: string, tool_input: object, note = 'What: This changes something.\nWhy: We do this because it is needed.', more: object = {}) => {
     await report('MessageDisplay', { message_id: `m${++calls}`, index: 0, delta: note }).decision;
@@ -37,7 +38,7 @@ export function standIn(home: string, cwd: string, permission_mode = 'default') 
     use,
     prompt: (text: string) => {
       prompt = `p${++calls}`;
-      return report('UserPromptSubmit', { prompt: text }).decision;
+      return report('UserPromptSubmit', { prompt: text }).reply;
     },
     /** A warning or a lesson for the next change. */
     extra: (file: string, content: string) =>

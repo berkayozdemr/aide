@@ -105,7 +105,7 @@ mark {
 }
 .app[data-dropping]::after {
   animation: appear 140ms;
-  content: 'Drop a folder to open it';
+  content: attr(data-dropping);
   position: fixed;
   inset: 0;
   z-index: 10;
@@ -823,10 +823,12 @@ input::placeholder {
   display: flex;
   justify-content: space-between;
   gap: 32px;
-  width: 220px;
+  width: 100%;
+  min-width: 220px;
   padding: 6px 10px;
   border-radius: 6px;
   color: var(--ink-2);
+  white-space: nowrap;
 }
 .nothing-open li button:hover {
   color: var(--ink);
@@ -1532,6 +1534,10 @@ input::placeholder {
 .cloud[data-tight][data-talk] {
   --says: 2px;
 }
+/* His buttons have longer names in German. */
+.cloud[data-talk]:lang(de) {
+  width: min(535px, calc(100% - 32px));
+}
 .talk {
   position: relative;
   min-height: 0;
@@ -1725,7 +1731,16 @@ input::placeholder {
   }
 }
 @container (width < 420px) {
+  .talk-foot {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
   .talk-foot > button kbd {
+    display: none;
+  }
+}
+@container (width < 567px) {
+  .talk-foot > button kbd:lang(de) {
     display: none;
   }
 }
@@ -2124,6 +2139,28 @@ input::placeholder {
   background: var(--hover);
 }
 
+/* The languages: quiet, because hardly anyone needs them twice. */
+
+.languages {
+  display: flex;
+  gap: 2px;
+  margin-left: -8px;
+}
+.languages button {
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.languages button:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+.languages [aria-pressed='true'] {
+  color: var(--ink);
+  background: var(--hover);
+}
+
 /* Welcome */
 
 .welcome {
@@ -2175,6 +2212,9 @@ input::placeholder {
   margin: 10px 0 22px;
   color: var(--ink-2);
   font-size: 15px;
+}
+.welcome .languages {
+  margin-top: 36px;
 }
 .primary {
   display: inline-flex;

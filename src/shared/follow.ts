@@ -1,3 +1,5 @@
+import type { Trouble } from './words';
+
 /** What AIDE knows about the agent's work: prompts, and the steps taken for each. */
 
 export type StepStatus =
@@ -11,12 +13,16 @@ export type StepStatus =
   /** Interrupted before it finished. */
   | 'stopped';
 
+/** What the agent does in a step, when its label is only the name of something. The words for it are in shared/words. */
+export type Doing = 'runs' | 'looks-for' | 'delegates' | 'asks' | 'plans' | 'lists' | 'uses' | 'writes-outside';
+
 export interface Step {
   id: string;
   kind: 'edit' | 'command' | 'look' | 'other';
   status: StepStatus;
   /** What it is, in a few words: a file name, a command, a search. */
   label: string;
+  does?: Doing;
   /** What the agent said just before it, as Markdown. */
   note: string;
   /** What is new to the reader in it, as Markdown. The first line is its title. */
@@ -77,5 +83,5 @@ export interface Answer {
   /** The whole answer so far, as Markdown. */
   text: string;
   done: boolean;
-  error?: string;
+  error?: Trouble;
 }
