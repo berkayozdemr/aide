@@ -28,7 +28,7 @@ const [folder] = await packager({
   platform: 'darwin',
   arch: 'arm64',
   electronVersion: JSON.parse(readFileSync(join(root, 'node_modules/electron/package.json'), 'utf8')).version,
-  appBundleId: 'dev.aide.app',
+  appBundleId: 'com.ki-ide.aide',
   appCategoryType: 'public.app-category.developer-tools',
   icon: join(root, 'build/icon.icns'),
   prune: false,
