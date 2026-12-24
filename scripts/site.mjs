@@ -37,9 +37,11 @@ mkdirSync(join(site, 'fonts'), { recursive: true });
 cpSync(join(root, 'site'), site, { recursive: true, filter: (path) => !path.endsWith('.DS_Store') && path !== join(root, 'site/words') });
 copyFileSync(join(root, 'src/renderer/src/hex.png'), join(site, 'img/hex.png'));
 copyFileSync(join(root, 'build/icon.svg'), join(site, 'img/icon.svg'));
-// The second one has the letters that only Turkish needs here, and browsers only load it there.
+// The second one has the letters that only Turkish needs here, and browsers only load it there. The license asks to go along.
+const font = join(root, 'node_modules/@fontsource-variable/jetbrains-mono');
 for (const [from, to] of [['latin', 'jetbrains-mono'], ['latin-ext', 'jetbrains-mono-ext']])
-  copyFileSync(join(root, `node_modules/@fontsource-variable/jetbrains-mono/files/jetbrains-mono-${from}-wght-normal.woff2`), join(site, `fonts/${to}.woff2`));
+  copyFileSync(join(font, `files/jetbrains-mono-${from}-wght-normal.woff2`), join(site, `fonts/${to}.woff2`));
+copyFileSync(join(font, 'LICENSE'), join(site, 'fonts/OFL.txt'));
 
 // One page per language, all from site/index.html. English is at the top, the others have a folder.
 const PAGES = [
