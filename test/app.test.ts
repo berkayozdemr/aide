@@ -1,13 +1,13 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ElectronApplication, Page } from 'playwright-core';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { launch, typedText } from '../scripts/drive.mjs';
+import { makeBox, removeBox } from './box';
 
 /** Drives the built app on a small project. Needs `npm run build` first. */
 
-const box = realpathSync(mkdtempSync(join(tmpdir(), 'aide-test-')));
+const box = makeBox();
 const project = join(box, 'shop');
 const put = (path: string, text: string) => writeFileSync(join(project, path), text);
 
@@ -37,14 +37,15 @@ beforeAll(async () => {
   put('index.ts', Array.from({ length: 200 }, (_, i) => `export const line${i + 1} = ${i + 1};`).join('\n'));
   put('README.md', '# Shop\n');
   put('shop.json', '{}\n');
-  symlinkSync(box, join(project, 'web/up'));
+  // Only this kind needs no special rights on Windows. Elsewhere the word means nothing.
+  symlinkSync(box, join(project, 'web/up'), 'junction');
   ({ app, page, command, problems, profile } = await launch({ folder: project }));
   await row('web').waitFor();
 }, 30000);
 
 afterAll(async () => {
   await app?.close();
-  rmSync(box, { recursive: true, force: true });
+  removeBox(box);
 });
 
 it('opens a chain of single folders in one click', async () => {
@@ -158,6 +159,19 @@ it('moves through the tree with the keyboard', async () => {
   await eventually(() => page.locator('.no-preview').textContent()).toContain('isn’t text');
 });
 
+// A Mac has no key for this.
+it.skipIf(process.platform === 'darwin')('opens the menu of a file with the keyboard, right below it', async () => {
+  const asked = app.evaluate(({ ipcMain }) => {
+    const [show] = ipcMain.listeners('show-menu') as Parameters<typeof ipcMain.on>[1][];
+    ipcMain.removeAllListeners('show-menu');
+    return new Promise((done) => ipcMain.once('show-menu', (_event, ...asked) => (ipcMain.on('show-menu', show!), done(asked))));
+  });
+  await page.locator('.tree').focus();
+  await page.keyboard.press('Shift+F10');
+  const { x, y, height } = (await row('data.bin').boundingBox())!;
+  expect(await asked).toEqual(['web/data.bin', false, { x: x + 40, y: y + height }]);
+});
+
 it('keeps the page away from the rest of the computer', async () => {
   const read = (path: string) => page.evaluate((path) => (window as any).aide.read(path).then((file: { kind: string }) => file.kind), path);
   expect(await read('../../../../etc/passwd')).toBe('error');
@@ -185,6 +199,11 @@ it('closes and reopens the project from the start screen', async () => {
   await page.locator('.hex').waitFor();
   await page.locator('.recent').click();
   await row('web').waitFor();
+});
+
+it('gets nothing from the internet', async () => {
+  // Such as the dictionary that Chromium would want.
+  expect(await app.evaluate(({ net }) => net.fetch('https://github.com').then(() => 'something', () => 'nothing'))).toBe('nothing');
 });
 
 it('logs no errors', () => expect(problems).toEqual([]));

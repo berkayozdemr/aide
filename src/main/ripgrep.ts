@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { rgPath } from '@vscode/ripgrep';
 import type { SearchBatch, SearchError, SearchMatch, SearchOptions } from '@shared/api';
+import { toPosix } from './paths';
 
 /** Inside a packaged app the binary sits next to the archive, because it can't run from inside it. */
 const binary = rgPath.replace('app.asar', 'app.asar.unpacked');
@@ -16,6 +17,7 @@ export function listFiles(root: string): Promise<string> {
     const child = spawn(binary, ['--files', '--null', '--no-messages', ...SCOPE], {
       cwd: root,
       stdio: ['ignore', 'pipe', 'ignore'],
+      windowsHide: true,
     });
     const chunks: Buffer[] = [];
     child.stdout.on('data', (chunk: Buffer) => chunks.push(chunk));
@@ -61,7 +63,8 @@ export function parseMatch(data: RgMatch['data']): { path: string; match: Search
     return a < b ? [[a, b]] : [];
   });
   return {
-    path: bytesOf(data.path).toString('utf8').replace(/^\.\//, ''),
+    // It keeps Windows' own signs here, whatever it was asked for.
+    path: toPosix(bytesOf(data.path).toString('utf8')).replace(/^\.\//, ''),
     match: {
       line: data.line_number,
       column: start + 1,
@@ -90,8 +93,10 @@ export class Searcher {
     this.cancel();
     const args = ['--json', '--no-messages', ...SCOPE, options.matchCase ? '--case-sensitive' : '--ignore-case'];
     if (!options.regex) args.push('--fixed-strings');
+    // Then "$" also finds the end of a line in files with Windows' line ends. ripgrep doesn't take that together with "\r".
+    else if (!/\\(r|x0d|x\{0*d\}|u000d|u\{0*d\})/i.test(options.query)) args.push('--crlf');
     args.push('--', options.query, './');
-    const child = spawn(binary, args, { cwd: this.root, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(binary, args, { cwd: this.root, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     this.child = child;
 
     let total = 0;

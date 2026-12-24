@@ -1,9 +1,10 @@
-import { homedir, tmpdir } from 'node:os';
-import { basename, resolve } from 'node:path';
+import { posix } from 'node:path';
+import { isWithin, Places, type Computer } from './places';
+import { ENTRY, LIST, parsePowerShell, PATH, PLUS } from './powerShellParser';
 import {
-  ALWAYS, BUILDS, CHANGES, CHANGES_DATABASE, CHECKING_SCRIPT, COMPRESSES, CONTAINER_VALUES, COPIES, EXEC_BUILT_IN, GENERATES, INTERPRETERS, LASTS, LOOKS, ONLY_LOOKS, OUTPUT, READS, REWRITES,
-  REWRITING_END, REWRITING_SCRIPT, RUNNING_MODULES, RUNS_IN_CODE, RUNS_SCRIPTS, RUNS_TASKS, SAME, SCRIPT_FILE, SETS_VARIABLES, SHELLS, SUBCOMMAND, TARGETS, TASKS, TESTS, UPDATES_TESTS,
-  UPDATING_VARIABLE, VALUES, WITH, WITHOUT, WRAPS, WRITES_IN_CODE,
+  ALIASES, ALWAYS, BUILDS, CHANGES, CHANGES_DATABASE, CHECKING_SCRIPT, CMDLETS, COMPRESSES, CONTAINER_VALUES, COPIES, EXEC_BUILT_IN, GENERATES, INTERPRETERS, LASTS, LOOKING, LOOKS, ONLY_LOOKS, OPENS, OUTPUT,
+  READS, REWRITES, REWRITING_END, REWRITING_SCRIPT, RUNNING_MODULES, RUNS_IN_CODE, RUNS_SCRIPTS, RUNS_TASKS, SAME, SCRIPT_FILE, SETS_VARIABLES, SHELLS, SUBCOMMAND, SWITCHES, TARGETS, TASKS, TESTS,
+  UPDATES_TESTS, UPDATING_VARIABLE, VALUES, WITH, WITHOUT, WRAPS, WRITES_IN_CODE,
 } from './programs';
 import { parse, type Command, type Item, type Word } from './shellParser';
 
@@ -21,9 +22,14 @@ interface Place {
   read?: (path: string) => string | null;
   /** Counts only the project and the folders that it lies in, not every path that isn't temporary. */
   near?: boolean;
+  /** This one, unless a test says otherwise. */
+  computer?: Computer;
 }
 
-export const changesFiles = (command: string, place: Place) => judged(() => new Shell(place).run(command));
+/** The language of a command. One for Windows' old command prompt is read as if it were PowerShell. */
+export type ShellLanguage = 'sh' | 'powershell' | 'cmd';
+
+export const changesFiles = (command: string, place: Place, language: ShellLanguage = 'sh') => judged(() => new Shell(place).run(command, language));
 /** The same for some Python or JavaScript. */
 export const codeChangesFiles = (code: string, place: Place) => judged(() => new Shell(place).code(code));
 
@@ -37,18 +43,33 @@ function judged(judge: () => boolean): boolean {
 
 /** Stands for text that only the shell knows, such as a variable. */
 const UNKNOWN = '\0';
+/** Stand for ENTRY and LIST in the values of a table, which can be tables and lists themselves. */
+const INNER = '\x1c';
+const INNER_LIST = '\x1b';
+/** A text longer than this isn't followed any further. One that is added to itself again and again would never end. */
+const LONGEST = 200_000;
+/** Between the values of a list that a cmdlet gets. Those written as its words have a comma. */
+const BETWEEN = new RegExp(`[,${LIST}]`);
+let here: Places | undefined;
 /** Stands for every place that isn't a file on this computer. */
 const NOWHERE = '/dev/null';
 const DEVICE = /^\/dev\/(null|stdout|stderr|stdin|tty|fd\/\d*|(tcp|udp)\/.+)$/;
-/** On a Mac these two are links. */
-const plain = (path: string) => path.replace(/^\/private(?=\/(tmp|var)(\/|$))/, '');
-const isWithin = (folder: string, path: string) => path === folder || path.startsWith(folder.endsWith('/') ? folder : `${folder}/`);
-const isTemporary = (path: string) => /^(\/var)?\/tmp(\/|$)|^\/var\/folders\/[^/]+\/[^/]+(\/|$)/.test(path) || isWithin(plain(tmpdir()), path);
+/** What Windows calls nothing. */
+const NUL = /^(\/\/[.?]\/)?nul:?$/i;
+/** An option of a program that came with Windows, such as /q. In Git Bash it needs a second slash. */
+const isSlashOption = (word: string) => /^\/{1,2}[a-z?][\w-]*(:.*)?$/i.test(word);
+
+/** Whether this is a table of PowerShell with the names and values in it. */
+const isTable = (text: string) => text.startsWith(`${UNKNOWN}${ENTRY}`);
+
+/** The name of a cmdlet, or of a call of .NET. */
+const CMDLET = /^([a-z]+-[a-z]+$|\[|\.\w+$)/;
 
 const FOLDER = /^(-C|--(directory|dir|cwd))$/;
 const PROJECT_FOLDER = /^(-C|--(directory|dir|cwd|prefix|project|working-dir))$/;
 
 class Shell {
+  private readonly places: Places;
   private readonly root: string;
   private cwd: string;
   private readonly variables = new Map<string, string>();
@@ -56,18 +77,27 @@ class Shell {
   private readonly scripts = new Map<string, string | null>();
   /** In a container, the folders of this computer that it can see: where they are in there, and here. */
   private mounts: [inside: string, here: string][] | undefined;
+  /** Whether this is PowerShell. */
+  private power = false;
   /** How many scripts run each other here, and how many programs do. */
   private depth = 0;
   private nested = 0;
+  /** How often loops have gone around. */
+  private turns = 0;
 
   constructor(private readonly place: Place) {
-    this.root = plain(place.root);
-    this.cwd = plain(place.cwd);
+    this.places = place.computer ? new Places(place.computer) : (here ??= new Places());
+    this.root = this.places.plain(place.root);
+    this.cwd = this.places.plain(place.cwd);
   }
 
-  run(text: string): boolean {
+  run(text: string, language: ShellLanguage = this.power ? 'powershell' : 'sh'): boolean {
     if (++this.depth > 8) return true;
-    const changes = this.runAll(parse(text));
+    const before = this.power;
+    this.power = language !== 'sh';
+    const plain = text.replaceAll(LIST, '\n');
+    const changes = this.runAll(this.power ? parsePowerShell(language === 'cmd' ? fromCmd(plain) : plain) : parse(plain));
+    this.power = before;
     this.depth--;
     return changes;
   }
@@ -82,21 +112,61 @@ class Shell {
     return false;
   }
 
-  private runOne({ words, writes, input, from }: Command): boolean {
+  private runOne({ words, writes, input, from, body, maybe }: Command): boolean {
     const inside = [...words, ...writes, ...(input ? [input] : [])].flat();
     for (const piece of inside) if (typeof piece === 'object' && 'script' in piece && this.apart(() => this.runAll(piece.script))) return true;
-    const targets = writes.map((word) => this.expand(word));
-    const printed = from && this.outputOf([from]);
+    if (body) return this.loops(this.expand(words[0]!), this.expand(words[1]!).split(LIST).filter(Boolean), body);
+    const targets = writes.map((word) => this.orNowhere(this.expand(word)));
+    const printed = from && this.outputOf([from]).replaceAll(LIST, '\n');
     const text = input ? this.expand(input) : printed?.includes(UNKNOWN) ? undefined : printed;
-    const all = words.map((word) => this.expand(word));
+    const all = this.wordsOf(words);
 
     // These two write just the text that they are given, so a script made this way can be read.
     const passes = text !== undefined && (all[0] === 'tee' || /^cat( -)?$/.test(all.join(' ')));
     const written = passes ? [...targets, ...operandsOf(all.slice(1))].map((one) => this.pathOf(one)) : [];
     const before = written.map((path) => this.scripts.get(path) ?? '');
+    const set = maybe && /^(\w+)=/.exec(all[0] ?? '')?.[1];
+    const old = set && this.variables.get(set);
     if (this.touch(targets) || this.does(all, text)) return true;
+    if (old) this.variables.set(set, this.either(old, this.variables.get(set)!));
     written.forEach((path, i) => this.scripts.set(path, `${before[i]}${text}\n`));
     return false;
+  }
+
+  /** A foreach of PowerShell, with each of its values. */
+  private loops(variable: string, values: string[], body: Item[]): boolean {
+    let last = values.length > 0 ? values[0]! : UNKNOWN;
+    for (const value of values.length > 0 ? values : [UNKNOWN]) {
+      const enough = ++this.turns > 200;
+      this.variables.set(variable, enough ? UNKNOWN : value);
+      if (this.runAll(body)) return true;
+      if (enough) return false;
+      last = this.either(last, value);
+    }
+    // It can also end before the last one.
+    this.variables.set(variable, last);
+    return false;
+  }
+
+  /** Of two values that a variable can have, the one that says more about the project. Two tables become one with the names of both. */
+  private either(old: string, value: string): string {
+    if (value.startsWith(old)) return value;
+    if (isTable(old) && isTable(value)) return old + value.slice(1);
+    return this.matters(old) && !this.matters(value) ? old : value;
+  }
+
+  /** What a command gets. A program gets each value of a list as a word of its own. A cmdlet takes a list whole. */
+  private wordsOf([name, ...others]: Word[]): string[] {
+    if (!name) return [];
+    const first = this.expand(name);
+    const whole = !this.power || CMDLET.test(this.nameOf(first));
+    const rest = others.flatMap((word) => {
+      const text = this.expand(word);
+      const [piece] = word;
+      if (typeof piece === 'object' && 'spread' in piece && isTable(text)) return text.replaceAll(INNER_LIST, LIST).split(ENTRY).slice(1);
+      return whole || !text.includes(LIST) ? [text] : text.split(LIST).filter(Boolean);
+    });
+    return [first, ...rest];
   }
 
   /** Judges what can't take the shell itself to another folder. */
@@ -110,34 +180,89 @@ class Shell {
   }
 
   private expand(word: Word): string {
-    return word.map((piece) => (typeof piece === 'string' ? piece : 'variable' in piece ? this.valueOf(piece.variable) : this.outputOf(piece.script))).join('');
+    let text = '';
+    let added = false;
+    for (const [i, piece] of word.entries()) {
+      if (text.length > LONGEST) return UNKNOWN;
+      if (piece === PLUS) {
+        added = !text.includes(LIST);
+        if (!added) text += LIST;
+        continue;
+      }
+      let value = typeof piece === 'string' ? piece : 'variable' in piece ? this.valueOf(piece.variable, piece.entry) : this.outputOf(piece.script);
+      // In a text, a list becomes its values with a space between them.
+      if (value.includes(LIST) && (added || (typeof piece === 'object' && piece.inText))) value = value.split(LIST).filter(Boolean).join(' ');
+      if (String(word[i - 1]).startsWith(ENTRY)) value = value.replaceAll(ENTRY, INNER).replaceAll(LIST, INNER_LIST);
+      text += value;
+      added = false;
+    }
+    return this.places.word(text);
   }
 
-  private valueOf(name: string): string {
-    return this.variables.get(name) ?? { HOME: homedir(), PWD: this.cwd, TMPDIR: plain(tmpdir()), CLAUDE_PROJECT_DIR: this.root }[name] ?? UNKNOWN;
+  private valueOf(name: string, entry?: string): string {
+    if (entry) {
+      const text = this.valueOf(name);
+      if (!isTable(text)) return PATH.test(entry) ? text : UNKNOWN;
+      const start = `-${entry}:`;
+      const found = text.split(ENTRY).filter((one) => one.toLowerCase().startsWith(start));
+      // A list that grew is in there once for each time.
+      const values = found.flatMap((one) => one.slice(start.length).replaceAll(INNER, ENTRY).split(INNER_LIST));
+      return found.length > 0 ? [...new Set(values)].join(LIST) : UNKNOWN;
+    }
+    const { home, temp, windows } = this.places;
+    const system: Record<string, string> = { HOME: home, PWD: this.cwd, TMPDIR: temp, CLAUDE_PROJECT_DIR: this.root };
+    if (windows) Object.assign(system, { USERPROFILE: home, TEMP: temp, TMP: temp, LOCALAPPDATA: `${home}/appdata/local` });
+    return this.variables.get(name) ?? (Object.hasOwn(system, name) ? system[name]! : UNKNOWN);
   }
+
+  /** On Windows, a program that writes to nul writes nothing. */
+  private orNowhere = (target: string) => (this.places.windows && NUL.test(target) ? NOWHERE : target);
 
   private outputOf([command, ...others]: Item[]): string {
     if (typeof command !== 'object' || others.length > 0) return UNKNOWN;
     const words = command.words.map((word) => this.expand(word));
-    if (words[0] === 'mktemp') return `${plain(tmpdir())}/${UNKNOWN}`;
-    if (words[0] === 'pwd') return this.cwd;
     if (words.join(' ') === 'git rev-parse --show-toplevel') return this.root;
+    if (this.power) return this.resultOf(this.nameOf(words[0] ?? ''), words.slice(1));
+    if (words[0] === 'mktemp') return `${this.places.temp}/${UNKNOWN}`;
+    if (words[0] === 'pwd') return this.cwd;
+    if (words[0] === 'cygpath') return words.at(-1)!;
     if (words[0] === 'cat' && words.length === 1 && command.input) return this.expand(command.input);
-    if (setsVariables([nameOf(words[0] ?? ''), ...words.slice(1)])) return '';
+    if (setsVariables([this.nameOf(words[0] ?? ''), ...words.slice(1)])) return '';
+    return UNKNOWN;
+  }
+
+  /** What a cmdlet hands back, when that is a path or the text that it was given. */
+  private resultOf(name: string, args: string[]): string {
+    if (name === 'write-output') return args.join(LIST);
+    const { named, given } = bind(args, name === 'join-path' ? 'path childpath additionalchildpath' : 'path');
+    const all = [...named.values(), ...given];
+    if (/^(resolve-path|convert-path|get-item)$/.test(name)) return all.join(LIST);
+    if (/^(join-path|\[io\.path\]::combine)$/.test(name)) return all.join('/');
+    if (name === 'split-path') {
+      const path = named.get('path') ?? UNKNOWN;
+      const slashes = this.places.windows ? path.replaceAll('\\', '/') : path;
+      return args.some((one) => /^-leaf$/i.test(one)) ? posix.basename(slashes) : path === UNKNOWN ? UNKNOWN : posix.dirname(slashes);
+    }
+    if (name === 'pwd') return this.cwd;
+    if (/^(new-temporaryfile|\[io\.path\]::get(temppath|tempfilename))$/.test(name)) return `${this.places.temp}/${UNKNOWN}`;
     return UNKNOWN;
   }
 
   /** The whole path on this computer. A part of it can be unknown, or all of it. */
   private pathOf(target: string): string {
-    let path = target.replace(/^~(?=\/|$)/, homedir());
+    const { home, plain, windows } = this.places;
+    // PowerShell has drives that aren't one, such as Env: and the registry, and $null for nothing.
+    if (this.power && (target === '' || NUL.test(target) || /^\w{2,}:/.test(target))) return NOWHERE;
+    let path = (windows ? target.replaceAll('\\', '/') : target).replace(/^~(?=\/|$)/, home);
+    // In a container, Git Bash leaves a path alone that starts with two slashes.
+    if (this.mounts && windows) path = path.replace(/^\/\/(?![a-z]\/)/i, '/');
     const mount = this.mounts?.find(([inside]) => isWithin(inside, path));
     if (mount) path = `${mount[1]}/${path.slice(mount[0].length)}`;
     else if (this.mounts && path.startsWith('/')) return NOWHERE;
-    else if (!path.startsWith('/') && !path.startsWith(UNKNOWN)) path = `${this.cwd}/${path}`;
+    else if (!path.startsWith('/') && !path.startsWith(UNKNOWN) && !(windows && /^[a-z]:(\/|$)/i.test(path))) path = `${this.cwd}/${path}`;
     // Next to something unknown, a step up can lead anywhere.
     if (path.startsWith(UNKNOWN) || (path.includes(UNKNOWN) && /(^|\/)\.\.(\/|$)/.test(path))) return UNKNOWN;
-    return plain(resolve(path));
+    return plain(posix.resolve(plain(path)));
   }
 
   /** Whether this is more than a temporary file. */
@@ -147,7 +272,7 @@ class Shell {
     // Nobody can tell what a variable holds, but the folder before it says enough.
     const known = path.split(UNKNOWN)[0]!;
     if (isWithin(this.root, known) || isWithin(known, this.root)) return true;
-    return !this.place.near && !isTemporary(known) && !DEVICE.test(known);
+    return !this.place.near && !this.places.isTemporary(known) && !DEVICE.test(known);
   }
 
   /** The same for files that the command writes to or removes. */
@@ -159,22 +284,52 @@ class Shell {
   /** Whether these paths, or else the folder it runs in, are more than temporary. */
   private touchHere = (targets: string[]) => this.touch(targets.length > 0 ? targets : ['.']);
 
+  private sets(name: string, value: string): void {
+    const old = this.variables.get(name);
+    // A table can also stand in another variable, or in a list of them.
+    if (old && isTable(old) && value.startsWith(old + ENTRY)) {
+      for (const [other, held] of this.variables) if (held.includes(old.slice(1))) this.variables.set(other, UNKNOWN);
+    }
+    this.variables.set(name, value);
+  }
+
   /** What one program does with the words after its name. */
   private does(command: string[], input?: string): boolean {
     let at = 0;
     // Such as in `function f {` and `time {`.
     while (command[at] === '{') at++;
-    for (let value; (value = /^(\w+)\+?=([^]*)$/.exec(command[at] ?? '')); at++) this.variables.set(value[1]!, value[2]!);
+    for (let value; (value = /^(\w+)\+?=([^]*)$/.exec(command[at] ?? '')); at++) this.sets(value[1]!, value[2]!);
     if (at >= command.length) return false;
     const [first, ...rest] = command.slice(at) as [string, ...string[]];
     // A variable can hold a program together with its first words. The name of a file with a space in it mostly comes with its folder.
-    if (/^[^/~.]\S*\s/.test(first)) return rest.length === 0 ? this.run(first) : this.does([...first.trim().split(/\s+/), ...rest], input);
-    if (first.includes(UNKNOWN) && basename(first).includes(UNKNOWN)) return true;
-    const name = nameOf(first);
+    if (!this.power && /^[^/~.]\S*\s/.test(first)) {
+      const judge = () => (rest.length === 0 ? this.run(first) : this.does([...first.trim().split(/\s+/), ...rest], input));
+      // Behind a folder that nobody knows it can be either, unless it ends like something that a program is given.
+      if (!first.startsWith(`${UNKNOWN}/`) || !/\s.*\/[^/\s\0.]+(\.(exe|cmd|bat|com|sh))?$/i.test(first)) return judge();
+      if (this.apart(judge)) return true;
+    }
+    if (first.includes(UNKNOWN) && posix.basename(first).includes(UNKNOWN)) return true;
+    const name = this.nameOf(first);
     const args = Object.hasOwn(VALUES, name) ? subcommandFirst(rest, VALUES[name]!) : rest;
-    if (command.slice(0, at).some((one) => UPDATING_VARIABLE.test(one)) && runsTests(name, args)) return this.touchHere([]);
+    // PowerShell can't set a variable for just one command.
+    const set = this.power ? [...this.variables].map((one) => one.join('=')) : command.slice(0, at);
+    if (set.some((one) => UPDATING_VARIABLE.test(one)) && runsTests(name, args)) return this.touchHere([]);
     const judge = () => this.program(first, name, args, input);
     return LASTS.has(name) ? judge() : this.apart(judge);
+  }
+
+  /** The program behind a path, a version or another name, such as prettier for node_modules/.bin/prettier@3. */
+  private nameOf(first: string): string {
+    if (this.power) {
+      // Behind the name of its module, as in Microsoft.PowerShell.Utility/Write-Output.
+      const short = first.toLowerCase().replace(/^microsoft\.powershell\.\w+\//, '');
+      if (Object.hasOwn(ALIASES, short)) return ALIASES[short]!;
+      if (/^(\[\w|\.\w+$|[a-z]+-[a-z]+$)/.test(short)) return short;
+    }
+    const full = (this.places.windows ? first.toLowerCase().replace(/\.(exe|cmd|bat|com)$/, '') : first).replace(/^(npm|jsr):|(?<=[^/])@[^/]*$/g, '');
+    const bare = posix.basename(full);
+    for (const one of [full, bare]) if (Object.hasOwn(SAME, one)) return SAME[one]!;
+    return /^python[\d.]*$/.test(bare) ? 'python' : bare.toLowerCase();
   }
 
   private program(first: string, name: string, args: string[], input?: string): boolean {
@@ -182,6 +337,10 @@ class Shell {
     const operands = (values = '') => operandsOf(args, values);
     const given = operands();
 
+    const does = this.power ? this.cmdlet(name, args, input) : undefined;
+    if (does !== undefined) return does;
+    // Inside the project, and where programs are installed, it is just how Windows starts one, such as npm.cmd.
+    if (/\.(bat|cmd)$/i.test(first) && (this.scripts.has(this.pathOf(first)) || (first.includes('/') && this.places.isTemporary(this.pathOf(first))))) return this.script(first);
     const wrapper = entryOf(WRAPS, name, args);
     if (wrapper) return this.wraps(wrapper.key, wrapper.entry, wrapper.rest, input);
     if (READS.has(name) || setsVariables([name, ...args])) return false;
@@ -215,7 +374,7 @@ class Shell {
         return false;
       }
       case 'popd':
-        this.cwd = plain(this.place.cwd);
+        this.cwd = this.places.plain(this.place.cwd);
         return false;
       case 'eval':
         return this.run(args.join(' '));
@@ -225,8 +384,33 @@ class Shell {
       case '.': {
         // A file that someone keeps, such as nvm.sh, mostly defines functions that don't run here.
         const path = this.pathOf(given[0] ?? NOWHERE);
-        return (isTemporary(path) || this.scripts.has(path)) && this.script(given[0]!, 'sh');
+        return (this.places.isTemporary(path) || this.scripts.has(path)) && this.script(given[0]!, this.power ? undefined : 'sh');
       }
+      case 'cmd': {
+        // Many projects have a folder with this name for their own programs.
+        if (!this.places.windows || /^\.\.?\//.test(first)) break;
+        const at = args.findIndex((one) => /^\/{1,2}[ck]$/i.test(one));
+        return this.run(at === -1 ? known(input) : args.slice(at + 1).join(' '), 'cmd');
+      }
+      case 'powershell':
+        return this.powerShell(args, input, /(^|[\\/])pwsh(-preview)?(\.exe)?$/i.test(first));
+      case 'start':
+        // On Windows it opens a file or a page, or runs a program in a window of its own.
+        return this.places.windows && this.does(args.filter((one) => one !== '' && !isSlashOption(one)));
+      case 'icacls':
+        return has(/^\/{1,2}(grant|deny|remove|reset|setowner|inheritance|restore)/i) && this.touch(given.slice(0, 1));
+      case 'attrib':
+        return args.some((one) => /^[-+][a-z]$/i.test(one)) && this.touchHere(given.filter((one) => !/^(\+[a-z]$|\/[sdl]$)/i.test(one)));
+      case 'xcopy':
+        return this.touch([given.filter((one) => !isSlashOption(one))[1] ?? '.']);
+      case 'robocopy': {
+        const [from = '.', to = '.'] = given.filter((one) => !isSlashOption(one));
+        return !has(/^\/{1,2}l$/i) && this.touch(has(/^\/{1,2}move?$/i) ? [from, to] : [to]);
+      }
+      case 'certutil':
+        return has(/^[-/](decode|encode|urlcache)/i) && this.touch(given.slice(-1));
+      case 'reg':
+        return /^(export|save)$/i.test(args[0] ?? '') && this.touch(args.slice(2, 3));
       case 'xargs':
         return this.xargs(args);
       case 'find':
@@ -341,6 +525,63 @@ class Shell {
     return (rewrites(name) || subcommands.some((one) => GENERATES.test(one))) && this.touchHere([]);
   }
 
+  /** What a cmdlet of PowerShell or a call of .NET does. Undefined for any other program. */
+  private cmdlet(name: string, args: string[], input?: string): boolean | undefined {
+    if (!CMDLET.test(name)) return undefined;
+    const isCall = !/^\w/.test(name);
+    const { named, given, looks } = isCall ? bind(args.map((one) => ` ${one}`), CMDLETS[name] ?? '') : bind(args, CMDLETS[name] ?? 'path');
+    const the = (...names: string[]) => names.map((one) => named.get(one)).find((one) => one !== undefined);
+    if (looks || (Object.hasOwn(OPENS, name) && /^read$/i.test(args[OPENS[name]!] ?? ''))) return false;
+    switch (name) {
+      case 'new-object':
+        return this.cmdlet(`[${(the('typename', 'path') ?? '').toLowerCase().replace(/^system\./, '')}]::new`, [the('argumentlist') ?? given[0] ?? '']) ?? false;
+      case 'invoke-expression':
+        return this.run(known(the('command', 'path') ?? input));
+      case 'start-process': {
+        const folder = the('workingdirectory');
+        if (folder !== undefined) this.cwd = this.pathOf(folder);
+        // Such as in -ArgumentList '-Command "Remove-Item a"'.
+        const words = ((the('argumentlist', 'args') ?? given.join(LIST)).match(/(?:"[^"]*"|[^\s",\x1f])+/g) ?? []).map((one) => one.replaceAll('"', ''));
+        return this.touch([the('redirectstandardoutput'), the('redirectstandarderror')].filter((one) => one !== undefined)) || this.does([the('filepath', 'path') ?? '', ...words]);
+      }
+    }
+    if (Object.hasOwn(CMDLETS, name)) {
+      const stars = CMDLETS[name]!.split(' ').filter((one) => one.endsWith('*')).map((one) => one.slice(0, -1));
+      const targets = stars.flatMap((one) => named.get(one)?.split(BETWEEN) ?? []).flatMap((one) => one.trim() || []);
+      if (name === 'new-item' && named.has('name')) return this.touch([posix.join(targets[0] ?? '.', named.get('name')!)]);
+      if (targets.length === 0) return name === 'new-item' || stars[0]!.startsWith('dest') ? this.touchHere([]) : stars[0] === 'path';
+      const { cwd } = this;
+      // .NET doesn't follow Set-Location.
+      if (isCall) this.cwd = this.places.plain(this.place.cwd);
+      const changes = this.touch(targets);
+      this.cwd = cwd;
+      const text = named.get('value')?.replaceAll(LIST, '\n') ?? input;
+      if (/^(set-content|out-file)$/.test(name) && targets.length === 1 && text !== undefined && !text.includes(UNKNOWN)) this.scripts.set(this.pathOf(targets[0]!), text);
+      return changes;
+    }
+    if (isCall || LOOKING.test(name)) return false;
+    // Whatever else names a file, such as Set-AuthenticodeSignature -FilePath.
+    const files = args.some((one) => /^-(path|literalpath|filepath|outfile|output\w*|destination\w*)(:|$)/i.test(one));
+    return files ? this.touchHere([...named].flatMap(([key, one]) => (/path$|^out|^dest/.test(key) ? one.split(BETWEEN) : []))) : undefined;
+  }
+
+  /** PowerShell itself, started as a program. */
+  private powerShell(args: string[], input: string | undefined, newer: boolean): boolean {
+    const at = args.findIndex((one) => /^-(c|co\w*|f|fi\w*|e|ec|en\w*)$/i.test(one));
+    const how = args[at]?.[1]!.toLowerCase();
+    // Nobody can read this one.
+    if (how === 'e') return true;
+    if (how === 'f') return this.script(args[at + 1] ?? '', 'ps1');
+    if (at === -1 && /^(--?v(ersion)?|--?h(elp)?|[-/]\?)$/i.test(args.at(-1) ?? '')) return false;
+    const lower = args.map((one) => (one.startsWith('-') ? one.toLowerCase() : one));
+    const rest = at === -1 ? afterOptions(lower, 'executionpolicy ep ex version windowstyle w workingdirectory wd configurationname outputformat inputformat') : args.slice(at + 1);
+    if (rest.length === 0 || rest[0] === '-') return this.run(known(input), 'powershell');
+    // Without a word on what it is, the newer PowerShell takes it for a file and the older one for a command.
+    const file = at === -1 && SCRIPT_FILE.test(rest[0]!);
+    if (file && newer && !/\s/.test(rest[0]!)) return this.script(rest[0]!, 'ps1');
+    return (file && this.script(rest[0]!, 'ps1')) || this.run(rest.join(' '), 'powershell');
+  }
+
   /** Package managers, formatters and everything that comes with commands of its own. */
   private tool(name: string, all: string[]): boolean {
     const folder = Object.hasOwn(TASKS, name) ? valuesOf(all, PROJECT_FOLDER)[0] : undefined;
@@ -410,12 +651,12 @@ class Shell {
 
     const [image = '', ...command] = afterOptions(rest, CONTAINER_VALUES);
     const options = rest.slice(0, rest.length - command.length);
-    const mounts = mountsOf(options).map(([inside, here]): [string, string] => [resolve(inside), this.pathOf(here)]);
+    const mounts = mountsOf(options).map(([inside, here]): [string, string] => [posix.resolve('/', inside), this.pathOf(here)]);
     // Without a folder of this computer, a new container keeps everything to itself.
     if (name === 'docker' && verb === 'run' && mounts.length === 0) return false;
     this.mounts = mounts;
     for (const folder of valuesOf(options, /^(-w|--workdir)$/)) {
-      if (this.pathOf(folder) === NOWHERE) mounts.push([resolve(folder), this.cwd]);
+      if (this.pathOf(folder) === NOWHERE) mounts.push([posix.resolve('/', folder), this.cwd]);
       this.cwd = this.pathOf(folder);
     }
     if (this.does(command, input)) return true;
@@ -428,9 +669,9 @@ class Shell {
     const [file] = operandsOf(args, 'o O');
     const options = optionsBefore(file, args);
     if (options.some((one) => /^(-n|--version|--help)$/.test(one))) return false;
-    if (options.some((one) => /^-\w*c$/.test(one))) return this.run(file ?? '');
+    if (options.some((one) => /^-\w*c$/.test(one))) return this.run(file ?? '', 'sh');
     // Nobody can tell what comes in from another program, such as curl.
-    if (file === undefined || file === '-' || options.some((one) => /^-\w*s$/.test(one))) return input === undefined || this.run(input);
+    if (file === undefined || file === '-' || options.some((one) => /^-\w*s$/.test(one))) return input === undefined || this.run(input, 'sh');
     return this.script(file, 'sh');
   }
 
@@ -447,7 +688,7 @@ class Shell {
     if (options.some((one) => /^(-v|-V|--version|-h|--help|--check)$/.test(one))) return false;
     if (/^(bun|deno)$/.test(name) && !SCRIPT_FILE.test(file ?? '')) return this.tool(name, args);
     if (file === undefined || file === '-') return input === undefined ? file === '-' || args.length === 0 : this.code(input, name);
-    if (basename(file) in TASKS || /(^|\/)(node_modules|vendor\/bin)\//.test(file)) return this.does([basename(file).replace(/\.[cm]?js$/, ''), ...args.slice(options.length + 1)]);
+    if (posix.basename(file) in TASKS || /(^|\/)(node_modules|vendor\/bin)\//.test(file)) return this.does([posix.basename(file).replace(/\.[cm]?js$/, ''), ...args.slice(options.length + 1)]);
     return this.script(file, name) || (args.some((one) => REWRITES.test(one)) && this.touchHere([]));
   }
 
@@ -455,26 +696,32 @@ class Shell {
   private script(file: string, language = file.split('.').at(-1)!): boolean {
     const path = this.pathOf(file);
     if (path === NOWHERE || isWithin(this.root, path)) return false;
-    const text = this.scripts.has(path) ? this.scripts.get(path) : this.place.read?.(path);
+    const text = this.scripts.has(path) ? this.scripts.get(path) : this.place.read?.(this.places.native(path))?.replace(/^\uFEFF/, '');
     // Nobody can tell what this one does, such as one that curl just brought.
     if (text == null) return true;
-    return /^(ba|z)?sh$/.test(language) || /^#!.*\b(ba|z|da|k)?sh\b/.test(text) ? this.run(text) : this.code(text, language);
+    if (/^(ps1|bat|cmd)$/i.test(language)) return this.run(text, /^ps1$/i.test(language) ? 'powershell' : 'cmd');
+    return /^(ba|z)?sh$/.test(language) || /^#!.*\b(ba|z|da|k)?sh\b/.test(text) ? this.run(text, 'sh') : this.code(text, language);
   }
 
   /** Python, JavaScript and the like. */
   code(source: string, language = ''): boolean {
-    const known = withNames(source.replace(/(?:\b[rfbuRFBU]{1,2})?(['"`])((?:~|\/)[^'"`\n]*)\1/g, (all, _quote, path: string) => (this.matters(path) ? all : 'TEMP')));
+    const { windows } = this.places;
+    const paths = windows ? /(?:\b[rfbuRFBU]{1,2})?(['"`])((?:~|\/|[A-Za-z]:[\\/])[^'"`\n]*)\1/g : /(?:\b[rfbuRFBU]{1,2})?(['"`])((?:~|\/)[^'"`\n]*)\1/g;
+    const known = withNames(source.replace(paths, (all, _quote, path: string) => (this.matters(path) ? all : 'TEMP')));
     // In a folder for temporary files, only code that names another place can change something else.
-    const free = !this.matters('.') && !/(['"`])[~/]|\bhome|\benv/i.test(known);
+    const free = !this.matters('.') && !(windows ? /(['"`])([~/]|[a-z]:[\\/])|\bhome|\benv/i : /(['"`])[~/]|\bhome|\benv/i).test(known);
     if (!free && WRITES_IN_CODE.some((pattern) => pattern.test(known))) return true;
     const runs = EXEC_BUILT_IN.has(language) || RUNNING_MODULES.test(source);
     for (const { index, 0: start, 1: word } of source.matchAll(RUNS_IN_CODE)) {
       if (!runs && /^(exec|run|call)$/.test(word!)) continue;
       const rest = source.slice(index + start.length, index + start.length + 2000);
-      const list = /^\[([^\]]*)\]/.exec(rest) ?? /^(?=['"`][\w./-]+['"`]\s*,\s*\[)([^\]]*)\]/.exec(rest);
-      const text = list ? list[1]! : (/^f?('{3}|"{3}|['"`])(?:\\[^]|(?!\1)[^\\])*\1/.exec(rest)?.[0] ?? '');
-      const strings = [...text.matchAll(/f?('{3}|"{3}|['"`])((?:\\[^]|(?!\1)[^\\])*)\1/g)].map((one) => one[2]!.replace(/\\(.)/g, '$1').replace(/\$?\{[^}]*\}/g, UNKNOWN));
-      if (this.apart(() => (list ? this.does(strings) : this.run(strings[0] ?? '')))) return true;
+      const list = /^\[([^\]]*)\]/.exec(rest) ?? (windows ? /^(?=['"`][\w./\\: -]+['"`]\s*,\s*\[)([^\]]*)\]/ : /^(?=['"`][\w./-]+['"`]\s*,\s*\[)([^\]]*)\]/).exec(rest);
+      const text = list ? list[1]! : (/^(?:[rfbuRFBU]{1,2})?('{3}|"{3}|['"`])(?:\\[^]|(?!\1)[^\\])*\1/.exec(rest)?.[0] ?? '');
+      // In Python's r'…' a backslash is just that.
+      const strings = [...text.matchAll(/([rfbuRFBU]{0,2})('{3}|"{3}|['"`])((?:\\[^]|(?!\2)[^\\])*)\2/g)]
+        .map(([, how, , said]) => (/r/i.test(how!) ? said! : said!.replace(windows ? /\\(["'`\\])/g : /\\(.)/g, '$1')).replace(/\$?\{[^}]*\}/g, UNKNOWN));
+      // Languages hand a whole command to the system's own shell.
+      if (this.apart(() => (list ? this.does(strings.map((one) => this.places.word(one))) : this.run(strings[0] ?? '', windows ? 'cmd' : 'sh')))) return true;
     }
     return false;
   }
@@ -523,7 +770,7 @@ class Shell {
         if (one.slice(0, value === 0 ? undefined : value).includes('O')) targets.push('.');
         if (value === 0) continue;
         const rest = one.slice(value + 1) || args[++i] || '';
-        if ('oDc'.includes(one[value]!)) targets.push(rest);
+        if ('oDc'.includes(one[value]!)) targets.push(this.orNowhere(rest));
       }
     }
     return this.touch(targets.filter((one) => one !== '-'));
@@ -603,12 +850,65 @@ function withNames(code: string): string {
   return read.replace(/\b(?:\w+\.)*join\(\s*TEMP\s*,[^()\n]*\)/g, 'TEMP');
 }
 
-/** The program behind a path, a version or another name, such as prettier for node_modules/.bin/prettier@3. */
-function nameOf(first: string): string {
-  const full = first.replace(/^(npm|jsr):|(?<=[^/])@[^/]*$/g, '');
-  const bare = basename(full);
-  for (const one of [full, bare]) if (Object.hasOwn(SAME, one)) return SAME[one]!;
-  return /^python[\d.]*$/.test(bare) ? 'python' : bare.toLowerCase();
+const PARAMETER = /^-([a-z]+)(?::([^]*))?$/i;
+/**
+ * The words behind a cmdlet: by the names of its parameters, of which the first letters are enough, and those that are left. `takes` are the
+ * parameters that work without their name, in order.
+ */
+function bind(args: string[], takes: string): { named: Map<string, string>; given: string[]; looks: boolean } {
+  const named = new Map<string, string>();
+  const given: string[] = [];
+  const order = takes.replaceAll('*', '').split(' ').filter(Boolean);
+  let looks = false;
+  for (let i = 0; i < args.length; i++) {
+    const [, option, value] = PARAMETER.exec(args[i]!) ?? [];
+    if (option === undefined) {
+      given.push(args[i]!);
+      continue;
+    }
+    const start = option.toLowerCase();
+    // Any path goes by these names too.
+    const full = order.find((one) => one.startsWith(start)) ?? (/^(lit|psp|lp$|pa(t|th)?$)/.test(start) ? (order[0] ?? 'path') : (SWITCHES.find((one) => start !== 'verb' && one.startsWith(start)) ?? start));
+    if (/^(wh\w*|wi)$/.test(start)) looks = value === undefined;
+    // A value that looks like a parameter is one, such as the next one behind a switch that isn't in the list.
+    else if (!SWITCHES.includes(full)) {
+      const one = value ?? (PARAMETER.test(args[i + 1] ?? '') ? '' : (args[++i] ?? ''));
+      // Only a table can name one twice, such as when a line further down changes it. Then it can be either.
+      named.set(full, named.has(full) ? `${named.get(full)}${LIST}${one}` : one);
+    }
+  }
+  for (const one of order) if (!named.has(one) && given.length > 0) named.set(one, given.shift()!);
+  return { named, given, looks };
+}
+
+/** Writes a command for Windows' old command prompt the way that PowerShell would, as far as that matters here. */
+function fromCmd(text: string): string {
+  const bare = text
+    .replace(/^[ \t]*(?:(?:::|rem\b|:\w).*|@+)/gim, '')
+    .replace(/\bif\s+(?:\/i\s+)?(?:not\s+)?(?:(?:exist|defined|errorlevel)\s+(?:"[^"]*"|\S+)|(?:"[^"]*"|[^\s"]+)\s*(?:==|\b(?:equ|neq|lss|leq|gtr|geq)\b)\s*(?:"[^"]*"|\S+))/gi, '')
+    .replace(/\bfor\s+(?:\/[a-z]\s+(?:(?:"[^"]*"|[^\s"%(/]\S*)\s+)?)*%%?\w\s+in\s*\([^)]*\)\s*do\b/gi, '')
+    .replace(/(^|[\n&|(]|\belse\b)[ \t]*@+/gi, '$1 ')
+    .replace(/%%?(\w)\b(?!%)/g, '$$_')
+    .replace(/%(\w+)%/g, '$${env:$1}')
+    .replace(/\bstart\s+(?:"[^"]*"\s+)?(?:\/\w+\s+)*/gi, '')
+    .replace(/\bcall\s+/gi, '');
+  // Only outside of quotes, where a > needs no space in front of it, options start with a slash, and ' and # are just signs.
+  const part = (one: string) =>
+    one
+      .replace(/\^([^])|(['#])/g, (_all, escaped?: string, sign?: string) => `\`${escaped ?? sign}`)
+      .replace(/(?<![\s>&`]|(?:^|[\s&|(])\d)>/g, ' >')
+      .replace(/\b(?:del|erase|rd|rmdir|copy|move|mklink|cd|chdir|dir)\b[^&|\n]*/gi, (all) => all.replace(/(?<=\s|\/\w)\/[a-z?][\w-]*(?::\S*)?/gi, ''));
+  // A program can stand in quotes there. PowerShell needs an & to run it.
+  // To Git Bash behind -c, ' is a quote after all.
+  const parts = bare.split(/("[^"\n]*"|(?<=\s-\w*c[ \t]+)'[^'\n]*')/);
+  const starts = (i: number) => /(?:^|[\n&|(]|\b(?:do|else))[ \t]*$/i.test(parts[i - 1]!) && (i === 1 || parts[i - 1] !== '');
+  return parts.map((one, i) => (i % 2 === 0 ? part(one) : starts(i) ? `& ${one}` : one)).join('');
+}
+
+/** Text that is known. What nobody can read is held. */
+function known(text: string | undefined): string {
+  if (text === undefined || text.includes(UNKNOWN)) throw new Error('Not known');
+  return text;
 }
 
 /** The entry for a program, or for the subcommand that its words start with, and what follows. */
@@ -647,7 +947,9 @@ function subcommandFirst(args: string[], values: string): string[] {
 /** The folders that a container shares with this computer: where they are in there, and here. */
 function mountsOf(options: string[]): [inside: string, here: string][] {
   const long = valuesOf(options, /^--mount$/).map((one) => [/(?:^|,)(?:source|src)=([^,]*)/.exec(one)?.[1], /(?:^|,)(?:target|dst|destination)=([^,]*)/.exec(one)?.[1]]);
-  return [...valuesOf(options, /^(-v|--volume)$/).map((one) => one.split(':')), ...long].flatMap(([here = '', inside]) => (inside && /^[.~/\0]/.test(here) ? [[inside, here]] : []));
+  // The place in the container comes behind a colon, but so does what follows the letter of a drive.
+  const short = valuesOf(options, /^(-v|--volume)$/).map((one) => one.split(/(?<!^[a-z]):/i));
+  return [...short, ...long].flatMap(([here = '', inside]) => (inside && /^([.~/\0]|[a-z]:)/i.test(here) ? [[inside, here]] : []));
 }
 
 /** The words that aren't options. `values` are the options that the next word belongs to. */

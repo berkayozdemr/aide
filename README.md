@@ -33,6 +33,19 @@ Hex speaks the same language, because Claude Code is asked to write its notes, l
 comments and the rest of the conversation stay in the language they are in anyway. When your computer is in English and you
 didn't pick a language, or when AIDE doesn't speak yours, Hex answers in the language of your prompts.
 
+## Windows
+
+AIDE runs on Windows 10 and 11 (64-bit, Intel or AMD). The build is a zip and has no installer. It isn't signed, so Windows
+holds it back at the first start:
+
+1. Right-click the zip and choose **Extract All**. Inside the zip, AIDE doesn't start.
+2. Put the folder `AIDE` where it can stay, and start `AIDE.exe` in it.
+3. When a blue window says "Windows protected your PC", choose **More info**, then **Run anyway**.
+4. Right-click AIDE in the taskbar and choose **Pin to taskbar**, so you find it again.
+
+Claude Code can run in PowerShell, in the old command prompt, in Git Bash or in the Claude desktop app, with or without Git
+for Windows. Claude Code inside WSL can't reach AIDE yet.
+
 ## Run it
 
 You need Node 22.12 or later.
@@ -47,9 +60,15 @@ You need Node 22.12 or later.
 | `npm test` | Builds, then runs the unit tests and drives the real app |
 | `npm run typecheck` | Checks the types |
 | `npm run package:mac` | Makes `dist/AIDE-mac-arm64.zip` for Apple Silicon Macs |
-| `npm run site` | Makes `dist/site`, the download page for ki-ide.com with that zip in it. Its source is in `site`, and [how to put it online](site-server/README.md) is in `site-server` |
+| `npm run package:win` | Makes `dist/AIDE-win-x64.zip` for Windows. It works on a Mac and on Linux too |
+| `npm run site` | Makes `dist/site`, the download page for ki-ide.com with the zip for the Mac in it. Its source is in `site`, and [how to put it online](site-server/README.md) is in `site-server` |
+
+GitHub runs the tests on Windows for each pull request, and builds the app there (`.github/workflows/windows.yml`), so nobody needs a
+Windows computer to work on AIDE.
 
 ## Shortcuts
+
+These are the keys on a Mac. On Windows and Linux, press Ctrl for ⌘ and ⌃, Shift for ⇧ and Alt for ⌥. The menu there shows them all.
 
 | Keys | Action |
 | --- | --- |
@@ -65,7 +84,7 @@ You need Node 22.12 or later.
 | ⌥⌘↵ | Fast-forward the whole request |
 | ⌘. | Stop the countdown and stay at this step |
 | ⌘W | Close tab |
-| ⇧⌘], ⇧⌘[ | Next tab, previous tab |
+| ⇧⌘], ⇧⌘[ | Next tab, previous tab. On Windows and Linux: Ctrl+Page Down, Ctrl+Page Up |
 | ⌘+, ⌘-, ⌘0 | Text size |
 | ⌥Z | Wrap long lines |
 
@@ -78,19 +97,25 @@ You need Node 22.12 or later.
 ### Following Claude Code
 
 **Connect Claude Code** adds [hooks](https://code.claude.com/docs/en/hooks) to `~/.claude/settings.json`. Each hook
-passes its event to AIDE over a private socket file, `~/.aide/claude.sock`, and prints AIDE's reply. When AIDE is closed,
-the hooks do nothing. **File > Disconnect Claude Code** takes them out again.
+passes its event to AIDE over a private socket file, `~/.aide/claude.sock`, and prints AIDE's reply. Windows has no such
+file that curl can use. There AIDE listens on a port that only this computer can reach, and `~/.aide/hook.cmd` finds its
+number and a secret, new at each start, in a small file next to it. When AIDE is closed, the hooks do nothing.
+**File > Disconnect Claude Code** takes them out again.
 
 | File in `src/main` | What it does |
 | --- | --- |
 | `claudeSettings.ts` | Adds and removes the hooks |
-| `hookServer.ts` | Listens on the socket |
+| `line.ts` | The line between Claude Code and AIDE: a socket, or a port on Windows |
+| `hookServer.ts` | Listens on it |
 | `follower.ts` | Turns events into steps, holds the ones that change files |
 | `transcript.ts` | Finds the note for a step in Claude Code's log of the conversation |
 | `guide.ts` | Writes what Claude Code is told about the reader, the small steps and the notes |
 | `lessons.ts` | Takes the lessons and warnings that come with a change |
 | `steps.ts` | Works out the file after an edit, and says what a command or another tool does |
 | `shell.ts`, `shellParser.ts` | Reads a shell command and says whether it can change files of the project |
+| `powerShellParser.ts` | Takes PowerShell apart, which Claude Code also uses on Windows. `shell.ts` judges it too |
+| `places.ts` | Knows that `C:\shop`, `/c/shop` and `c:/Shop` are the same folder on Windows |
+| `find.ts` | Finds `claude` and `git`, but never in the project itself |
 | `programs.ts` | The tables of programs that `shell.ts` knows |
 | `oneCopy.ts` | Lets a new copy of AIDE take over from the one that is open |
 | `ask.ts` | Sends a question to a copy of the conversation, which can only read files |
@@ -106,7 +131,7 @@ the hooks do nothing. **File > Disconnect Claude Code** takes them out again.
 - The countdown starts when the change is typed and Hex has finished talking, and stands still while the window can't be seen. Asking something, selecting lines or the pause button keep that one step until Next, and so does a warning. Scrolling leaves at least five seconds.
 - When a countdown or a fast-forward lets go, shell commands and files that can change how your tools run (`isGuarded` in `steps.ts`) are left to Claude Code's own permission check.
 - It works with Claude Code in a terminal and in the Claude desktop app. Questions also need the `claude` command, installed and signed in, because the desktop app keeps its own copy to itself.
-- Shell commands that can create, change, move, delete or undo files of the project are held too, and so are tools of MCP servers that write files. Next lets them go on to Claude Code's own permission check. Commands that only read, or that only write to a temporary folder, just run. When Claude Code runs in a folder above the project, commands that change the project are held as well. When `shell.ts` can't tell, it holds the command. To teach it a new one, add it to a table in `programs.ts` and to the examples in `test/shell.test.ts`. It doesn't see what a script of the project does, and it misses rare forms such as sed's `w` command. Claude Code's own permission check still applies to those.
+- Shell commands that can create, change, move, delete or undo files of the project are held too, and so are tools of MCP servers that write files. Next lets them go on to Claude Code's own permission check. Commands that only read, or that only write to a temporary folder, just run. When Claude Code runs in a folder above the project, commands that change the project are held as well. When `shell.ts` can't tell, it holds the command. To teach it a new one, add it to a table in `programs.ts` and to the examples in `test/shell.test.ts`, or in `test/windows.test.ts` for PowerShell. It doesn't see what a script of the project does, and it misses rare forms such as sed's `w` command. Claude Code's own permission check still applies to those.
 - AIDE asks before it closes a window or a project while a change waits there. If you leave anyway, Claude Code asks you about that change itself, also when it accepts edits by itself otherwise. The same goes for Ctrl+C in the terminal, and after a crash the hook tells Claude Code to ask.
 - AIDE renews its hooks in Claude Code's settings when it starts, if an older version put them there.
 - Only one copy of AIDE runs, because Claude Code reports to one. Another start of the same build brings the open one to the front, and a folder that is already open there gets no second window. A different build takes over, after a question if a change waits.
@@ -193,8 +218,8 @@ kind of file in the left panel has its own hue, listed in `src/renderer/src/file
 AIDE is under the [MIT license](LICENSE). You may use, change and share it, also in your own products, as long as the license text
 stays with it.
 
-The app is built with the work of others. Their license texts are in `AIDE.app/Contents/Resources/licenses`, and
-`scripts/licenses.mjs` puts them together. Only language grammars whose license fits go in, so Ada and Tcl files stay
-without colors, and nginx, Racket, V and GLSL files borrow the colors of a similar language.
+The app is built with the work of others. Their license texts are in `AIDE.app/Contents/Resources/licenses`, or in
+`resources/licenses` on Windows, and `scripts/licenses.mjs` puts them together. Only language grammars whose license fits go in,
+so Ada and Tcl files stay without colors, and nginx, Racket, V and GLSL files borrow the colors of a similar language.
 
 AIDE is an independent app. Claude Code is made by Anthropic, which has nothing to do with AIDE.

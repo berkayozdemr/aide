@@ -24,7 +24,7 @@ let cache: Settings | undefined;
 export function settings(): Settings {
   if (!cache) {
     try {
-      cache = { ...defaults, ...(JSON.parse(readFileSync(file(), 'utf8')) as Partial<Settings>) };
+      cache = { ...defaults, ...(JSON.parse(readFileSync(file(), 'utf8').replace(/^\uFEFF/, '')) as Partial<Settings>) };
       // Someone may have changed the file by hand.
       cache.language = readLanguage(cache.language);
     } catch {

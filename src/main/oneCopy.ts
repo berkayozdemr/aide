@@ -1,9 +1,10 @@
 import { request } from 'node:http';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { reach } from './line';
 
 /**
  * Claude Code reports to one copy of AIDE, so only one should run. A new copy says hello to the one that is open, over
- * the same socket. Electron has a lock for this, but it always keeps the old copy, and someone who starts a newer build
+ * the same line. Electron has a lock for this, but it always keeps the old copy, and someone who starts a newer build
  * wants that one.
  */
 
@@ -33,9 +34,15 @@ const START_MS = 5_000;
  * Whether this copy should run. If so, the other one is gone by now, unless it is too old to know about this. Two copies
  * that start at the same moment can't say hello yet, so `lock` lets only one of them go on.
  */
-export async function mayRun(path: string, hello: Hello, lock: () => boolean): Promise<boolean> {
+export async function mayRun(hello: Hello, lock: () => boolean): Promise<boolean> {
+  if (process.platform === 'win32') {
+    // Electron would wait long for a copy that hangs.
+    if ((await greet({}, '/there')).hangs) return true;
+    // This also lets the copy that is open bring its window to the front, which it can't do on its own.
+    lock();
+  }
   for (let locked: number | undefined; ; await sleep(100)) {
-    const { stays, leaves, hangs } = await greet(path, hello);
+    const { stays, leaves, hangs } = await greet(hello);
     if (stays) return false;
     // Electron would wait long for that copy before it tells about the lock.
     if (hangs) return true;
@@ -46,13 +53,15 @@ export async function mayRun(path: string, hello: Hello, lock: () => boolean): P
   }
 }
 
-function greet(path: string, hello: Hello): Promise<Welcome> {
+function greet(hello: Partial<Hello>, path = '/hello'): Promise<Welcome> {
+  const there = reach();
+  if (!there) return Promise.resolve({});
   return new Promise((done) => {
     const nobody = () => {
       clearTimeout(slow);
       done({});
     };
-    const call = request({ socketPath: path, path: '/hello', method: 'POST', headers: { 'content-type': 'application/json' } }, (response) => {
+    const call = request({ ...there, path, method: 'POST', headers: { ...there.headers, 'content-type': 'application/json' } }, (response) => {
       clearTimeout(slow);
       let text = '';
       response.setEncoding('utf8');

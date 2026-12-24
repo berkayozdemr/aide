@@ -214,7 +214,8 @@ export async function openFile(path: string, how: { preview?: boolean; target?: 
   const target = how.target ?? null;
   set({ cursor: path });
 
-  if (!get().tabs.some((tab) => tab.path === path)) {
+  // One that couldn't be read may be fine by now.
+  if (!get().tabs.some((tab) => tab.path === path) || /^(busy|forbidden|error)$/.test(get().files.get(path)?.kind ?? '')) {
     const content = await aide.read(path);
     // Someone may have clicked on to another file while this one was loading.
     if (mine !== generation || ticket !== latestOpen) return;

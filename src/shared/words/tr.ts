@@ -7,7 +7,7 @@ const lines = (from: number, to: number) => (from === to ? `${from}. satır` : `
 
 export const tr: Words = {
   number,
-  keyNames: { control: 'Ctrl', shift: 'Shift', alt: 'Alt' },
+  keyNames: { control: 'Ctrl', shift: 'Shift', alt: 'Alt', enter: 'Enter' },
   language: 'Dil',
 
   start: {
@@ -44,7 +44,8 @@ export const tr: Words = {
     cut: (shown, all) => `İlk ${shown} gösteriliyor (toplam ${all})`,
     binary: 'Bu bir metin dosyası değil, o yüzden burada okunacak bir şey yok.',
     missing: 'Dosya bulunamadı. Silinmiş ya da adı değiştirilmiş olabilir.',
-    forbidden: 'AIDE bu dosyayı okuyamıyor. macOS ya da dosyanın izinleri buna engel oluyor.',
+    forbidden: (system) => `AIDE bu dosyayı okuyamıyor. ${system} ya da dosyanın izinleri buna engel oluyor.`,
+    busy: 'Bu dosyayı şu anda başka bir program kullanıyor. AIDE bu yüzden okuyamıyor.',
     unreadable: 'Bu dosya okunamıyor.',
     readOnly: 'AIDE’de dosyalar yalnızca okunur. Değişiklikleri kod yazan yapay zekândan iste.',
     plainText: 'Düz metin',
@@ -279,13 +280,14 @@ export const tr: Words = {
 
   problem: {
     noCommand:
-      'Soru sormak için “claude” komutu gerekiyor, ama bu bilgisayarda kurulu değil. Claude masaüstü uygulamasıyla birlikte gelmez. code.claude.com adresinden kur, Terminal’de bir kez “claude” yazıp oturum aç, sonra yeniden sor.',
-    notSignedIn: 'Bu bilgisayarda “claude” komutuyla oturum açılmamış. Oturum açmak için Terminal’de bir kez “claude” çalıştır, sonra yeniden sor.',
+      'Soru sormak için “claude” komutu gerekiyor, ama bu bilgisayarda kurulu değil. Claude masaüstü uygulamasıyla birlikte gelmez. code.claude.com adresinden kur, bir terminalde “claude” yazıp oturum aç, sonra yeniden sor.',
+    notSignedIn: 'Bu bilgisayarda “claude” komutuyla oturum açılmamış. Oturum açmak için bir terminalde “claude” komutunu çalıştır, sonra yeniden sor.',
     noAnswer: (reason) => `Claude Code cevap veremedi. ${reason}`,
     noStart: (reason) => `AIDE, Claude Code’u başlatamadı. ${reason}`,
     noEnd: (reason) => `Claude Code cevap vermeden durdu. ${reason}`,
     settings: (reason, file) => `AIDE şu dosyayı değiştiremedi: ${file}. ${reason}`,
     settingsForbidden: (_reason, file) => `AIDE’nin şu dosyayı değiştirme izni yok: ${file}`,
     settingsNotJson: (_reason, file) => `AIDE şu dosyayı değiştirmedi, çünkü geçerli bir JSON değil: ${file}. Önce dosyayı düzelt, sonra yeniden dene.`,
+    homeElsewhere: (_reason, file) => `AIDE bağlanamıyor, çünkü kullanıcı klasörün başka bir bilgisayarda: ${file}`,
   },
 };

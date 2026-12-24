@@ -182,6 +182,7 @@ export class Follower {
     const id = event.tool_use_id ?? crypto.randomUUID();
     const helper = event.agent_id ?? '';
     const file = isEdit(tool) ? insideProject(this.root, editedFile(input)) : null;
+    const turn = this.turnOf(conversation);
 
     let step: Step;
     let preview: StepText | undefined;
@@ -194,7 +195,7 @@ export class Follower {
       if (deletes ? !preview.before : tool === 'Write' && current.exists && current.text === null) preview.hides = true;
       const { added, removed } = countChanges(preview.before, preview.after);
       step = { id, kind: 'edit', status: 'running', label: basename(file), note: '', path: file, created: !current.exists, added, removed };
-      if (!this.turnOf(conversation).forward && !deletes && added + removed > MOST_LINES_PER_STEP && !this.sentBack.has(`${conversation.promptId}:${file}`)) {
+      if (!turn.forward && !deletes && added + removed > MOST_LINES_PER_STEP && !this.sentBack.has(`${conversation.promptId}:${file}`)) {
         this.sentBack.add(`${conversation.promptId}:${file}`);
         conversation.asked.add(helper);
         step.status = 'sent-back';
@@ -223,10 +224,10 @@ export class Follower {
     // A command that comes with a lesson or a warning is worth a look, whatever it does. While the agent only plans, it can't change the project.
     const extras = conversation.extras.get(helper);
     const changes = step.kind === 'edit' || (step.kind === 'command' && (!!extras?.size || changesProject(tool, input, this.root, event.cwd)));
-    const { forward } = this.turnOf(conversation);
+    const { forward } = turn;
     const pauses = !forward && changes && event.permission_mode !== 'plan' && !gone.aborted;
-    // The project closed while the note was looked up, so nobody can press Next any more.
-    if (pauses && this.closed) return letClaudeCodeAsk();
+    // The project closed while the note was looked up, so nobody can press Next any more. Or the agent was stopped, and nobody waits.
+    if ((pauses && this.closed) || (!helper && turn.state !== 'working')) return letClaudeCodeAsk();
     if (step.kind === 'edit') {
       if (step.note) conversation.asked.delete(helper);
       else if (pauses && !conversation.asked.has(helper)) {
@@ -247,11 +248,7 @@ export class Follower {
     this.onWaiting(step);
     return new Promise((release) => {
       this.details.get(id)!.release = release;
-      gone.addEventListener('abort', () => {
-        this.release(step, {});
-        step.status = 'stopped';
-        this.onChange();
-      });
+      gone.addEventListener('abort', () => this.giveUp(step, {}));
     });
   }
 
@@ -268,8 +265,20 @@ export class Follower {
     if (!turn || turn.state !== 'working') return;
     turn.state = state;
     turn.closing = closing;
-    // A helper in the background may still be waiting for Next. That step stays.
-    for (const step of turn.steps) if (step.status === 'running') step.status = 'stopped';
+    for (const step of turn.steps) {
+      if (step.status === 'running') step.status = 'stopped';
+      // The agent itself doesn't wait any more, even if its line is still open, as it can be on Windows. A helper in the
+      // background may still be waiting for Next, so that step stays.
+      const details = this.details.get(step.id);
+      if (step.status === 'waiting' && details?.helper === '' && details.conversation === conversation) this.giveUp(step, letClaudeCodeAsk());
+    }
+    this.onChange();
+  }
+
+  /** Nobody waits for the reply to this step any more. */
+  private giveUp(step: Step, reply: Reply): void {
+    this.release(step, reply);
+    step.status = 'stopped';
     this.onChange();
   }
 

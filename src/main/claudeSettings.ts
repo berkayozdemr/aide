@@ -1,11 +1,10 @@
-import { mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { ASK, LINE_WENT_DEAD, SOCKET } from './line';
 
 /** Connects Claude Code to AIDE by adding hooks to the user's own Claude Code settings. */
 
-const SOCKET = '.aide/claude.sock';
-export const socketPath = () => join(homedir(), SOCKET);
 const settingsPath = () => join(process.env['CLAUDE_CONFIG_DIR'] ?? join(homedir(), '.claude'), 'settings.json');
 
 /**
@@ -14,14 +13,21 @@ const settingsPath = () => join(process.env['CLAUDE_CONFIG_DIR'] ?? join(homedir
  */
 const SEND = `s="$HOME/${SOCKET}"; [ -S "$s" ] && curl -q -s --noproxy '*' --unix-socket "$s" -H 'Content-Type: application/json' --data-binary @- http://aide/`;
 
-/** When AIDE stops in the middle of a step, without a word, Claude Code asks about it. These are curl's codes for a line that went dead. */
-const ASK = { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: 'AIDE stopped before anyone could look at this there.' } };
-const LINE_WENT_DEAD = '18|52|55|56';
-
 /** What older versions of AIDE put in the settings. */
 const OLDER: unknown[] = [`${SEND} || true`];
 
-const commandFor = (event: string) => (event === 'PreToolUse' ? `${SEND}; case $? in ${LINE_WENT_DEAD}) echo '${JSON.stringify(ASK)}';; esac` : `${SEND} || true`);
+const commandFor = (event: string) => (event === 'PreToolUse' ? `${SEND}; case $? in ${LINE_WENT_DEAD.join('|')}) echo '${JSON.stringify(ASK)}';; esac` : `${SEND} || true`);
+
+/**
+ * The same on Windows. With `args`, Claude Code starts the program itself, and not in Git Bash or PowerShell, whichever of
+ * them it has. That is also much quicker. With /v:on, !USERPROFILE! can hold spaces and signs such as "&", without quotes that
+ * would need quotes of their own here.
+ */
+const ON_WINDOWS = 'cd /d !USERPROFILE!\\.aide 2>nul && .\\hook.cmd';
+const hookFor = (event: string): Json =>
+  process.platform === 'win32'
+    ? { type: 'command', command: join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', 'cmd.exe'), args: ['/d', '/v:on', '/c', `${ON_WINDOWS} ${event} || exit 0`] }
+    : { type: 'command', command: commandFor(event) };
 
 /** Someone may take a long break in the middle of a step. */
 const LONGEST_PAUSE_SECONDS = 24 * 60 * 60;
@@ -40,7 +46,12 @@ const EVENTS = [
 
 type Json = Record<string, unknown>;
 const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value);
-const isOurs = (hook: unknown) => isObject(hook) && typeof hook['command'] === 'string' && hook['command'].includes(SOCKET);
+const says = (hook: unknown, ...parts: string[]) =>
+  isObject(hook) && [hook['command'], hook['args']].flat().some((text) => typeof text === 'string' && parts.every((part) => text.includes(part)));
+const isForWindows = (hook: unknown) => says(hook, '.aide', 'hook.cmd');
+/** Settings can also come along from a computer with another system. Those hooks do nothing here, or worse. */
+const isOurs = (hook: unknown) => says(hook, SOCKET) || isForWindows(hook);
+const worksHere = (hook: unknown) => (process.platform === 'win32' ? isForWindows(hook) : says(hook, SOCKET));
 
 /** Takes AIDE's hooks out and leaves everything else as it was. */
 export function withoutHooks(settings: Json): Json {
@@ -69,7 +80,7 @@ export function withHooks(settings: Json, waiting = 'Waiting for Next in AIDE'):
   for (const event of EVENTS) {
     const pause = event === 'PreToolUse' ? { timeout: LONGEST_PAUSE_SECONDS, statusMessage: waiting } : {};
     const before = Array.isArray(hooks[event]) ? hooks[event] : [];
-    hooks[event] = [...before, { hooks: [{ type: 'command', command: commandFor(event), ...pause }] }];
+    hooks[event] = [...before, { hooks: [{ ...hookFor(event), ...pause }] }];
   }
   return { ...clean, hooks };
 }
@@ -82,6 +93,8 @@ function readSettings(): { settings: Json; indent: string } {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { settings: {}, indent: '  ' };
     throw error;
   }
+  // Some editors on Windows put a mark in front that JSON doesn't know.
+  text = text.replace(/^\uFEFF/, '');
   const settings: unknown = text.trim() ? JSON.parse(text) : {};
   if (!isObject(settings)) throw new SyntaxError('Not an object');
   return { settings, indent: /^([ \t]+)"/m.exec(text)?.[1] ?? '  ' };
@@ -91,7 +104,7 @@ export function isConnected(): boolean {
   try {
     const { hooks } = readSettings().settings;
     if (!isObject(hooks) || !Array.isArray(hooks['PreToolUse'])) return false;
-    return hooks['PreToolUse'].some((group: unknown) => isObject(group) && Array.isArray(group['hooks']) && group['hooks'].some(isOurs));
+    return hooks['PreToolUse'].some((group: unknown) => isObject(group) && Array.isArray(group['hooks']) && group['hooks'].some(worksHere));
   } catch {
     return false;
   }
@@ -122,13 +135,17 @@ export function refreshHooks(waiting: string, saidBefore: string[]): void {
 }
 
 interface Problem {
-  is: 'settings' | 'settingsForbidden' | 'settingsNotJson';
+  is: 'settings' | 'settingsForbidden' | 'settingsNotJson' | 'homeElsewhere';
   file: string;
   reason: string;
 }
 
 /** Returns what went wrong, or null. */
-export const setConnected = (on: boolean, waiting?: string): Problem | null => change((settings) => (on ? withHooks(settings, waiting) : withoutHooks(settings)));
+export function setConnected(on: boolean, waiting?: string): Problem | null {
+  // Windows' command prompt can't work in a folder such as \\server\ada, and the hook runs in it.
+  if (on && process.platform === 'win32' && homedir().startsWith('\\\\')) return { is: 'homeElsewhere', file: homedir(), reason: '' };
+  return change((settings) => (on ? withHooks(settings, waiting) : withoutHooks(settings)));
+}
 
 /** A file that can't be understood is left alone. */
 function change(how: (settings: Json) => Json): Problem | null {
@@ -147,11 +164,26 @@ function change(how: (settings: Json) => Json): Problem | null {
     }
     const draft = `${file}.aide-${process.pid}`;
     writeFileSync(draft, JSON.stringify(changed, null, indent) + '\n', { mode });
-    renameSync(draft, file);
+    replace(draft, file);
     return null;
   } catch (error) {
     const { code, message } = error as NodeJS.ErrnoException;
     const is = error instanceof SyntaxError ? 'settingsNotJson' : code === 'EACCES' || code === 'EPERM' ? 'settingsForbidden' : 'settings';
     return { is, file: settingsPath(), reason: message };
+  }
+}
+
+/** Windows refuses this for as long as another program has the old file open, and Claude Code reads it now and then. */
+function replace(draft: string, file: string): void {
+  for (let tries = 1; ; tries++) {
+    try {
+      return renameSync(draft, file);
+    } catch (error) {
+      if (process.platform !== 'win32' || tries === 20) {
+        rmSync(draft, { force: true });
+        throw error;
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    }
   }
 }

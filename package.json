@@ -19,7 +19,8 @@
     "build": "electron-vite build",
     "typecheck": "tsc -p tsconfig.json",
     "test": "electron-vite build && vitest run",
-    "package:mac": "node scripts/package-mac.mjs",
+    "package:mac": "node scripts/package.mjs mac",
+    "package:win": "node scripts/package.mjs win",
     "site": "node scripts/site.mjs",
     "postinstall": "node node_modules/electron/install.js"
   },

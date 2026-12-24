@@ -11,12 +11,13 @@ export async function launch({ folder, guide = REVIEWER, language = 'en', profil
   const root = resolve(import.meta.dirname, '..');
   // A home folder of its own keeps this copy away from your Claude Code and from an AIDE that is already open.
   const args = [...(executable ? [] : [root]), ...(folder ? [folder] : []), `--user-data-dir=${profile}`, '--no-sandbox', '--use-mock-keychain'];
+  const home = env.HOME ?? profile;
   const settings = join(profile, 'settings.json');
-  const projects = folder && guide ? { projects: { [realpathSync(folder)]: { guide } } } : {};
+  const projects = folder && guide ? { projects: { [realpathSync.native(folder)]: { guide } } } : {};
   mkdirSync(profile, { recursive: true });
   if (!existsSync(settings)) writeFileSync(settings, JSON.stringify({ ...projects, ...(language ? { language } : {}) }));
   const started = performance.now();
-  const app = await _electron.launch({ args, cwd: root, env: { ...process.env, HOME: profile, ...env }, ...(executable ? { executablePath: executable } : {}) });
+  const app = await _electron.launch({ args, cwd: root, env: { ...process.env, HOME: home, USERPROFILE: home, ...env }, ...(executable ? { executablePath: executable } : {}) });
   const page = await app.firstWindow();
   const problems = [];
   page.on('console', (message) => ['error', 'warning'].includes(message.type()) && problems.push(message.text()));
@@ -25,7 +26,10 @@ export async function launch({ folder, guide = REVIEWER, language = 'en', profil
     // Nobody is there to answer when a script ends while a change waits.
     dialog.showMessageBox = async (_window, { buttons }) => ({ response: buttons.length - 1, checkboxChecked: false });
     nativeTheme.themeSource = dark ? 'dark' : 'light';
-    BrowserWindow.getAllWindows()[0].setContentSize(width, height);
+    const [window] = BrowserWindow.getAllWindows();
+    // Without this, Windows keeps it as small as the screen.
+    if (process.platform === 'win32') window.setMaximumSize(10_000, 10_000);
+    window.setContentSize(width, height);
   }, [dark, size]);
   await page.emulateMedia({ colorScheme: dark ? 'dark' : 'light' });
   const command = (name) =>

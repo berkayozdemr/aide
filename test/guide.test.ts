@@ -1,5 +1,5 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { Follower, FollowHub } from '../src/main/follower';
@@ -9,6 +9,7 @@ import { readLessons } from '../src/renderer/src/note';
 import { readingMs } from '../src/renderer/src/reading';
 import type { Step } from '../src/shared/follow';
 import { guideFor, isAdjusted, PRESETS, readGuide, type Guide, type PresetName } from '../src/shared/guide';
+import { makeBox, removeBox } from './box';
 
 const FOLDER = '/home/kim/.aide/notes';
 const guide = (name: PresetName, more: Partial<Guide> = {}): Guide => ({ ...guideFor(PRESETS.find((one) => one.name === name)!), ...more });
@@ -133,8 +134,8 @@ describe('lessons and warnings', () => {
 });
 
 describe('passing it on', () => {
-  const box = realpathSync(mkdtempSync(join(tmpdir(), 'aide-guide-')));
-  afterAll(() => rmSync(box, { recursive: true, force: true }));
+  const box = makeBox();
+  afterAll(() => removeBox(box));
   let calls = 0;
 
   /** Follows one conversation. Each project has its own guide, which a test can change. */

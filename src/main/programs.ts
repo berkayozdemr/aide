@@ -11,14 +11,15 @@ export const SAME: Record<string, string> = {
   ...Object.fromEntries('sed awk cp mv rm ln tar find xargs truncate split timeout touch mkdir chmod install dd'.split(' ').map((name) => [`g${name}`, name])),
   ...{ pip3: 'pip', mamba: 'conda', 'apt-get': 'apt', mawk: 'awk', nawk: 'awk', nodejs: 'node', fdfind: 'fd', bsdtar: 'tar', parallel: 'xargs', sg: 'ast-grep', ncu: 'npm-check-updates' },
   ...{ gradlew: 'gradle', podman: 'docker', 'podman-compose': 'docker-compose', 'ts-node-esm': 'ts-node', 'dotenv-cli': 'dotenv', 'cpy-cli': 'cpy', 'sequelize-cli': 'sequelize', 'grpc_tools.protoc': 'protoc' },
-  ...{ mvnw: 'mvn', py: 'python', django: 'django-admin', soffice: 'libreoffice' },
+  ...{ mvnw: 'mvn', pwsh: 'powershell', py: 'python', django: 'django-admin', soffice: 'libreoffice' },
   ...Object.fromEntries('dnf yum zypper snap port winget choco scoop'.split(' ').map((name) => [name, 'apt'])),
   ...{ '@angular/cli': 'ng', '@nestjs/cli': 'nest', '@changesets/cli': 'changeset', '@graphql-codegen/cli': 'graphql-codegen', '@tailwindcss/upgrade': 'tailwindcss-upgrade', '@astrojs/upgrade': 'astro-upgrade' },
 };
 
 /** Programs that only read or print, whatever else stands in the command. */
 export const READS = words(
-  'echo printf cat ls grep egrep fgrep rg ag ack head tail less more wc diff cmp comm jq test [ : true false which type whereis pwd date stat file du df ps kill sleep man tr cut uniq column basename dirname realpath readlink printenv uname whoami id hostname lsof nl od hexdump strings md5 md5sum shasum sha256sum cksum seq expr read return exit break continue shift set unset shopt alias hash ulimit umask wait jobs history open say ping dig host nslookup ssh',
+  // The last ones come with Windows.
+  'echo printf cat ls grep egrep fgrep rg ag ack head tail less more wc diff cmp comm jq test [ : true false which type whereis pwd date stat file du df ps kill sleep man tr cut uniq column basename dirname realpath readlink printenv uname whoami id hostname lsof nl od hexdump strings md5 md5sum shasum sha256sum cksum seq expr read return exit break continue shift set unset shopt alias hash ulimit umask wait jobs history open say ping dig host nslookup ssh dir where findstr tasklist taskkill clip cygpath ipconfig netstat systeminfo ver vol fc',
 );
 /** Programs from the tables below that only look with one of these words. */
 export const LOOKS: Record<string, RegExp> = {
@@ -46,8 +47,9 @@ export const LASTS = words('cd pushd popd eval source . builtin command time fun
 
 /** Programs that change the files they are given, and their options that take a value. */
 export const CHANGES: Record<string, string> = {
-  ...each('rm rmdir unlink trash trash-put trash-cli rimraf del del-cli rd ren mv rename mmv tee sponge dos2unix unix2dos mkfifo ed ex vi vim nvim nano emacs mogrify optipng jpegoptim pngquant venv virtualenv'),
+  ...each('rm rmdir unlink trash trash-put trash-cli rimraf del del-cli rd ren mv rename mmv mklink takeown tee sponge dos2unix unix2dos mkfifo ed ex vi vim nvim nano emacs mogrify optipng jpegoptim pngquant venv virtualenv'),
   ...{ shred: 'n s', truncate: 's r', touch: 't d r', mkdir: 'm', mkdirp: 'm mode' },
+  // Some also run these from another shell.
   ...each('remove-item move-item copy-item rename-item new-item set-content add-content clear-content out-file tee-object expand-archive compress-archive set-itemproperty'),
 };
 /** Programs that write to the last file they are given. */
@@ -81,6 +83,8 @@ export const WRAPS: Record<string, [values: string, skip?: number]> = {
   strace: ['o e p s'],
   unbuffer: [''],
   busybox: [''],
+  winpty: [''],
+  wsl: ['d distribution u user cd'],
   'xvfb-run': ['s n e'],
   'nix develop': [''],
   exec: ['a'],
@@ -183,6 +187,7 @@ export const TASKS: Record<string, string> = {
   nix: 'fmt flake:update flake:init flake:lock',
   asdf: 'local set',
   volta: 'pin',
+  nuget: 'install restore update add',
   mise: 'use unuse set settings:set',
   swift: 'package:init package:update package:resolve package:add-dependency package:add-target',
   dotnet: 'new add remove format restore sln:add ef:migrations tool:install',
@@ -404,7 +409,7 @@ export const INTERPRETERS: Record<string, [code: RegExp, values: string]> = {
   php: [/^-r$/, 'd'],
   osascript: [/^-e$/, 'l'],
 };
-export const SCRIPT_FILE = /\.(sh|bash|zsh|py|[cm]?[jt]s|rb|pl|php)$/;
+export const SCRIPT_FILE = /\.(sh|bash|zsh|ps1|py|[cm]?[jt]s|rb|pl|php)$/;
 
 /** What stands between the brackets of a call, with other calls in it. */
 const ARGUMENTS = String.raw`(?:[^()]|\((?:[^()]|\((?:[^()]|\([^()]{0,200}\)){0,200}\)){0,200}\)){0,300}?`;
@@ -453,3 +458,39 @@ export const RUNS_IN_CODE = /\b(system|popen|Popen|exec|execSync|execFile|execFi
 /** Languages in which exec runs a program. In the others it takes one of these modules, and exec, run and call often mean something else. */
 export const EXEC_BUILT_IN = words('ruby rb perl pl php osascript');
 export const RUNNING_MODULES = /subprocess|child_process|execa|shelljs|cross-spawn|tinyexec|\bzx\b|pexpect|\binvoke\b|\bBun\b|\bDeno\b/;
+
+const pairs = (list: string) => Object.fromEntries(list.split(' ').map((pair) => pair.split('=') as [string, string]));
+/** Short names in PowerShell, and the cmdlets that do the same as a program from the tables above. */
+export const ALIASES: Record<string, string> = pairs(
+  'gc=cat get-content=cat type=cat ls=ls get-childitem=ls gci=ls dir=ls get-location=pwd gl=pwd set-location=cd sl=cd chdir=cd push-location=pushd pop-location=popd echo=write-output write=write-output ' +
+    'sc=set-content ac=add-content clc=clear-content ri=remove-item rm=remove-item del=remove-item erase=remove-item rd=remove-item rmdir=remove-item ni=new-item md=new-item mkdir=new-item mi=move-item mv=move-item move=move-item ' +
+    'cpi=copy-item cp=copy-item copy=copy-item rni=rename-item ren=rename-item si=set-item cli=clear-item sp=set-itemproperty rp=remove-itemproperty clp=clear-itemproperty rnp=rename-itemproperty cpp=copy-itemproperty mp=move-itemproperty ' +
+    'tee=tee-object epcsv=export-csv epal=export-alias iwr=invoke-webrequest irm=invoke-restmethod iex=invoke-expression saps=start-process start=start-process where=where-object ?=where-object %=foreach-object foreach=foreach-object ' +
+    'sort=sort-object diff=compare-object compare=compare-object set=set-variable sv=set-variable r=invoke-history ft=format-table fl=format-list fw=format-wide fc=format-custom pwsh=powershell',
+);
+const same = (names: string, takes: string): Record<string, string> => Object.fromEntries(names.split(' ').map((name) => [name, takes]));
+/**
+ * Cmdlets and calls of .NET that write: what they take without a name, in that order, with a star at the paths that they change. Without any of
+ * these, a cmdlet whose first one has a star gets its paths from the | in front of it.
+ */
+export const CMDLETS: Record<string, string> = {
+  ...same('set-content add-content set-item', 'path* value'),
+  ...same('clear-content remove-item clear-item export-clixml export-alias start-transcript set-acl unblock-file new-modulemanifest new-item', 'path*'),
+  ...same('set-itemproperty new-itemproperty remove-itemproperty clear-itemproperty rename-itemproperty', 'path* name value'),
+  ...{ 'rename-item': 'path* newname', 'move-item': 'path* destination*', 'copy-item': 'path destination*', 'out-file': 'filepath* encoding', 'tee-object': 'filepath* variable', 'export-csv': 'path* delimiter' },
+  ...{ 'expand-archive': 'path destinationpath*', 'compress-archive': 'path destinationpath*', 'invoke-webrequest': 'uri outfile*', 'invoke-restmethod': 'uri outfile*', 'start-bitstransfer': 'source destination*' },
+  ...same(['writealltext', 'writealllines', 'writeallbytes', 'appendalltext', 'appendalllines', 'appendtext', 'createtext', 'create', 'delete', 'openwrite', 'open'].map((one) => `[io.file]::${one}`).join(' '), 'path*'),
+  ...same('[io.directory]::createdirectory [io.directory]::delete [io.streamwriter]::new [io.filestream]::new [io.compression.zipfile]::open [xml.xmlwriter]::create .save .saveas .delete .moveto .copyto', 'path*'),
+  ...same('[io.file]::move [io.directory]::move', 'path* destination*'),
+  // The first two can put it in the recycle bin.
+  ...same(['deletefile', 'deletedirectory', 'movefile', 'movedirectory', 'renamefile', 'renamedirectory', 'writealltext', 'writeallbytes'].map((one) => `[microsoft.visualbasic.fileio.filesystem]::${one}`).join(' '), 'path*'),
+  ...same('[io.file]::copy [io.compression.zipfile]::extracttodirectory [io.compression.zipfile]::createfromdirectory .downloadfile', 'path destination*'),
+  '[io.file]::replace': 'path* destination* backup*',
+};
+/** Calls that open a file, and the place of the word that says whether they only read it. */
+export const OPENS: Record<string, number> = { '[io.file]::open': 2, '[io.filestream]::new': 2, '[io.compression.zipfile]::open': 1 };
+/** Parameters of those that stand alone. Any other one takes a value. */
+// PowerShell itself refuses "rm -rf", but a server can also run it in Git Bash.
+export const SWITCHES = 'rf fr force recurse append nonewline passthru noclobber nooverwrite container asbytestream notypeinformation useculture update usebasicparsing resume skipcertificatecheck skiphttperrorcheck skipheadervalidation disablekeepalive usedefaultcredentials wait nonewwindow loaduserprofile parent leaf resolve verbose debug confirm'.split(' ');
+/** What a cmdlet's name starts with when it only looks, or when what it does lies outside of files. */
+export const LOOKING = /^(get|select|where|foreach|test|measure|format|out|write|read|convertto|convertfrom|convert|compare|resolve|split|join|sort|group|find|show|import|start|stop|wait|receive|invoke|enable|disable|trace|debug|clear|push|pop|enter|exit)-/;

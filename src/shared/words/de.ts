@@ -8,7 +8,7 @@ const lines = (from: number, to: number) => `Zeile ${from === to ? from : `${fro
 
 export const de: Words = {
   number,
-  keyNames: { control: 'Strg', shift: 'Umschalt', alt: 'Alt' },
+  keyNames: { control: 'Strg', shift: 'Umschalt', alt: 'Alt', enter: 'Enter' },
   language: 'Sprache',
 
   start: {
@@ -45,7 +45,8 @@ export const de: Words = {
     cut: (shown, all) => `Nur die ersten ${shown} von ${all}`,
     binary: 'Das ist keine Textdatei, hier gibt es also nichts zu lesen.',
     missing: 'Diese Datei gibt es nicht. Vielleicht wurde sie gelöscht oder umbenannt.',
-    forbidden: 'macOS oder die Zugriffsrechte der Datei erlauben AIDE nicht, sie zu lesen.',
+    forbidden: (system) => `${system} oder die Zugriffsrechte der Datei erlauben AIDE nicht, sie zu lesen.`,
+    busy: 'Ein anderes Programm benutzt diese Datei gerade. AIDE kann sie deshalb nicht lesen.',
     unreadable: 'Diese Datei lässt sich nicht lesen.',
     readOnly: 'AIDE ist zum Lesen da. Änderungen machst du mit deinem Coding-Agenten.',
     plainText: 'Nur-Text',
@@ -288,5 +289,6 @@ export const de: Words = {
     settings: (reason, file) => `AIDE konnte ${file} nicht ändern. ${reason}`,
     settingsForbidden: (_reason, file) => `AIDE darf ${file} nicht ändern.`,
     settingsNotJson: (_reason, file) => `AIDE hat ${file} nicht geändert, weil die Datei kein gültiges JSON enthält. Korrigiere sie und versuch es dann noch mal.`,
+    homeElsewhere: (_reason, file) => `AIDE kann sich nicht verbinden, weil dein Benutzerordner ${file} auf einem anderen Computer liegt.`,
   },
 };

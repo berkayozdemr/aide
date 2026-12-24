@@ -1,13 +1,13 @@
-import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ElectronApplication, Page } from 'playwright-core';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { launch } from '../scripts/drive.mjs';
 import type { Guide } from '../src/shared/guide';
+import { homeIn, hookIn, makeBox, removeBox, runHook, type Hook } from './box';
 
 /** Lets Hex talk someone through steps, mostly someone who is new to coding. Claude Code is a stand-in, see follow.test.ts. */
-const box = realpathSync(mkdtempSync('/tmp/aide-'));
+const box = makeBox();
 const project = join(box, 'site');
 const BEGINNER: Guide = { preset: 'beginner', detail: 'deep', checks: true, learning: '', knows: '', about: '' };
 
@@ -15,17 +15,12 @@ let app: ElectronApplication;
 let page: Page;
 let command: (name: string) => Promise<void>;
 let problems: string[];
-let hook = '';
+let hook: Hook;
 let calls = 0;
 
 function report(event: string, fields: object = {}) {
-  const child = spawn('sh', ['-c', hook], { env: { ...process.env, HOME: box } });
-  let output = '';
-  let settled = false;
-  child.stdout.on('data', (chunk) => (output += chunk));
-  child.stdin.end(JSON.stringify({ session_id: 'session-1', prompt_id: 'prompt-1', cwd: project, permission_mode: 'default', hook_event_name: event, ...fields }));
-  const reply = new Promise<any>((done) => child.on('close', () => ((settled = true), done(output ? JSON.parse(output).hookSpecificOutput : undefined))));
-  return { reply, waiting: () => !settled };
+  const { printed, waiting } = runHook(hook, box, { session_id: 'session-1', prompt_id: 'prompt-1', cwd: project, permission_mode: 'default', hook_event_name: event, ...fields });
+  return { reply: printed.then((output) => (output ? JSON.parse(output).hookSpecificOutput : undefined)) as Promise<any>, waiting };
 }
 const use = (tool_name: string, tool_input: object) => report('PreToolUse', { tool_name, tool_input, tool_use_id: `tool-${++calls}` });
 
@@ -69,16 +64,16 @@ const pick = async (title: string) => {
 
 beforeAll(async () => {
   mkdirSync(project);
-  ({ app, page, command, problems } = await launch({ folder: project, guide: BEGINNER, env: { HOME: box, SHELL: '/bin/sh' } }));
+  ({ app, page, command, problems } = await launch({ folder: project, guide: BEGINNER, env: homeIn(box) }));
   await page.getByRole('button', { name: 'Connect Claude Code' }).click();
   await page.locator('.cloud').getByText('Connected.').waitFor();
-  hook = JSON.parse(readFileSync(join(box, '.claude/settings.json'), 'utf8')).hooks.PreToolUse[0].hooks[0].command;
+  hook = hookIn(box);
 }, 30_000);
 beforeEach(() => report('UserPromptSubmit', { prompt: 'Make a website' }).reply);
 
 afterAll(async () => {
   await app?.close();
-  rmSync(box, { recursive: true, force: true });
+  removeBox(box);
 });
 
 it('says one thing at a time, and offers all of it to read again', async () => {

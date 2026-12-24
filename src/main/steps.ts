@@ -4,8 +4,8 @@ import { fileURLToPath } from 'node:url';
 import type { Doing, Step, StepText } from '@shared/follow';
 import type { Language } from '@shared/words';
 import { inLanguage, noteForm } from './guide';
-import { insideProject } from './paths';
-import { changesFiles, codeChangesFiles } from './shell';
+import { insideProject, isElsewhere } from './paths';
+import { changesFiles, codeChangesFiles, type ShellLanguage } from './shell';
 
 /** Turns what the agent is about to do into something a person can read. */
 
@@ -62,15 +62,22 @@ export function describeTool(tool: string, input: Input): Pick<Step, 'kind' | 'l
  */
 export function changesProject(tool: string, input: Input, root: string, cwd: string, near = false): boolean {
   const inside = insideProject(root, cwd);
-  const place = { root, cwd: inside === null ? cwd : join(root, inside), read: readScript, near };
-  if (!tool.startsWith('mcp__')) return changesFiles(text(input['command']), place);
+  const place = { root, cwd: inside === null ? cwd : join(root, inside), read: (path: string) => (isElsewhere(root, path) ? null : readScript(path)), near };
+  if (!tool.startsWith('mcp__')) return changesFiles(text(input['command']), place, tool === 'PowerShell' ? 'powershell' : 'sh');
   const from = near ? cwd : root;
   if (text(input['cwd'])) place.cwd = resolve(from, text(input['cwd']));
   return (
     pathsToChange(tool, input).some((path) => insideProject(root, resolve(from, path)) !== null || insideProject(resolve(from, path), root) !== null) ||
-    changesFiles(commandOf(input), place) ||
+    languagesOf(tool, input).some((language) => changesFiles(commandOf(input), place, language)) ||
     codeChangesFiles(codeOf(tool, input), place)
   );
+}
+
+/** The shell that a server runs a command in. On Windows it can be either, unless something says which. */
+function languagesOf(tool: string, input: Input): ShellLanguage[] {
+  const shell = `${tool} ${text(input['shell'])}`;
+  if (/powershell|pwsh/i.test(shell)) return ['powershell'];
+  return process.platform === 'win32' && !/bash|\bzsh\b/i.test(shell) ? ['sh', 'powershell'] : ['sh'];
 }
 
 const LARGEST_SCRIPT = 200_000;
@@ -123,11 +130,12 @@ function pathsToChange(tool: string, input: Input): string[] {
 
 function pathOfAddress(address: string): string {
   try {
-    return fileURLToPath(address);
+    if (!new URL(address).host) return fileURLToPath(address);
   } catch {
-    // Some servers don't write their addresses the way they should be.
-    return address.slice('file://'.length);
+    // See below.
   }
+  // Some servers don't write their addresses the way they should be.
+  return address.slice('file://'.length);
 }
 
 const writeOut = (input: Input) =>

@@ -1,14 +1,16 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
-import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { renewHooks, withHooks, withoutHooks } from '../src/main/claudeSettings';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
+import { isConnected, renewHooks, setConnected, withHooks, withoutHooks } from '../src/main/claudeSettings';
 import { Follower, FollowHub, inOrder } from '../src/main/follower';
 import { insideProject } from '../src/main/paths';
 import { changesProject, countChanges, describeTool, isGuarded, previewEdit } from '../src/main/steps';
 import { noteBefore } from '../src/main/transcript';
 import { describe as describeStep, headline, readNote } from '../src/renderer/src/note';
+import { makeBox, onWindows, removeBox } from './box';
 
 describe('Claude Code settings', () => {
   const mine = { model: 'opus', hooks: { Stop: [{ hooks: [{ type: 'command', command: 'say done' }] }], Setup: [] } };
@@ -41,9 +43,25 @@ describe('Claude Code settings', () => {
     adapted.hooks['PreToolUse']![0]!.hooks[0]!.command = 'case $PWD in */learn) ;; *) exit 0;; esac; [ -S "$HOME/.aide/claude.sock" ] && curl http://aide/';
     expect(renewHooks(adapted)).toEqual(adapted);
   });
-  it('lets Claude Code ask when the line goes dead, and only then', () => {
+  it('does not take the hooks of another system for its own', () => {
+    const [box, { platform }] = [makeBox(), process];
+    const on = (name: string) => Object.defineProperty(process, 'platform', { value: name });
+    vi.stubEnv('CLAUDE_CONFIG_DIR', box);
+    for (const [here, there] of [['win32', 'darwin'], ['darwin', 'win32']] as const) {
+      on(here);
+      expect(setConnected(true)).toBeNull();
+      expect(isConnected()).toBe(true);
+      on(there);
+      expect(isConnected()).toBe(false);
+    }
+    on(platform);
+    vi.unstubAllEnvs();
+    removeBox(box);
+  });
+  // On Windows this is up to a file that the line writes, see line.test.ts.
+  it.skipIf(onWindows)('lets Claude Code ask when the line goes dead, and only then', () => {
     const { hooks } = withHooks({}) as { hooks: Record<string, { hooks: { command: string }[] }[]> };
-    const home = mkdtempSync('/tmp/aide-');
+    const home = makeBox();
     mkdirSync(join(home, '.aide'));
     mkdirSync(join(home, 'bin'));
     const run = (event: string, code: number) => {
@@ -56,7 +74,7 @@ describe('Claude Code settings', () => {
     // Nobody listens there, or everything went well.
     for (const [event, code] of [['PreToolUse', 7], ['PreToolUse', 0], ['Stop', 52]] as const) expect(run(event, code)).toBe('');
     server.close();
-    rmSync(home, { recursive: true });
+    removeBox(home);
   });
 });
 
@@ -172,7 +190,7 @@ describe('what waits for Next', () => {
       ['linear__set_profile', { profile: 'ada', direction: 'up' }],
       ['ide__edit_file', { uri: 'file:///x/a%2Fb.ts' }],
       ['desktop-commander__start_process', { command: 'npm test' }],
-      ['serena__execute_shell_command', { command: 'rm -rf src', cwd: '/tmp/x' }],
+      ['serena__execute_shell_command', { command: 'rm -rf src', cwd: join(tmpdir(), 'x') }],
       ['dart__pub', { command: 'add', packages: ['http'] }],
       ['shell__run_command', { command: 'git', args: ['status'] }],
       ['db__run', { command: 5 }],
@@ -181,17 +199,17 @@ describe('what waits for Next', () => {
     ]);
   });
   it('knows whether an agent outside the project changes it', () => {
-    const root = '/work/shop/web';
+    const [shop, root] = [resolve('/work/shop'), resolve('/work/shop/web')];
     const all = (expected: boolean, cwd: string, commands: string[]) => expect(commands.filter((command) => changesProject('Bash', { command }, root, cwd, true) !== expected)).toEqual([]);
-    all(true, '/work/shop', ['rm -rf web/src/a.ts', 'git checkout .', 'npx prettier --write web/src', 'cd web && rm src/a.ts', 'npm install', 'rm -rf ../shop']);
-    all(false, '/work/shop', ['rm api/x.ts', 'npx prettier --write api', '(cd api && npm install)', 'npm test', 'rm -rf /tmp/x']);
-    all(true, '/work/shop/api', ['rm /work/shop/web/a.ts', 'cd .. && npm install']);
-    all(false, '/work/shop/api', ['rm x.ts', 'npm install', 'rm ~/x']);
-    expect(changesProject('Bash', { command: 'rm api/x.ts' }, root, '/work/shop')).toBe(true);
+    all(true, shop, ['rm -rf web/src/a.ts', 'git checkout .', 'npx prettier --write web/src', 'cd web && rm src/a.ts', 'npm install', 'rm -rf ../shop']);
+    all(false, shop, ['rm api/x.ts', 'npx prettier --write api', '(cd api && npm install)', 'npm test', 'rm -rf /tmp/x']);
+    all(true, join(shop, 'api'), [`rm "${root}/a.ts"`, 'cd .. && npm install']);
+    all(false, join(shop, 'api'), ['rm x.ts', 'npm install', 'rm ~/x']);
+    expect(changesProject('Bash', { command: 'rm api/x.ts' }, root, shop)).toBe(true);
     const write = (path: string, cwd: string) => changesProject('mcp__filesystem__write_file', { path }, root, cwd, true);
-    expect(write('/work/shop/web/a.ts', '/work/shop/api')).toBe(true);
-    expect(write('web/a.ts', '/work/shop')).toBe(true);
-    expect(write('a.ts', '/work/shop')).toBe(false);
+    expect(write(join(root, 'a.ts'), join(shop, 'api'))).toBe(true);
+    expect(write('web/a.ts', shop)).toBe(true);
+    expect(write('a.ts', shop)).toBe(false);
   });
 });
 
@@ -260,20 +278,32 @@ describe('describeTool', () => {
 
 describe('insideProject', () => {
   it('follows links, and accepts files that do not exist yet', () => {
-    const box = realpathSync(mkdtempSync('/tmp/aide-'));
+    const box = makeBox();
     mkdirSync(join(box, 'shop/src'), { recursive: true });
-    symlinkSync(join(box, 'shop'), join(box, 'link'));
+    symlinkSync(join(box, 'shop'), join(box, 'link'), 'junction');
     const root = join(box, 'shop');
     expect(insideProject(root, join(box, 'link/src/new/a.ts'))).toBe('src/new/a.ts');
     expect(insideProject(root, root)).toBe('');
     expect(insideProject(root, join(box, 'shop2/a.ts'))).toBeNull();
     expect(insideProject(root, join(root, '../x'))).toBeNull();
-    rmSync(box, { recursive: true });
+    removeBox(box);
+  });
+  it.runIf(onWindows)('knows other ways to write a path, and never calls another computer', () => {
+    const box = makeBox();
+    mkdirSync(join(box, 'shop/src'), { recursive: true });
+    const root = join(box, 'shop');
+    for (const path of [join(root, 'src/A.ts').replaceAll('\\', '/'), join(root.toUpperCase(), 'src/A.ts'), `\\\\?\\${root}\\src\\A.ts`]) expect(insideProject(root, path), path).toBe('src/A.ts');
+    const start = performance.now();
+    for (const path of ['\\\\nobody\\share\\a.ts', '//nobody/share/a.ts', '\\\\?\\UNC\\nobody\\share\\a.ts']) expect(insideProject(root, path), path).toBeNull();
+    // To find out that nobody is there takes Windows more than two seconds.
+    expect(performance.now() - start).toBeLessThan(100);
+    removeBox(box);
   });
 });
 
 describe('the project that a step belongs to', () => {
-  const [shop, web, api] = ['/Users/ada/shop', '/Users/ada/shop/web', '/Users/ada/shop/api'];
+  const shop = resolve('/Users/ada/shop');
+  const [web, api] = [join(shop, 'web'), join(shop, 'api')];
   /** Which projects have the step, when these are open. */
   const of = async (tool_name: string, tool_input: Record<string, unknown>, cwd: string, ...open: string[]) => {
     const followers = open.map((root) => new Follower(root, () => {}, () => {}));
@@ -283,13 +313,23 @@ describe('the project that a step belongs to', () => {
     return followers.filter((one) => one.waits).map((one) => one.root);
   };
   const run = (command: string, cwd: string, ...open: string[]) => of('Bash', { command }, cwd, ...open);
+  it('has it no more when the agent was stopped while AIDE still looked at it', async () => {
+    const follower = new Follower(shop, () => {}, () => {});
+    const hub = new FollowHub(() => [follower]);
+    const event = { session_id: 's', cwd: shop, tool_name: 'Write', tool_input: { file_path: join(shop, 'a.ts'), content: 'let a;' }, tool_use_id: 't' };
+    const { signal } = new AbortController();
+    const reply = hub.handle({ hook_event_name: 'PreToolUse', ...event }, signal);
+    await hub.handle({ hook_event_name: 'Interrupt', ...event }, signal);
+    expect(await reply).toMatchObject({ hookSpecificOutput: { permissionDecision: 'ask' } });
+    expect(follower.state.turns.map(({ state, steps }) => [state, steps])).toEqual([['stopped', []]]);
+  });
   it('is the one that the agent runs in', async () => {
     expect(await run('rm a.ts', web, shop, web)).toEqual([web]);
     expect(await run('rm ../api/a.ts', web, api, web)).toEqual([web]);
   });
   it('is the one that a command changes from outside', async () => {
     expect(await run('rm web/a.ts', shop, api, web)).toEqual([web]);
-    expect(await run(`rm ${web}/a.ts`, api, web)).toEqual([web]);
+    expect(await run(`rm "${web}/a.ts"`, api, web)).toEqual([web]);
     expect(await run('cd web && rm a.ts', shop, web)).toEqual([web]);
     expect(await run('git checkout .', shop, web)).toEqual([web]);
     expect(await of('mcp__files__write_file', { path: `${web}/a.ts`, content: 'a' }, shop, web)).toEqual([web]);

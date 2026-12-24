@@ -17,13 +17,22 @@
   --focus: light-dark(#1f4fbf, #8fb2ff);
   /* How everything slows down when it moves. Most things take 280ms. motion.ts uses the same numbers. */
   --smooth: cubic-bezier(0.32, 0.72, 0, 1);
-  --code: 'JetBrains Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
+  --code: 'JetBrains Mono Variable', ui-monospace, 'SF Mono', Menlo, 'Lucida Console', monospace;
   --top: 44px;
+  /* More room in a button for a key that has a name, such as Enter, and not the sign on a Mac. */
+  --keys: 30px;
   interpolate-size: allow-keywords;
 
   font: 13px/1.4 -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Inter', system-ui, sans-serif;
   color: var(--ink);
   background: var(--paper);
+}
+/* The longest words next to a key are Turkish ones. */
+:root:lang(tr) {
+  --keys: 55px;
+}
+:root[data-platform='darwin'] {
+  --keys: 0px;
 }
 
 * {
@@ -173,6 +182,10 @@ mark {
   height: var(--top);
   padding: 0 8px;
 }
+/* On a Mac, the buttons of the window are on the left. */
+:root:not([data-platform='darwin']) .sidebar-top {
+  justify-content: flex-start;
+}
 .sidebar-edge {
   position: absolute;
   top: 0;
@@ -219,23 +232,29 @@ mark {
 .scroller:focus-visible {
   outline: none;
 }
-.scroller::-webkit-scrollbar,
-.guide::-webkit-scrollbar,
-.picker ul::-webkit-scrollbar {
-  width: 10px;
+/* A Mac shows its own scrollbars only while someone scrolls. Elsewhere they are wide and always there, so all of them are ours. */
+:root[data-platform='darwin'] :is(.turns, .cloud-body, .line.now, .cloud-page) {
+  scrollbar-width: thin;
 }
-.scroller::-webkit-scrollbar-thumb,
-.guide::-webkit-scrollbar-thumb,
-.picker ul::-webkit-scrollbar-thumb {
+:is(.scroller, .guide, .picker ul)::-webkit-scrollbar,
+:root:not([data-platform='darwin']) ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+:is(.scroller, .guide, .picker ul)::-webkit-scrollbar-thumb,
+:root:not([data-platform='darwin']) ::-webkit-scrollbar-thumb {
   background: transparent;
   border: 3px solid transparent;
   border-radius: 5px;
   background-clip: padding-box;
 }
-.scroller:hover::-webkit-scrollbar-thumb,
-.guide:hover::-webkit-scrollbar-thumb,
-.picker ul:hover::-webkit-scrollbar-thumb {
+:is(.scroller, .guide, .picker ul):hover::-webkit-scrollbar-thumb,
+:root:not([data-platform='darwin']) :hover::-webkit-scrollbar-thumb {
   background-color: color-mix(in srgb, var(--ink) 22%, transparent);
+}
+/* Clear of the round corners. */
+:is(.cloud-body, .cloud-page)::-webkit-scrollbar-track {
+  margin-block: 8px;
 }
 .rows {
   position: relative;
@@ -916,7 +935,6 @@ input::placeholder {
   min-height: 0;
   overflow: hidden auto;
   padding: 4px 16px 16px;
-  scrollbar-width: thin;
 }
 .turn > h3,
 .turn > .prose,
@@ -1200,7 +1218,9 @@ input::placeholder {
 }
 /* Hex, the wizard. hex.png has his frames side by side, each 34 by 28 pixels, and Hex.tsx picks one with `--frame`. */
 .hex {
-  --pixel: 2px;
+  --size: 2px;
+  /* Where Windows makes everything 125% or 150% as large, only whole pixels of the screen keep him even. */
+  --pixel: round(down, var(--size) + 0.01px, 1px / var(--dpr));
   flex: none;
   display: block;
   width: calc(34 * var(--pixel));
@@ -1229,7 +1249,7 @@ input::placeholder {
 }
 /* A tall change needs the room over the cloud itself, so he stays inside. */
 .cloud[data-tight] > .hex {
-  --pixel: 1px;
+  --size: 1px;
   top: 2px;
 }
 .cloud[data-tight]:has(> .hex) {
@@ -1297,7 +1317,6 @@ input::placeholder {
   gap: 10px;
   overflow: hidden auto;
   padding: 8px 18px 4px;
-  scrollbar-width: thin;
   mask: linear-gradient(#000 calc(100% - var(--fade)), transparent);
   animation:
     appear 280ms,
@@ -1514,8 +1533,8 @@ input::placeholder {
 }
 /* Hex talks. He stands next to a bubble with what he says now, and the cloud itself comes after that. */
 .cloud[data-talk] {
-  --says: 3px;
-  width: min(450px, calc(100% - 32px));
+  --says: round(down, 3.01px, 1px / var(--dpr));
+  width: min(450px + var(--keys), 100% - 32px);
   min-height: calc(28 * var(--says));
   padding-left: calc(34 * var(--says) + 7px);
   background: none;
@@ -1524,7 +1543,7 @@ input::placeholder {
   pointer-events: none;
 }
 .cloud[data-talk] > .hex {
-  --pixel: var(--says);
+  --size: var(--says);
   top: 0;
   left: 0;
 }
@@ -1532,11 +1551,11 @@ input::placeholder {
   display: none;
 }
 .cloud[data-tight][data-talk] {
-  --says: 2px;
+  --says: round(down, 2.01px, 1px / var(--dpr));
 }
 /* His buttons have longer names in German. */
 .cloud[data-talk]:lang(de) {
-  width: min(535px, calc(100% - 32px));
+  width: min(535px + var(--keys), 100% - 32px);
 }
 .talk {
   position: relative;
@@ -1586,7 +1605,6 @@ input::placeholder {
 .line.now {
   visibility: visible;
   overflow: hidden auto;
-  scrollbar-width: thin;
   mask: linear-gradient(#000 calc(100% - var(--fade)), transparent);
   animation: more-below linear;
   animation-timeline: scroll(self);
@@ -1744,10 +1762,33 @@ input::placeholder {
     display: none;
   }
 }
+/* The same where keys have names. */
+@container (width < 512px) {
+  :root:not([data-platform='darwin']) .talk-foot > button kbd {
+    display: none;
+  }
+}
+@container (width < 537px) {
+  :root:not([data-platform='darwin']) .talk-foot > button kbd:lang(tr) {
+    display: none;
+  }
+}
+@container (width < 597px) {
+  :root:not([data-platform='darwin']) .talk-foot > button kbd:lang(de) {
+    display: none;
+  }
+}
+/* Even without the keys, not all German names fit in one row. */
+@container (width < 512px) {
+  .talk-foot:lang(de) {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}
 /* In a low window, what the step says needs the room more. */
 @container (height < 430px) {
   .cloud[data-talk] {
-    --says: 2px;
+    --says: round(down, 2.01px, 1px / var(--dpr));
     max-height: max(150px, 100% - 130px);
   }
   .line {
@@ -1757,7 +1798,7 @@ input::placeholder {
     font-size: 14px;
   }
   .cloud > .hex {
-    --pixel: 1px;
+    --size: 1px;
     top: 0;
   }
   .cloud:has(> .hex) {
@@ -1784,7 +1825,6 @@ input::placeholder {
 .cloud-page {
   min-height: 0;
   overflow: hidden auto;
-  scrollbar-width: thin;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -2182,11 +2222,11 @@ input::placeholder {
 }
 @media (max-height: 560px) {
   .welcome .welcome-body > .hex {
-    --pixel: 2px;
+    --size: 2px;
   }
 }
 .welcome .hex {
-  --pixel: 4px;
+  --size: 4px;
   /* His staff stands in line with the text. */
   margin: 0 0 14px -4px;
 }
@@ -2341,6 +2381,41 @@ input::placeholder {
   to {
     opacity: 0;
     scale: 0.97;
+  }
+}
+
+/* The contrast themes of Windows replace all backgrounds, and these say something only with theirs. */
+@media (forced-colors: active) {
+  .picker li[aria-selected='true'],
+  :is(.toggle, .icon-button)[aria-pressed='true'] {
+    forced-color-adjust: none;
+    color: HighlightText;
+    background: Highlight;
+  }
+  .picker li[aria-selected='true'] :is(mark, .pick-detail) {
+    color: inherit;
+    background: none;
+  }
+  .picker mark {
+    text-decoration: underline;
+  }
+  .menu button:is(:hover, :focus-visible) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .primary {
+    outline: 1px solid ButtonText;
+  }
+  .primary:focus-visible {
+    outline: 2px solid Highlight;
+  }
+  .tabs:has([data-active])::after,
+  .mark[data-status='waiting']::before {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+  .tree-marker {
+    outline: 1px solid Highlight;
   }
 }
 

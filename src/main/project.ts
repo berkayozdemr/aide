@@ -5,6 +5,7 @@ import { dirname, extname, join } from 'node:path';
 import type { ChangedPaths, Entry, FileContent, ProjectInfo } from '@shared/api';
 import { sortEntries } from '@shared/entries';
 import { decodeText } from './decode';
+import { findProgram } from './find';
 import { describeProject, resolveInside, toPosix } from './paths';
 
 export const IMAGE_TYPES: Record<string, string> = {
@@ -21,7 +22,8 @@ export const IMAGE_TYPES: Record<string, string> = {
 /** Files past this size show their first part only. */
 export const MAX_TEXT_BYTES = 20 * 1024 * 1024;
 
-const HIDDEN = new Set(['.git', '.DS_Store']);
+/** The last two are what Windows keeps about a folder. Its own file windows hide them too. */
+const HIDDEN = new Set(['.git', '.DS_Store', 'desktop.ini', 'Thumbs.db']);
 
 /** One open folder: lists it, reads from it and reports what changes in it. */
 export class Project {
@@ -90,6 +92,7 @@ export class Project {
       const { code, message } = error as NodeJS.ErrnoException;
       if (code === 'ENOENT' || code === 'ENOTDIR') return { kind: 'missing' };
       if (code === 'EACCES' || code === 'EPERM') return { kind: 'forbidden' };
+      if (code === 'EBUSY') return { kind: 'busy' };
       return { kind: 'error', message };
     }
   }
@@ -130,15 +133,20 @@ export class Project {
   }
 }
 
+let git: string | null = null;
+
 /** The names in `dir` that git ignores. Empty when the folder is not in a git repository. */
 function gitIgnored(dir: string, entries: Entry[]): Promise<Set<string>> {
   if (entries.length === 0 || !isInRepository(dir)) return Promise.resolve(new Set());
+  git ??= findProgram('git');
+  if (!git) return Promise.resolve(new Set());
+  const program = git;
   return new Promise((done) => {
     // The repository may be untrusted, so its config must not be able to start a program.
     const child = execFile(
-      'git',
+      program,
       ['-c', 'core.fsmonitor=false', 'check-ignore', '-z', '--stdin'],
-      { cwd: dir, maxBuffer: 64 * 1024 * 1024, timeout: 5000 },
+      { cwd: dir, maxBuffer: 64 * 1024 * 1024, timeout: 5000, windowsHide: true },
       (_error, stdout) => done(new Set(stdout.split('\0').filter(Boolean))),
     );
     child.stdin?.on('error', () => {});

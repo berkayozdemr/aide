@@ -3,20 +3,25 @@
 // computer here. Your settings stay as they are, except that Claude Code may say in that language that it waits for AIDE.
 // Usage: npm run build && node scripts/real-run.mjs ["a prompt"]
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { withHooks } from '../src/main/claudeSettings.ts';
+import { runnerImport } from 'vite';
+import { makeBox } from '../test/box.ts';
 import { launch } from './drive.mjs';
 
+const load = async (name) => (await runnerImport(join(import.meta.dirname, '../src/main', name))).module;
+const { withHooks } = await load('claudeSettings.ts');
+const { findProgram } = await load('find.ts');
+
 const prompt = process.argv[2] ?? 'Add discount codes to the cart: a code takes a percentage off and can expire. Add a small checkout summary that uses it.';
-try {
-  console.log(`Claude Code ${execFileSync('claude', ['--version'], { encoding: 'utf8' }).trim()}`);
-} catch {
+const program = findProgram('claude');
+if (!program) {
   console.error('This needs the "claude" command, and it is not on your PATH.');
   process.exit(1);
 }
-const box = realpathSync(mkdtempSync('/tmp/aide-real-'));
+console.log(`Claude Code ${execFileSync(program, ['--version'], { encoding: 'utf8' }).trim()}`);
+const box = makeBox();
 const project = join(box, 'shop');
 mkdirSync(join(project, 'src'), { recursive: true });
 writeFileSync(join(project, 'package.json'), '{ "name": "shop", "type": "module" }\n');
@@ -34,7 +39,7 @@ const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 const started = Date.now();
 const seconds = () => ((Date.now() - started) / 1000).toFixed(0).padStart(4);
 
-const claude = spawn('claude', ['--print', '--settings', JSON.stringify(withHooks({})), prompt], { cwd: project, stdio: ['ignore', 'inherit', 'inherit'] });
+const claude = spawn(program, ['--print', '--settings', JSON.stringify(withHooks({})), prompt], { cwd: project, stdio: ['ignore', 'inherit', 'inherit'] });
 let running = true;
 const ended = new Promise((done) => claude.on('close', done)).finally(() => (running = false));
 const limit = setTimeout(() => claude.kill(), 8 * 60_000);
@@ -66,8 +71,11 @@ while (running) {
     console.log(`${seconds()}s  question answered in ${((Date.now() - before) / 1000).toFixed(1)}s: ${await page.locator('.question').innerText()}`);
     await page.screenshot({ path: join(box, 'question.png') });
   }
-  await command('next-step');
-  while (running && (await waitingStep())?.id === waiting.id) await pause(100);
+  // One press can also scroll on to a part that wasn't on screen yet.
+  while (running && (await waitingStep())?.id === waiting.id) {
+    await command('next-step');
+    await pause(700);
+  }
 }
 await ended;
 clearTimeout(limit);

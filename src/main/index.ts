@@ -1,4 +1,4 @@
-import { statSync } from 'node:fs';
+import { realpathSync, statSync } from 'node:fs';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { extname, join, resolve } from 'node:path';
@@ -11,6 +11,7 @@ import {
   Menu,
   nativeTheme,
   protocol,
+  screen,
   shell,
   type IpcMainEvent,
   type IpcMainInvokeEvent,
@@ -19,7 +20,7 @@ import type { ProjectInfo, ProjectSettings, SearchOptions } from '@shared/api';
 import type { Question } from '@shared/follow';
 import { ALL_LANGUAGES, readLanguage, spoken, words, wordsIn, type Language } from '@shared/words';
 import { Asker, writePrompt } from './ask';
-import { isConnected, refreshHooks, setConnected, socketPath } from './claudeSettings';
+import { isConnected, refreshHooks, setConnected } from './claudeSettings';
 import { Follower, FollowHub } from './follower';
 import { listenForHooks } from './hookServer';
 import { chooseLanguage, languageOfNotes, speakChosen } from './language';
@@ -59,10 +60,21 @@ protocol.registerSchemesAsPrivileged([
   { scheme: 'aide-file', privileges: { standard: true, secure: true } },
 ]);
 
+// The window shows nothing from the internet. Outside a Mac, Chromium would still get a dictionary from Google at the first start.
+if (!DEV_URL) app.commandLine.appendSwitch('host-resolver-rules', 'MAP * ~NOTFOUND');
+
 /** Another build can be put where the last one was. Inside a package, Electron makes up when files changed, so this asks about the package itself. */
 const packedAt = () => (createRequire(import.meta.url)('original-fs') as typeof import('node:fs')).statSync(app.getAppPath()).mtimeMs;
+/** The path that started it can be written in many ways on Windows, such as with other capitals. */
+function programPath(): string {
+  try {
+    return realpathSync.native(process.execPath);
+  } catch {
+    return process.execPath;
+  }
+}
 /** A build in development is always a new one. */
-const BUILD = app.isPackaged ? `${packedAt()} ${process.execPath}` : `${DEV_URL ? process.pid : statSync(import.meta.filename).mtimeMs} ${import.meta.filename}`;
+const BUILD = app.isPackaged ? `${packedAt()} ${programPath()}` : `${DEV_URL ? process.pid : statSync(import.meta.filename).mtimeMs} ${import.meta.filename}`;
 
 /** What each window has open, by its web contents id. */
 const sessions = new Map<number, { project: Project; searcher: Searcher; follower: Follower; asker: Asker }>();
@@ -90,6 +102,8 @@ const waitsIn = (window: BrowserWindow) => !window.isDestroyed() && !!sessions.g
 const questions = new Map<BrowserWindow, Promise<boolean>>();
 /** Everyone was asked, so windows close without another word. */
 let leaving = false;
+/** Stops listening to Claude Code. */
+let hangUp: (() => void) | undefined;
 
 /** Whether a window can let go of its project. Asks when a change there still waits for Next. */
 async function mayLeave(window: BrowserWindow, reason = ''): Promise<boolean> {
@@ -111,6 +125,8 @@ async function askToLeave(window: BrowserWindow, reason: string): Promise<boolea
     buttons: [words().dialog.stay, words().dialog.leave],
     defaultId: 0,
     cancelId: 0,
+    // Two buttons on Windows too, and not two large links.
+    noLink: true,
   });
   return Promise.race([answer.then(({ response }) => response === 1), closed]);
 }
@@ -135,14 +151,14 @@ function bringUp(window: BrowserWindow): void {
 const windowWith = (root: string) =>
   BrowserWindow.getAllWindows().find((window) => !window.isDestroyed() && root === (sessions.get(window.webContents.id)?.project.root ?? queued.get(window.webContents.id)));
 
+/** Some virtual drives on Windows can't tell where a path really leads. */
+const realFolder = (path: string) => realpath(path).catch(() => resolve(path));
+
 async function openProject(window: BrowserWindow, path: string): Promise<ProjectInfo | null> {
-  let root: string;
-  try {
-    root = await realpath(path);
-    if (!(await stat(root)).isDirectory()) return null;
-  } catch {
-    return null;
-  }
+  // Something dropped here can come from another program and not be a file at all.
+  if (!path) return null;
+  const root = await realFolder(path);
+  if (!(await stat(root).catch(() => null))?.isDirectory()) return null;
   const contents = window.webContents;
   const open = sessions.get(contents.id);
   if (open?.project.root === root) return open.project.info;
@@ -159,7 +175,11 @@ async function openProject(window: BrowserWindow, path: string): Promise<Project
   const project = new Project(`p${nextProjectId++}`, root, (paths) => send('changed', paths));
   const follower = new Follower(
     root,
-    () => send('follow', follower.state),
+    () => {
+      send('follow', follower.state);
+      // Windows keeps the button in the taskbar lit until someone comes.
+      if (!follower.waits && !window.isDestroyed()) window.flashFrame(false);
+    },
     ({ check }) => {
       // Bounces the dock icon once, for someone who is looking at another app. With a countdown only a warning needs them.
       if (!window.isDestroyed() && !window.isFocused() && (check || !projectSettings(root).countdown)) window.flashFrame(true);
@@ -182,16 +202,31 @@ async function openProject(window: BrowserWindow, path: string): Promise<Project
   return project.info;
 }
 
-const listRecents = () =>
-  settings()
-    .recents.filter((root) => {
-      try {
-        return statSync(root).isDirectory();
-      } catch {
-        return false;
-      }
-    })
-    .map((root) => describeProject(root));
+/**
+ * A folder on a computer that is out of reach can take very long to say so. It stays in the list. They are looked up one after
+ * another, because Node only looks up four things at a time, and a project that is there shouldn't have to wait.
+ */
+const RECENTS_MS = 1_000;
+const there = new Map<string, boolean>();
+let lookingUp: Promise<void> | undefined;
+async function lookUpRecents(): Promise<void> {
+  for (const root of settings().recents) there.set(root, await stat(root).then((info) => info.isDirectory(), () => false));
+}
+async function listRecents(): Promise<ProjectInfo[]> {
+  lookingUp ??= lookUpRecents().finally(() => (lookingUp = undefined));
+  await Promise.race([lookingUp, new Promise((done) => setTimeout(done, RECENTS_MS))]);
+  return settings().recents.filter((root) => there.get(root) ?? true).map((root) => describeProject(root));
+}
+
+/** Where the last window was, unless nobody could take hold of it there, because a screen is gone. */
+function lastPlace(): { x?: number; y?: number } {
+  const { bounds } = settings();
+  if (!bounds) return {};
+  const { workArea } = screen.getDisplayMatching(bounds);
+  const across = Math.min(bounds.x + bounds.width, workArea.x + workArea.width) - Math.max(bounds.x, workArea.x);
+  const down = bounds.y - workArea.y;
+  return across > 100 && down > -10 && down < workArea.height - 100 ? { x: bounds.x, y: bounds.y } : {};
+}
 
 function createWindow(folder?: string): void {
   const others = BrowserWindow.getAllWindows().length;
@@ -199,14 +234,15 @@ function createWindow(folder?: string): void {
   const window = new BrowserWindow({
     width: saved?.width ?? 1280,
     height: saved?.height ?? 820,
-    ...(saved && others === 0 ? { x: saved.x, y: saved.y } : {}),
+    ...(others === 0 ? lastPlace() : {}),
     minWidth: 640,
     minHeight: 400,
     show: false,
     title: 'AIDE',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     trafficLightPosition: { x: 14, y: 14 },
-    autoHideMenuBar: true,
+    // Nobody on Windows would think of pressing Alt to see it.
+    autoHideMenuBar: process.platform !== 'win32',
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#17191c' : '#ffffff',
     webPreferences: {
       preload: join(import.meta.dirname, '../preload/index.cjs'),
@@ -239,6 +275,11 @@ function createWindow(folder?: string): void {
     });
   });
   window.on('closed', () => closeSession(id));
+  // Nothing else comes when Windows shuts down.
+  window.on('session-end', () => {
+    saveSettings({ bounds: window.getNormalBounds() });
+    hangUp?.();
+  });
 
   // The window only ever shows our own page. Links found in code open in the browser.
   contents.setWindowOpenHandler(({ url }) => {
@@ -247,8 +288,13 @@ function createWindow(folder?: string): void {
   });
   contents.on('will-navigate', (event) => event.preventDefault());
   // Holding the shortcut for Next down sends it over and over. Only a press of its own may let a change go.
-  contents.on('before-input-event', (event, { isAutoRepeat, key, meta, control }) => {
+  contents.on('before-input-event', (event, { type, isAutoRepeat, key, meta, control, alt }) => {
     if (isAutoRepeat && key === 'Enter' && (meta || control)) event.preventDefault();
+    // Outside a Mac, the menu only finds these two signs where an American keyboard has them.
+    const size = process.platform !== 'darwin' && type === 'keyDown' && control && !alt && ({ '+': 'text-larger', '=': 'text-larger', '-': 'text-smaller' } as const)[key];
+    if (!size) return;
+    event.preventDefault();
+    contents.send('command', size);
   });
   contents.on('context-menu', (_event, params) => {
     if (params.selectionText.trim() || params.isEditable) {
@@ -303,7 +349,9 @@ function registerIpc(): void {
     const { filePaths } = await dialog.showOpenDialog(window, {
       properties: ['openDirectory'],
       buttonLabel: words().dialog.open,
+      // A Mac shows the one and Windows the other.
       message: words().dialog.chooseFolder,
+      title: words().dialog.chooseFolder,
     });
     return filePaths[0] ? openProject(window, filePaths[0]) : null;
   });
@@ -346,7 +394,7 @@ function registerIpc(): void {
   });
   ipcMain.on('cancel-question', (event, id: number) => sessions.get(event.sender.id)?.asker.cancel(id));
   ipcMain.on('close-window', (event) => windowOf(event).close());
-  ipcMain.on('show-menu', (event, path: string, dir: boolean) => {
+  ipcMain.on('show-menu', (event, path: string, dir: boolean, place?: { x: number; y: number }) => {
     const absolute = resolveInside(sessionOf(event).project.root, path);
     Menu.buildFromTemplate([
       {
@@ -356,7 +404,7 @@ function registerIpc(): void {
       { type: 'separator' },
       { label: words().menu.copyPath, click: () => clipboard.writeText(absolute) },
       { label: words().menu.copyRelativePath, click: () => clipboard.writeText(path) },
-    ]).popup({ window: windowOf(event) });
+    ]).popup({ window: windowOf(event), ...(place && { x: Math.round(place.x), y: Math.round(place.y) }) });
   });
 }
 
@@ -402,7 +450,7 @@ app.on('open-file', (event, path) => {
 });
 
 async function showFolder(path: string): Promise<void> {
-  const root = await realpath(path).catch(() => path);
+  const root = await realFolder(path);
   const window = windowWith(root);
   if (window) bringUp(window);
   else createWindow(root);
@@ -437,7 +485,7 @@ void app.whenReady().then(async () => {
     .map((argument) => resolve(argument))
     .filter(isFolder);
   // The other copy saves its settings when it closes, so this comes before they are read.
-  if (!(await mayRun(socketPath(), { build: BUILD, folders: [...early, ...requested] }, () => app.requestSingleInstanceLock()))) return app.quit();
+  if (!(await mayRun({ build: BUILD, folders: [...early, ...requested] }, () => app.requestSingleInstanceLock()))) return app.quit();
   // Ctrl+C in the terminal that started it gets the same question as closing a window. Electron sets its own answer to these until it is ready.
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => app.quit());
 
@@ -449,7 +497,8 @@ void app.whenReady().then(async () => {
   const hub = new FollowHub(() => [...sessions.values()].map(({ follower }) => follower));
   void removeAllExtras();
   renewClaudeCode();
-  app.on('will-quit', listenForHooks(socketPath(), (event, gone) => hub.handle(event, gone), welcome));
+  hangUp = listenForHooks((event, gone) => hub.handle(event, gone), welcome);
+  app.on('will-quit', hangUp);
 
   const folders = [...early, ...requested];
   started = true;

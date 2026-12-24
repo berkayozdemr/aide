@@ -28,7 +28,7 @@ let options = { fontSize: 13, wrap: false };
 
 /** How any code on screen looks and behaves, whether it is a file or a step. */
 export const readerOptions = {
-  fontFamily: `${FONT}, ui-monospace, "SF Mono", Menlo, monospace`,
+  fontFamily: `${FONT}, ui-monospace, "SF Mono", Menlo, "Lucida Console", monospace`,
   fontLigatures: false,
   readOnly: true,
   automaticLayout: true,
@@ -47,8 +47,10 @@ export const readerOptions = {
   overviewRulerBorder: false,
   hideCursorInOverviewRuler: true,
   fixedOverflowWidgets: true,
+  // Otherwise it takes a theme of its own as soon as Windows changes to one with more contrast, and doesn't find the way back.
+  autoDetectHighContrast: false,
   scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10, useShadows: false },
-} satisfies monaco.editor.IEditorConstructionOptions;
+} satisfies monaco.editor.IStandaloneEditorConstructionOptions;
 
 export const viewOptions = (): monaco.editor.IEditorOptions => ({
   fontSize: options.fontSize,
@@ -85,9 +87,14 @@ export function setViewOptions(next: typeof options): void {
   editor?.updateOptions(viewOptions());
 }
 
+/** Lines end the same way everywhere here, whatever a file does. Otherwise all of it looks new when only that changes. */
+const evenLines = (text: string) => text.replace(/\r\n?/g, '\n');
+
 export function createText(text: string, path: string, uri?: monaco.Uri): monaco.editor.ITextModel {
   const language = languageOf(path);
-  const model = monaco.editor.createModel(text, isLoaded(language) ? language : 'plaintext', uri);
+  const model = monaco.editor.createModel(evenLines(text), isLoaded(language) ? language : 'plaintext', uri);
+  // Without a line end to go by, it takes the one of the system.
+  model.setEOL(monaco.editor.EndOfLineSequence.LF);
   model.updateOptions({ bracketColorizationOptions: { enabled: false, independentColorPoolPerBracketType: false } });
   // Text appears at once; colors follow when the grammar is ready.
   if (!isLoaded(language)) {
@@ -102,7 +109,8 @@ export function createText(text: string, path: string, uri?: monaco.Uri): monaco
  * Loads text into a tab, or updates it in place so the scroll position and folds survive. Types the change when someone is
  * watching. Returns the line count.
  */
-export function putDocument(path: string, text: string, watched = false): number {
+export function putDocument(path: string, raw: string, watched = false): number {
+  const text = evenLines(raw);
   const model = models.get(path);
   if (!model) {
     const created = createText(text, path, monaco.Uri.from({ scheme: 'project', path: `/${path}` }));
