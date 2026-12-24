@@ -56,7 +56,8 @@ for (const { words, path } of PAGES) {
     `<a href="${up}${other || (up ? '' : './')}" hreflang="${lang}" lang="${lang}" aria-label="${name}"${other === path ? ' aria-current="page"' : ''}>${lang.toUpperCase()}</a>`).join('');
   // It stands in a script element, which a "<" could close.
   const demoWords = JSON.stringify(words.demo).replaceAll('<', '\\u003c');
-  const all = { ...words, ...facts, root: up, here: address(path), alternates, languages, demoWords };
+  const detect = path ? '' : `\n    <script src="language.js" data-languages="${PAGES.map(({ words: { lang } }) => lang).join(' ')}"></script>`;
+  const all = { ...words, ...facts, detect, root: up, here: address(path), alternates, languages, demoWords };
   const fill = (text) =>
     text.replace(/{{([\w.]+)}}/g, (_, name) => {
       const value = name.split('.').reduce((from, part) => from?.[part], all);

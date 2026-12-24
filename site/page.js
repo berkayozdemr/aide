@@ -204,6 +204,16 @@
   makeRoom();
   begin();
 
+  /* A language that someone picks here stays, whatever the system says. See language.js. */
+  for (const link of document.querySelectorAll('.languages a'))
+    link.addEventListener('click', () => {
+      try {
+        localStorage.setItem('language', link.lang);
+      } catch {
+        // Then it holds for this visit only.
+      }
+    });
+
   /* Someone who comes from a phone can't use the download there. */
   const isMac = /Mac/.test(navigator.platform) && navigator.maxTouchPoints < 2;
   if (!isMac) for (const note of document.querySelectorAll('.elsewhere')) note.hidden = false;
