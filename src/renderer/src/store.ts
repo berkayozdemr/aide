@@ -13,6 +13,7 @@ export type FileInfo =
   | { kind: 'binary'; size: number }
   | { kind: 'missing' }
   | { kind: 'forbidden' }
+  | { kind: 'busy' }
   | { kind: 'error'; message: string };
 
 export interface Tab {

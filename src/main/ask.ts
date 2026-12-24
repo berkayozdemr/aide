@@ -1,11 +1,11 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
-import { accessSync, constants } from 'node:fs';
 import { homedir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Answer, Question, Step, StepText } from '@shared/follow';
 import type { Guide } from '@shared/guide';
 import { labelOf, wordsIn, type Language, type Trouble } from '@shared/words';
+import { findProgram } from './find';
 import { howToAnswer } from './guide';
 
 /** Sends a reader's question to a copy of the Claude Code conversation. The original never sees it. */
@@ -13,8 +13,9 @@ import { howToAnswer } from './guide';
 type Environment = NodeJS.ProcessEnv;
 let environment: Promise<Environment> | undefined;
 
-/** An app opened from the Dock doesn't get the PATH that a terminal has, so ask the person's own shell for it. */
+/** An app opened from the Dock doesn't get the PATH that a terminal has, so ask the person's own shell for it. On Windows it does. */
 function shellEnvironment(): Promise<Environment> {
+  if (process.platform === 'win32') return Promise.resolve({ ...process.env });
   environment ??= new Promise((done) => {
     const mark = '__AIDE_ENV__';
     const print = `ELECTRON_RUN_AS_NODE=1 '${process.execPath.replaceAll("'", `'\\''`)}' -p '"${mark}"+JSON.stringify(process.env)+"${mark}"'`;
@@ -32,19 +33,16 @@ function shellEnvironment(): Promise<Environment> {
   return environment;
 }
 
+/** Where it can be without being on the PATH. The first one is where its own installer puts it. */
 function findClaude(env: Environment): string | null {
-  const home = homedir();
-  const folders = [...(env['PATH'] ?? '').split(delimiter), join(home, '.local/bin'), join(home, '.claude/local'), '/opt/homebrew/bin', '/usr/local/bin'];
-  for (const folder of folders.filter(Boolean)) {
-    const file = join(folder, 'claude');
-    try {
-      accessSync(file, constants.X_OK);
-      return file;
-    } catch {
-      // Not in this folder.
-    }
-  }
-  return null;
+  const inHome = (path: string) => join(homedir(), path);
+  return findProgram(
+    'claude',
+    env,
+    process.platform === 'win32'
+      ? [inHome('.local/bin'), inHome('AppData/Local/Microsoft/WinGet/Links'), inHome('AppData/Roaming/npm')]
+      : [inHome('.local/bin'), inHome('.claude/local'), '/opt/homebrew/bin', '/usr/local/bin'],
+  );
 }
 
 const LONGEST_EXCERPT = 8000;
@@ -109,7 +107,7 @@ export class Asker {
         ...['--settings', '{"disableAllHooks":true}'],
         ...['--output-format', 'stream-json', '--include-partial-messages', '--verbose'],
       ],
-      { cwd: conversation.cwd, env, stdio: ['pipe', 'pipe', 'pipe'] },
+      { cwd: conversation.cwd, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true },
     );
     mine.child = child;
     child.stdin.on('error', () => {});

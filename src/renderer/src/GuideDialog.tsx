@@ -75,7 +75,7 @@ export function GuideDialog() {
                 </label>
                 {chosen && preset.name === 'new-tech' && (
                   <div className="preset-more">
-                    <TextField label={says.iLearn} example="SwiftUI" value={guide.learning} onChange={(learning) => change({ learning })} />
+                    <TextField label={says.iLearn} example="Rust" value={guide.learning} onChange={(learning) => change({ learning })} />
                     <TextField label={says.iKnow} example="React" value={guide.knows} onChange={(knows) => change({ knows })} />
                   </div>
                 )}

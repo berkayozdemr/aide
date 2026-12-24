@@ -188,7 +188,8 @@ function Preview({ path, info }: { path: string; info: Exclude<FileInfo, { kind:
   const message = {
     binary: () => words().file.binary,
     missing: () => words().file.missing,
-    forbidden: () => words().file.forbidden,
+    forbidden: () => words().file.forbidden({ darwin: 'macOS', win32: 'Windows' }[window.aide.platform as string] ?? 'Linux'),
+    busy: () => words().file.busy,
     error: () => words().file.unreadable,
   }[info.kind]();
   return (

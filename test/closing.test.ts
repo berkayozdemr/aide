@@ -1,14 +1,15 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import type { ElectronApplication, Page } from 'playwright-core';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { launch } from '../scripts/drive.mjs';
+import { homeIn, hookIn, makeBox, onWindows, removeBox, runHook } from './box';
 import { standIn } from './standIn';
 
 /** What happens to a change that waits when its window closes, or when another copy of AIDE starts. */
-const box = realpathSync(mkdtempSync('/tmp/aide-'));
+const box = makeBox();
 const [shop, blog] = [join(box, 'shop'), join(box, 'blog')];
 const profile = join(box, 'profile');
 
@@ -28,14 +29,14 @@ const change = async () => {
 };
 
 const start = async (more: object = {}) => {
-  ({ app, page, command } = await launch({ folder: shop, profile, env: { HOME: box, SHELL: '/bin/sh', ...more } }));
+  ({ app, page, command } = await launch({ folder: shop, profile, env: { ...homeIn(box), ...more } }));
   ended = new Promise((done) => app.process().once('exit', done));
   await page.locator('.tree-row').first().waitFor();
 };
 /** Starts AIDE once more, the way someone does who forgot that it is open. */
 const startAgain = (folder: string, more: object = {}) => {
   const copy = spawn(createRequire(import.meta.url)('electron') as string, [resolve(import.meta.dirname, '..'), folder, `--user-data-dir=${profile}`, '--no-sandbox'], {
-    env: { ...process.env, HOME: box, ...more },
+    env: { ...process.env, ...homeIn(box), ...more },
     stdio: 'ignore',
   });
   return Object.assign(copy, { over: new Promise((done) => copy.once('exit', done)) });
@@ -60,6 +61,8 @@ const asked = () => app.evaluate(() => (globalThis as unknown as { asked: string
 /** Closes a window the way its red button does. */
 const closeWindow = (title: string) => app.evaluate(({ BrowserWindow }, title) => BrowserWindow.getAllWindows().find((window) => window.getTitle() === title)!.close(), title);
 const windows = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((window) => window.getTitle()).sort());
+/** On Windows a script can't press these keys for another program, and what the test started there is only a shell around AIDE. */
+const pressCtrlC = () => (onWindows ? app.evaluate(() => void process.emit('SIGINT')) : app.process().kill('SIGINT'));
 const quit = () => app.evaluate(({ app }) => void setTimeout(() => app.quit())).catch(() => {});
 
 beforeAll(async () => {
@@ -75,7 +78,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await answer('Leave Anyway').catch(() => {});
   await app?.close();
-  rmSync(box, { recursive: true, force: true });
+  removeBox(box);
 });
 
 it('asks before a window, a project or the app closes while a change waits', async () => {
@@ -90,8 +93,8 @@ it('asks before a window, a project or the app closes while a change waits', asy
     () => closeWindow('shop'),
     quit,
     // Ctrl+C in a terminal can come twice.
-    () => app.process().kill('SIGINT'),
-    () => app.process().kill('SIGINT'),
+    pressCtrlC,
+    pressCtrlC,
     () => command('close-project'),
     () => open(blog),
     // This one is already open.
@@ -160,9 +163,13 @@ it('lets Claude Code ask when AIDE crashes', async () => {
   await start();
   await claude.prompt('Add a line');
   const step = await change();
-  app.process().kill('SIGKILL');
+  process.kill(await app.evaluate(() => process.pid), 'SIGKILL');
   expect(await step.decision).toBe('ask');
   await ended;
+  // From then on it works as if AIDE were not there, and doesn't look for it for seconds.
+  const since = performance.now();
+  expect(await runHook(hookIn(box), box, { hook_event_name: 'PreToolUse' }).printed).toBe('');
+  expect(performance.now() - since).toBeLessThan(1500);
 }, 20_000);
 
 it('keeps one of two copies that start at the same moment', async () => {

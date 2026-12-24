@@ -1,6 +1,6 @@
 import { rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, dirname, join, normalize } from 'node:path';
+import { basename, dirname, join, relative } from 'node:path';
 import type { Step } from '@shared/follow';
 import type { HookEvent } from './hookServer';
 
@@ -24,7 +24,7 @@ export interface Extra {
 /** The lesson or warning that this call writes, or null when it does something else. */
 export function extraIn({ tool_name: tool, tool_input: input }: HookEvent): Extra | null {
   const [path, content] = [input?.['file_path'], input?.['content']];
-  if (tool !== 'Write' || typeof path !== 'string' || typeof content !== 'string' || dirname(normalize(path)) !== lessonsFolder()) return null;
+  if (tool !== 'Write' || typeof path !== 'string' || typeof content !== 'string' || relative(lessonsFolder(), dirname(path)) !== '') return null;
   const file = basename(path);
   if (!file.endsWith('.md')) return null;
   return { file, kind: file.startsWith('check') ? 'check' : 'lesson', text: content.trim().slice(0, LONGEST) };

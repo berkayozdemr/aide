@@ -1,9 +1,10 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ElectronApplication, Page } from 'playwright-core';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { launch } from '../scripts/drive.mjs';
 import { Sight } from '../src/renderer/src/sight';
+import { homeIn, makeBox, removeBox } from './box';
 import { standIn } from './standIn';
 
 describe('what was on screen', () => {
@@ -45,7 +46,7 @@ describe('what was on screen', () => {
 });
 
 /** In the window: Next only lets a change go when all of it was there. */
-const box = realpathSync(mkdtempSync('/tmp/aide-'));
+const box = makeBox();
 const project = join(box, 'shop');
 const claude = standIn(box, project);
 const values = (count: number) => Array.from({ length: count }, (_, i) => `export const value${i + 1} = ${i + 1};`);
@@ -91,7 +92,7 @@ const lookOn = async () => {
 beforeAll(async () => {
   mkdirSync(project);
   writeFileSync(join(project, 'values.ts'), `${values(500).join('\n')}\n`);
-  ({ app, page, command } = await launch({ folder: project, env: { HOME: box, SHELL: '/bin/sh' } }));
+  ({ app, page, command } = await launch({ folder: project, env: homeIn(box) }));
   await page.getByRole('button', { name: 'Connect Claude Code' }).click();
   await page.locator('.cloud').getByText('Connected.').waitFor();
 }, 30_000);
@@ -101,7 +102,7 @@ beforeEach(async (context) => {
 afterEach(() => claude.stop());
 afterAll(async () => {
   await app?.close();
-  rmSync(box, { recursive: true, force: true });
+  removeBox(box);
 });
 
 it('goes on to the rest of a tall change when the typing was cut short', async () => {

@@ -117,6 +117,9 @@ function Picker(props: {
   );
 }
 
+/** Windows writes a path with "\\". Both ways find the same. */
+const slashes = (path: string) => path.replaceAll('\\', '/');
+
 /** Finds files by name. "store.ts:42" goes to a line in that file, and ":42" to a line in the open one. */
 export function FilePicker({ start }: { start: string }) {
   const tabs = useStore((state) => state.tabs);
@@ -129,7 +132,7 @@ export function FilePicker({ start }: { start: string }) {
   useEffect(() => void refreshIndex().then(() => setReady(true)), []);
 
   const says = words().picker;
-  const [, name = '', line] = /^(.*?)(?::(\d*))?$/.exec(value.trim()) ?? [];
+  const [, name = '', line] = /^(?:\.\/)?(.*?)(?::(\d*))?$/.exec(slashes(value.trim())) ?? [];
   useEffect(() => {
     let current = true;
     void findFiles(name).then(({ hits, total }) => {
@@ -178,9 +181,9 @@ export function ProjectPicker() {
   const recents = useStore((state) => state.recents);
   const project = useStore((state) => state.project);
   const [value, setValue] = useState('');
-  const wanted = value.trim().toLowerCase();
+  const wanted = slashes(value.trim().toLowerCase());
   const items: Item[] = recents
-    .filter((recent) => recent.root !== project?.root && recent.root.toLowerCase().includes(wanted))
+    .filter((recent) => recent.root !== project?.root && slashes(recent.root.toLowerCase()).includes(wanted))
     .map((recent) => ({
       key: recent.root,
       label: recent.name,

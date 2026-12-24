@@ -39,6 +39,8 @@ export type FileContent =
   | { kind: 'missing' }
   /** The computer doesn't let AIDE read it. */
   | { kind: 'forbidden' }
+  /** Another program holds it, which Windows allows. */
+  | { kind: 'busy' }
   | { kind: 'error'; message: string };
 
 export interface SearchOptions {
@@ -119,7 +121,7 @@ export interface AideApi {
   fileIndex(): Promise<string>;
   search(id: number, options: SearchOptions): void;
   cancelSearch(): void;
-  showMenu(path: string, dir: boolean): void;
+  showMenu(path: string, dir: boolean, place?: { x: number; y: number }): void;
   closeWindow(): void;
   followState(): Promise<FollowState>;
   /** Whether Claude Code is set up to report to AIDE. */

@@ -1,6 +1,5 @@
-import { spawn } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { hookIn, runHook } from './box';
 
 /** Stands in for Claude Code: it runs the hook that AIDE put in the settings, the way Claude Code would. */
 export function standIn(home: string, cwd: string, permission_mode = 'default') {
@@ -8,24 +7,13 @@ export function standIn(home: string, cwd: string, permission_mode = 'default') 
   let prompt = '';
   const open = new Set<() => void>();
   const report = (event: string, fields: object = {}) => {
-    const hook: string = JSON.parse(readFileSync(join(home, '.claude/settings.json'), 'utf8')).hooks.PreToolUse[0].hooks[0].command;
-    const child = spawn('sh', ['-c', hook], { env: { ...process.env, HOME: home }, detached: true });
-    let output = '';
-    let settled = false;
-    child.stdout.on('data', (chunk) => (output += chunk));
-    // Without AIDE, the hook ends before it has read this.
-    child.stdin.on('error', () => {});
-    child.stdin.end(JSON.stringify({ session_id: 'session', prompt_id: prompt, cwd, permission_mode, hook_event_name: event, ...fields }));
-    const reply = new Promise<{ permissionDecision?: string; additionalContext?: string } | undefined>((done) =>
-      child.on('close', () => ((settled = true), done(output ? JSON.parse(output).hookSpecificOutput : undefined))),
-    );
+    const { printed, waiting, interrupt } = runHook(hookIn(home), home, { session_id: 'session', prompt_id: prompt, cwd, permission_mode, hook_event_name: event, ...fields });
+    const reply: Promise<{ permissionDecision?: string; additionalContext?: string } | undefined> = printed.then((output) => (output ? JSON.parse(output).hookSpecificOutput : undefined));
     /** What AIDE decided, or nothing when it leaves that to Claude Code. */
     const decision = reply.then((said) => said?.permissionDecision);
-    /** Someone pressed Esc in Claude Code. */
-    const interrupt = () => process.kill(-child.pid!, 'SIGKILL');
     open.add(interrupt);
-    child.on('close', () => open.delete(interrupt));
-    return { reply, decision, waiting: () => !settled, interrupt };
+    void printed.then(() => open.delete(interrupt));
+    return { reply, decision, waiting, interrupt };
   };
   const use = async (tool_name: string, tool_input: object, note = 'What: This changes something.\nWhy: We do this because it is needed.', more: object = {}) => {
     await report('MessageDisplay', { message_id: `m${++calls}`, index: 0, delta: note }).decision;

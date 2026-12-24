@@ -1,15 +1,13 @@
-import { spawn } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ElectronApplication, Page } from 'playwright-core';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { launch, typedText } from '../scripts/drive.mjs';
+import { homeIn, hookIn, makeBox, onWindows, removeBox, runHook, type Hook } from './box';
+import { fakeClaude } from './fakeClaude';
 
-/**
- * Follows a stand-in for Claude Code: it runs the hooks that AIDE put in the settings, the way Claude Code would.
- * The folder is short because a socket's path can't be long.
- */
-const box = realpathSync(mkdtempSync('/tmp/aide-'));
+/** Follows a stand-in for Claude Code: it runs the hooks that AIDE put in the settings, the way Claude Code would. */
+const box = makeBox();
 const project = join(box, 'shop');
 const settings = join(box, '.claude/settings.json');
 const own = `${JSON.stringify({ model: 'opus', hooks: { Stop: [{ hooks: [{ type: 'command', command: 'true' }] }] } }, null, 4)}\n`;
@@ -21,20 +19,13 @@ let command: (name: string) => Promise<void>;
 let problems: string[];
 
 type Reply = { hookSpecificOutput?: { permissionDecision?: string; permissionDecisionReason?: string; additionalContext?: string } };
-let hook = '';
+let hook: Hook;
 let calls = 0;
 
 function report(event: string, fields: object = {}, cwd = project) {
-  const input = JSON.stringify({ session_id: 'session-1', prompt_id: 'prompt-1', cwd, permission_mode: 'default', hook_event_name: event, ...fields });
-  const child = spawn('sh', ['-c', hook], { detached: true, env: { ...process.env, HOME: box, http_proxy: 'http://127.0.0.1:9' } });
-  let output = '';
-  child.stdout.on('data', (chunk) => (output += chunk));
-  // Without AIDE, the hook ends before it has read this.
-  child.stdin.on('error', () => {});
-  child.stdin.end(input);
-  let settled = false;
-  const reply = new Promise<Reply>((done) => child.on('close', () => ((settled = true), done(output ? JSON.parse(output) : {}))));
-  return { reply, waiting: () => !settled, interrupt: () => process.kill(-child.pid!, 'SIGKILL') };
+  const input = { session_id: 'session-1', prompt_id: 'prompt-1', cwd, permission_mode: 'default', hook_event_name: event, ...fields };
+  const { printed, waiting, interrupt } = runHook(hook, box, input, { http_proxy: 'http://127.0.0.1:9' });
+  return { reply: printed.then((output): Reply => (output ? JSON.parse(output) : {})), waiting, interrupt };
 }
 const say = (text: string) => report('MessageDisplay', { message_id: `m${++calls}`, index: 0, final: true, delta: text }).reply;
 const use = (tool_name: string, tool_input: object, cwd?: string, more?: object) =>
@@ -104,22 +95,16 @@ beforeAll(async () => {
   writeFileSync(settings, own);
   writeFileSync(join(project, 'cart.ts'), cart);
   writeFileSync(join(project, 'long.ts'), Array.from({ length: 300 }, (_, i) => `let line${i + 1};`).join('\n'));
-  // The question must reach the "claude" that the person's own shell finds.
+  // The question must reach the "claude" that the person's own shell finds. On Windows, that is the one on the PATH.
+  fakeClaude(box);
   writeFileSync(join(box, '.profile'), `export PATH="${box}/bin:$PATH"\n`);
-  writeFileSync(
-    join(box, 'bin/claude'),
-    `#!/bin/sh\nprintf '%s\\n' "$@" > "${box}/asked-with"\ncat > "${box}/asked"\n` +
-      `echo '{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"It adds"}}}'\n` +
-      `echo '{"type":"result","is_error":false,"result":"It adds things **up**."}'\n`,
-  );
-  chmodSync(join(box, 'bin/claude'), 0o755);
-  ({ app, page, command, problems } = await launch({ folder: project, env: { HOME: box, SHELL: '/bin/sh' } }));
+  ({ app, page, command, problems } = await launch({ folder: project, env: { ...homeIn(box), ...(onWindows ? { PATH: `${join(box, 'bin')};${process.env['PATH']}` } : {}) } }));
   await page.getByRole('button', { name: 'Connect Claude Code' }).waitFor();
 }, 30000);
 
 afterAll(async () => {
   await app?.close();
-  rmSync(box, { recursive: true, force: true });
+  removeBox(box);
 });
 
 it('connects only when asked, and keeps the other settings', async () => {
@@ -129,7 +114,7 @@ it('connects only when asked, and keeps the other settings', async () => {
   const now = JSON.parse(readFileSync(settings, 'utf8'));
   expect(now.model).toBe('opus');
   expect(now.hooks.Stop).toHaveLength(2);
-  hook = now.hooks.PreToolUse[0].hooks[0].command;
+  hook = hookIn(box);
 });
 
 it('asks for small steps when a prompt comes in', async () => {
@@ -500,6 +485,15 @@ it('notices when the agent is interrupted', async () => {
   await eventually(status).toBe('Stopped before it was written');
 });
 
+it('believes the agent when it says so, even if the line of the step is still open', async () => {
+  const step = edit('  add() {}\n', '  gone() {}\n');
+  await next().waitFor();
+  await report('Interrupt', {}).reply;
+  await eventually(() => next().count()).toBe(0);
+  await eventually(status).toBe('Stopped before it was written');
+  expect(((await step.reply) as Reply).hookSpecificOutput!.permissionDecision).toBe('ask');
+});
+
 it('leaves other projects and planning alone', async () => {
   const file_path = join(box, 'elsewhere/a.ts');
   expect(await use('Write', { file_path, content: 'x' }, join(box, 'elsewhere')).reply).toEqual({});
@@ -565,7 +559,9 @@ it('types every change in turn when the agent does not wait', async () => {
 
 it('leaves someone alone who looks at a file while the agent goes on', async () => {
   await eventually(() => page.locator('.typing-caret').count()).toBe(0);
-  for (const name of ['fourth', 'fifth', 'sixth']) await edit('  add() {}\n', `  add() {}\n  ${name}() {}\n`).reply;
+  // Long enough that a slow computer is still typing when the last answer is there.
+  const body = Array.from({ length: 8 }, (_, line) => `    this.items.push(${line});\n`).join('');
+  for (const name of ['fourth', 'fifth', 'sixth']) await edit('  add() {}\n', `  add() {}\n  ${name}() {\n${body}  }\n`).reply;
   await page.locator('.typing-caret').waitFor();
   await page.locator('.tree-row').filter({ hasText: 'cart.ts' }).click();
   await finish();
@@ -723,6 +719,6 @@ it('puts the settings back when disconnected', async () => {
 it('stays silent after it closed', async () => {
   expect(problems).toEqual([]);
   await app.close();
-  expect(existsSync(join(box, '.aide/claude.sock'))).toBe(false);
+  expect(readdirSync(join(box, '.aide')).filter((name) => /\.(sock|line)$/.test(name))).toEqual([]);
   expect(await use('Write', { file_path: join(project, 'x.ts'), content: 'x' }).reply).toEqual({});
 });

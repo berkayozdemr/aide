@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ElectronApplication, Page } from 'playwright-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -8,6 +8,7 @@ import { howToAnswer, howToWork } from '../src/main/guide';
 import { describe as describeStep, headline, readNote } from '../src/renderer/src/note';
 import { portions } from '../src/renderer/src/speech';
 import { ALL_LANGUAGES, firstSpoken, labelOf, speak, tell, wordsIn, type Language } from '../src/shared/words';
+import { homeIn, makeBox, removeBox } from './box';
 import { standIn } from './standIn';
 
 /** AIDE in Turkish and German: its own words, and those that Claude Code writes for it. */
@@ -151,17 +152,18 @@ describe('a note in Turkish or German', () => {
   });
 });
 
-/** How a computer says what language it speaks is only known here for Linux. */
-describe.runIf(process.platform === 'linux')('AIDE', () => {
-  const box = realpathSync(mkdtempSync('/tmp/aide-'));
+/** Only on Linux can a test choose the language of the computer. Windows gets German from the settings here. A Mac has one more menu. */
+const canChoose = process.platform === 'linux';
+describe.runIf(process.platform !== 'darwin')('AIDE', () => {
+  const box = makeBox();
   const project = join(box, 'shop');
   const profile = join(box, 'profile');
-  const GERMAN = { HOME: box, SHELL: '/bin/sh', LANG: 'de_DE.UTF-8', LANGUAGE: '', LC_ALL: '' };
+  const GERMAN = { ...homeIn(box), LANG: 'de_DE.UTF-8', LANGUAGE: '', LC_ALL: '' };
   let app: ElectronApplication;
   let page: Page;
   let problems: string[];
   let command: (name: string) => Promise<void>;
-  const start = async (folder?: string) => void ({ app, page, problems, command } = await launch({ profile, language: null, env: GERMAN, ...(folder ? { folder } : {}) }));
+  const start = async (folder?: string) => void ({ app, page, problems, command } = await launch({ profile, language: canChoose ? null : 'de', env: GERMAN, ...(folder ? { folder } : {}) }));
   const saved = () => JSON.parse(readFileSync(join(profile, 'settings.json'), 'utf8'));
   const menus = () => app.evaluate(({ Menu }) => Menu.getApplicationMenu()!.items.map(({ label }) => label));
   /** Clicks what is in the menu for languages. */
@@ -185,7 +187,7 @@ describe.runIf(process.platform === 'linux')('AIDE', () => {
   });
   afterAll(async () => {
     await app.close();
-    rmSync(box, { recursive: true, force: true });
+    removeBox(box);
   });
 
   it('speaks the language of the computer', async () => {
@@ -193,6 +195,7 @@ describe.runIf(process.platform === 'linux')('AIDE', () => {
     expect(await page.evaluate(() => document.documentElement.lang)).toBe('de');
     expect(await button('Deutsch').getAttribute('aria-pressed')).toBe('true');
     expect(await menus()).toEqual(['Datei', 'Bearbeiten', 'Ansicht', 'Gehe zu', 'Fenster']);
+    if (!canChoose) return;
     expect(await picked()).toEqual(['Wie das System']);
     expect(saved().language).toBeUndefined();
   });
@@ -247,6 +250,15 @@ describe.runIf(process.platform === 'linux')('AIDE', () => {
       const cloud = page.locator('.cloud');
       await cloud.locator('.now .prose').getByText('Bu, toplamı 1 yapıyor').waitFor();
       await page.waitForTimeout(400);
+      // The names of the keys leave room for the whole word, also in a narrow window.
+      const cut = (name: string) => button(name).evaluate((one) => one.scrollWidth - one.clientWidth);
+      const resize = (width: number) => app.evaluate(({ BrowserWindow }, width) => BrowserWindow.getAllWindows()[0]!.setContentSize(width, 820), width);
+      for (const [language, skip, width] of [['Deutsch', 'Überspringen', 720], ['English', 'Skip', 1280], ['Deutsch', 'Überspringen', 1280], ['Türkçe', 'Atla', 1280]] as const) {
+        await pickInMenu(language);
+        await resize(width);
+        await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
+        await expect.poll(() => cut(skip), { message: `${skip} at ${width}` }).toBe(0);
+      }
       await button('Atla').click();
       await cloud.getByText('Çünkü sepette artık bir ürün var.').waitFor();
       await button(/^İleri/).waitFor();
@@ -268,7 +280,7 @@ describe.runIf(process.platform === 'linux')('AIDE', () => {
     }
   });
 
-  it('goes by the computer again', async () => {
+  it.runIf(canChoose)('goes by the computer again', async () => {
     await pickInMenu('English');
     await button('Keeping an eye on the AI').waitFor();
     expect(saved().language).toBe('en');

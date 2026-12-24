@@ -10,7 +10,7 @@ const lines = (from: number, to: number) => (from === to ? `line ${from}` : `lin
 export const en = {
   number,
   /** The names on the keys. A Mac has signs for them. */
-  keyNames: { control: 'Ctrl', shift: 'Shift', alt: 'Alt' },
+  keyNames: { control: 'Ctrl', shift: 'Shift', alt: 'Alt', enter: 'Enter' },
   language: 'Language',
 
   start: {
@@ -48,7 +48,8 @@ export const en = {
     cut: (shown: string, all: string) => `Showing the first ${shown} of ${all}`,
     binary: 'This file isn’t text, so there is nothing to read here.',
     missing: 'There is no file here. It may have been deleted or renamed.',
-    forbidden: 'macOS or the file’s permissions don’t allow AIDE to read it.',
+    forbidden: (system: string) => `${system} or the file’s permissions don’t allow AIDE to read it.`,
+    busy: 'Another program is using this file, so AIDE can’t read it right now.',
     unreadable: 'This file can’t be read.',
     readOnly: 'AIDE is for reading. Make changes in your coding agent.',
     /** Kinds of files whose name isn’t the name of a language. */
@@ -294,13 +295,14 @@ export const en = {
   /** `reason` comes from the computer or from Claude Code, mostly in English. */
   problem: {
     noCommand:
-      'Questions need the “claude” command, and this computer doesn’t have it. It is separate from the Claude desktop app. Install it from code.claude.com, run “claude” once in Terminal to sign in, then ask again.',
-    notSignedIn: 'The “claude” command isn’t signed in on this computer. Run “claude” once in Terminal to sign in, then ask again.',
+      'Questions need the “claude” command, and this computer doesn’t have it. It is separate from the Claude desktop app. Install it from code.claude.com, run “claude” once in a terminal to sign in, then ask again.',
+    notSignedIn: 'The “claude” command isn’t signed in on this computer. Run “claude” once in a terminal to sign in, then ask again.',
     noAnswer: (reason: string) => `Claude Code couldn’t answer. ${reason}`,
     noStart: (reason: string) => `AIDE couldn’t start Claude Code. ${reason}`,
     noEnd: (reason: string) => `Claude Code stopped before it answered. ${reason}`,
     settings: (reason: string, file: string) => `AIDE couldn’t change ${file}. ${reason}`,
     settingsForbidden: (_reason: string, file: string) => `AIDE isn’t allowed to change ${file}.`,
     settingsNotJson: (_reason: string, file: string) => `AIDE didn’t change ${file}, because it isn’t valid JSON. Fix it there, then try again.`,
+    homeElsewhere: (_reason: string, file: string) => `AIDE can’t connect, because your user folder ${file} is on another computer.`,
   },
 };

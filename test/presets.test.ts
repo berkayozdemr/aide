@@ -1,12 +1,12 @@
-import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ElectronApplication, Page } from 'playwright-core';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { launch } from '../scripts/drive.mjs';
+import { homeIn, hookIn, makeBox, removeBox, runHook, type Hook } from './box';
 
 /** Chooses what AIDE explains, and follows a stand-in for Claude Code to see that it gets there. See follow.test.ts. */
-const box = realpathSync(mkdtempSync('/tmp/aide-'));
+const box = makeBox();
 const shop = join(box, 'shop');
 const blog = join(box, 'blog');
 const notes = join(box, '.aide/notes');
@@ -19,7 +19,7 @@ let problems: string[];
 
 const open = async (folder?: string) => {
   await app?.close();
-  ({ app, page, command, problems } = await launch({ folder, profile, guide: null, env: { HOME: box, SHELL: '/bin/sh' } }));
+  ({ app, page, command, problems } = await launch({ folder, profile, guide: null, env: homeIn(box) }));
 };
 const dialog = () => page.locator('.guide');
 const choice = (name: string) => dialog().getByRole('radio', { name });
@@ -28,16 +28,11 @@ const current = () => page.locator('.guide-name').textContent();
 const saved = () => JSON.parse(readFileSync(join(profile, 'settings.json'), 'utf8')).projects ?? {};
 const eventually = (check: () => Promise<unknown>) => expect.poll(check, { timeout: 4000 });
 
-let hook = '';
+let hook: Hook;
 let calls = 0;
 function report(event: string, fields: object = {}) {
-  const child = spawn('sh', ['-c', hook], { env: { ...process.env, HOME: box } });
-  let output = '';
-  let settled = false;
-  child.stdout.on('data', (chunk) => (output += chunk));
-  child.stdin.end(JSON.stringify({ session_id: 'session-1', prompt_id: 'prompt-1', cwd: shop, permission_mode: 'default', hook_event_name: event, ...fields }));
-  const reply = new Promise<any>((done) => child.on('close', () => ((settled = true), done(output ? JSON.parse(output).hookSpecificOutput : undefined))));
-  return { reply, waiting: () => !settled };
+  const { printed, waiting } = runHook(hook, box, { session_id: 'session-1', prompt_id: 'prompt-1', cwd: shop, permission_mode: 'default', hook_event_name: event, ...fields });
+  return { reply: printed.then((output) => (output ? JSON.parse(output).hookSpecificOutput : undefined)) as Promise<any>, waiting };
 }
 /** Writes a lesson or a warning, the way Claude Code would. */
 async function write(file: string, content: string) {
@@ -70,7 +65,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await app?.close();
-  rmSync(box, { recursive: true, force: true });
+  removeBox(box);
 });
 
 it('asks for each new project, and again when someone put it off', async () => {
@@ -109,7 +104,7 @@ it('remembers the choice per project, and starts a new one from the last', async
 it('tells Claude Code, and passes a change on while a step waits', async () => {
   await page.getByRole('button', { name: 'Connect Claude Code' }).click();
   await page.locator('.cloud').getByText('Connected.').waitFor();
-  hook = JSON.parse(readFileSync(join(box, '.claude/settings.json'), 'utf8')).hooks.PreToolUse[0].hooks[0].command;
+  hook = hookIn(box);
   const told = await report('UserPromptSubmit', { prompt: 'Add a total' }).reply;
   expect(told.additionalContext).toContain('learning SwiftUI and already knows React');
 

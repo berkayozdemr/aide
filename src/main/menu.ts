@@ -123,8 +123,10 @@ export function buildMenu(newWindow: () => void, pickLanguage: (language: Langua
         label: says.window,
         submenu: [
           { role: 'minimize', label: says.minimize },
-          { role: 'zoom', label: says.zoom },
-          ...(mac ? [separator, { role: 'front', label: says.front } satisfies MenuItemConstructorOptions] : [{ role: 'close', label: says.close } satisfies MenuItemConstructorOptions]),
+          // Outside a Mac, Electron would close the window with Ctrl+W, which is for tabs here.
+          ...((mac
+            ? [{ role: 'zoom', label: says.zoom }, separator, { role: 'front', label: says.front }]
+            : [{ role: 'close', label: says.close, accelerator: 'Alt+F4' }]) satisfies MenuItemConstructorOptions[]),
         ],
       },
     ]),

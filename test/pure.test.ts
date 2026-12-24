@@ -1,7 +1,9 @@
+import { writeFileSync } from 'node:fs';
+import { join, resolve, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { decodeText } from '../src/main/decode';
 import { describeProject, resolveInside } from '../src/main/paths';
-import { parseMatch } from '../src/main/ripgrep';
+import { parseMatch, Searcher } from '../src/main/ripgrep';
 import { BUSY_WORDS } from '../src/renderer/src/busyWords';
 import { fileKind, folderKind } from '../src/renderer/src/fileKinds';
 import { rankFiles } from '../src/renderer/src/fuzzy';
@@ -15,18 +17,22 @@ import { canFit, fits, placeFor, sideFor, startFor, type Spot } from '../src/ren
 import { ALL_LANGUAGES } from '../src/shared/words';
 import { ancestorsOf, changedSpan, formatSize, movedLine, newLetters, tabHints } from '../src/renderer/src/text';
 import { flattenTree, withComing, type Folder } from '../src/renderer/src/tree';
+import { makeBox, removeBox } from './box';
 
 describe('paths', () => {
   it('stays inside the project', () => {
-    expect(resolveInside('/a/b', 'c/d.ts')).toBe('/a/b/c/d.ts');
-    expect(resolveInside('/a/b', '')).toBe('/a/b');
-    expect(() => resolveInside('/a/b', '../bc/x')).toThrow();
-    expect(() => resolveInside('/a/b', '/etc/passwd')).toThrow();
-    expect(resolveInside('/', 'etc')).toBe('/etc');
+    const root = resolve('/a/b');
+    expect(resolveInside(root, 'c/d.ts')).toBe(join(root, 'c', 'd.ts'));
+    expect(resolveInside(root, '')).toBe(root);
+    expect(() => resolveInside(root, '../bc/x')).toThrow();
+    expect(() => resolveInside(root, '/etc/passwd')).toThrow();
+    expect(resolveInside(resolve('/'), 'etc')).toBe(resolve('/etc'));
   });
   it('shortens the home folder', () => {
-    expect(describeProject('/Users/k/Projects/app', '/Users/k')).toMatchObject({ name: 'app', location: '~/Projects' });
-    expect(describeProject('/Users/kim/app', '/Users/k').location).toBe('/Users/kim');
+    const home = resolve('/Users/k');
+    expect(describeProject(join(home, 'Projects', 'app'), home)).toMatchObject({ name: 'app', location: `~${sep}Projects` });
+    expect(describeProject(join(home, 'app'), home).location).toBe('~');
+    expect(describeProject(resolve('/Users/kim/app'), home).location).toBe(resolve('/Users/kim'));
   });
 });
 
@@ -58,6 +64,23 @@ describe('search results', () => {
     const [start, end] = found.ranges[0]!;
     expect(found.preview.slice(start, end)).toBe('needle');
     expect(found.preview.length).toBeLessThan(260);
+  });
+  it('find the end of a line, also of one that Windows wrote', async () => {
+    const box = makeBox();
+    writeFileSync(join(box, 'a.txt'), 'one;\r\ntwo;\n');
+    const found = (query: string) =>
+      new Promise((done) => {
+        let count = 0;
+        const send: ConstructorParameters<typeof Searcher>[1] = ({ files, done: end }) => {
+          count += files.flatMap(({ matches }) => matches).length;
+          if (end) done(end.error ?? count);
+        };
+        new Searcher(box, send).start(1, { query, regex: true, matchCase: true });
+      });
+    expect(await found(';$')).toBe(2);
+    expect(await found('\\r$')).toBe(1);
+    expect(await found('two;\\r?$')).toBe(1);
+    removeBox(box);
   });
 });
 

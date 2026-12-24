@@ -105,6 +105,14 @@ export function FileTree() {
         aria-activedescendant={visible ? `row-${at}` : undefined}
         onScroll={onScroll}
         onKeyDown={onKeyDown}
+        onContextMenu={(event) => {
+          // From the keyboard, it comes to what has the focus and not to a row. No button of the mouse is part of it.
+          const row = rows[at];
+          if (event.target !== event.currentTarget || event.button !== -1 || !row) return;
+          event.preventDefault();
+          const place = document.getElementById(`row-${at}`)?.getBoundingClientRect();
+          showMenu(row, place && { x: place.left + 40, y: place.bottom });
+        }}
       >
         <div className="rows" style={{ height }} data-unfolding={unfolding || undefined}>
           {marked !== -1 && <div className="tree-marker" style={{ top: marked * ROW, height: ROW }} />}
@@ -139,6 +147,13 @@ function activate(row: TreeRow, preview: boolean): void {
   else void openFile(row.path, { preview });
 }
 
+/** Without a place, the menu opens at the mouse. */
+function showMenu(row: TreeRow, place?: { x: number; y: number }): void {
+  if (row.note || row.coming) return;
+  useStore.setState({ cursor: row.path });
+  window.aide.showMenu(row.path, row.dir, place);
+}
+
 function Row({ row, index, active, cursor, created }: { row: TreeRow; index: number; active: boolean; cursor: boolean; created: boolean }) {
   return (
     <div
@@ -159,9 +174,7 @@ function Row({ row, index, active, cursor, created }: { row: TreeRow; index: num
       onDoubleClick={() => !row.dir && !row.note && !row.coming && void openFile(row.path)}
       onContextMenu={(event) => {
         event.preventDefault();
-        if (row.note || row.coming) return;
-        useStore.setState({ cursor: row.path });
-        window.aide.showMenu(row.path, row.dir);
+        showMenu(row);
       }}
     >
       {row.dir && (
