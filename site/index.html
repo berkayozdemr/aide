@@ -34,12 +34,12 @@
       <main class="opening">
         <div class="pitch">
           <h1>Watch your AI code. Understand every step.</h1>
-          <p class="lead">AIDE is a Mac app that sits next to Claude Code. It shows each change before it is made. Hex, a small wizard, tells you what it does and why. Then you press Next.</p>
+          <p class="lead">AIDE is a Mac app that sits next to Claude Code while it writes your code. It shows each change before it is made. Hex, a small wizard, tells you what it does and why. Then you press Next.</p>
           <a class="get" href="{{download}}" download>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14" /></svg>
             Download for Mac
           </a>
-          <p class="fine">Version {{version}}, an early one. {{size}} MB. For Macs with Apple silicon (M1 or later).</p>
+          <p class="fine">Version {{version}}, an early one. {{size}} MB. For Macs with Apple silicon (M1 or later). Your Mac will block it at first. <a href="#setup">This is how you allow it</a>.</p>
           <p class="elsewhere" hidden>
             You are not on a Mac right now. <button type="button" id="share-top">Send yourself the link</button>
           </p>
@@ -84,7 +84,7 @@
         <li>
           <span class="hex" data-pose="check" aria-hidden="true"></span>
           <h3>See what needs a second look</h3>
-          <p>A yellow “Check this” points out guesses, risks, and things you didn’t ask for. It’s optional, and it comes from the same AI that writes the code, so it won’t catch everything.</p>
+          <p>A yellow “Check this” points out guesses, risks, and things you didn’t ask for. It’s on if you choose to keep an eye on the AI, and anyone can turn it on. It comes from the same AI that writes the code, so it won’t catch everything.</p>
         </li>
         <li>
           <span class="hex" data-pose="teach" aria-hidden="true"></span>
@@ -99,7 +99,7 @@
         <li>
           <span class="hex" data-pose="happy" aria-hidden="true"></span>
           <h3>Or sit back and watch</h3>
-          <p>Turn on the countdown. Each step then goes ahead by itself, after enough time to read it. A “Check this” still waits for you.</p>
+          <p>Turn on the countdown. Each change then goes ahead by itself, after enough time to read it. A “Check this” still waits for you, and so does a command that Claude Code asks about.</p>
         </li>
       </ul>
     </section>
@@ -167,7 +167,7 @@
           </li>
           <li>
             <h3>Allow it once</h3>
-            <p>Your Mac will stop AIDE the first time, because this early version isn’t registered with Apple yet. Close that message, but don’t move AIDE to the Trash. Then open System Settings, go to Privacy &amp; Security, scroll down and click Open Anyway. That button is there for about an hour after you try to open AIDE. <a href="https://support.apple.com/en-us/102445">Apple explains it here</a>.</p>
+            <p>Open AIDE. Your Mac will stop it the first time, because this early version isn’t registered with Apple yet. Close that message, but don’t move AIDE to the Trash. Then open System Settings, go to Privacy &amp; Security, scroll down and click Open Anyway. Your Mac asks once more, and for your password. The button is there for about an hour after you try to open AIDE. <a href="https://support.apple.com/en-us/102445">Apple explains it here</a>.</p>
           </li>
           <li>
             <h3>Open your project and connect</h3>
@@ -183,8 +183,8 @@
         <h3>What you need</h3>
         <ul>
           <li>A Mac with Apple silicon and macOS {{macos}} or later</li>
-          <li>Claude Code, set up and signed in</li>
-          <li>The <code>claude</code> command in your terminal, if you want to ask questions in AIDE</li>
+          <li><a href="https://code.claude.com/docs/en/overview">Claude Code</a>, the coding agent from Anthropic, set up and signed in. It can run in a terminal or in the Claude desktop app.</li>
+          <li>If you use the desktop app and want to ask questions in AIDE, also the <code>claude</code> command in your terminal</li>
         </ul>
         <h3>What it does on your Mac</h3>
         <ul>

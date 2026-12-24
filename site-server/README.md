@@ -22,8 +22,8 @@ web server there, Caddy. Both sites have their own name, files and certificate.
        scp site-server/add-site.sh site-server/ki-ide.caddy root@SERVER:/root/ki-ide/
        ssh root@SERVER bash /root/ki-ide/add-site.sh
 
-   Caddy checks everything before it takes it over, and JobScanner stays online meanwhile. If something is wrong, the script puts
-   the files back.
+   The script tries the new setup on a copy first, and JobScanner stays online meanwhile. If something is wrong, the server
+   keeps the files it had.
 
 To take the site off again, delete `/etc/caddy/sites/ki-ide.caddy` on the server and run `systemctl reload caddy`. After a change
 to `ki-ide.caddy`, do step 4 again.

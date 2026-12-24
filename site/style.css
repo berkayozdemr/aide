@@ -52,7 +52,7 @@ a { color: inherit; text-underline-offset: 3px; }
 button { font: inherit; color: inherit; }
 :focus-visible { outline: 3px solid var(--keyword); outline-offset: 3px; border-radius: 6px; }
 /* On yellow, which is the same in light and dark. */
-.top :focus-visible, .get:focus-visible, .elsewhere :focus-visible { outline-color: var(--plum); }
+.top :focus-visible, .pitch :focus-visible, .closing :focus-visible { outline-color: var(--plum); }
 .hero > *, body > section, footer { padding-inline: max(var(--gutter), (100vw - 1280px) / 2); }
 body > section { padding-block: clamp(56px, 7vw, 104px); }
 .sub { max-width: 40em; margin-top: 16px; font-size: 19px; }
