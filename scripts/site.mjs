@@ -2,6 +2,9 @@
 // With --preview it leaves out the download, for a look at the page.
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import de from '../site/words/de.mjs';
+import en from '../site/words/en.mjs';
+import tr from '../site/words/tr.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const site = join(root, 'dist/site');
@@ -20,16 +23,41 @@ const facts = { version, download, size: Math.round(statSync(zip).size / 1e6), m
 
 rmSync(site, { recursive: true, force: true });
 mkdirSync(join(site, 'fonts'), { recursive: true });
-cpSync(join(root, 'site'), site, { recursive: true, filter: (path) => !path.endsWith('.DS_Store') });
+cpSync(join(root, 'site'), site, { recursive: true, filter: (path) => !path.endsWith('.DS_Store') && path !== join(root, 'site/words') });
 copyFileSync(join(root, 'src/renderer/src/hex.png'), join(site, 'img/hex.png'));
 copyFileSync(join(root, 'build/icon.svg'), join(site, 'img/icon.svg'));
-copyFileSync(join(root, 'node_modules/@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2'), join(site, 'fonts/jetbrains-mono.woff2'));
+// The second one has the letters that only Turkish needs here, and browsers only load it there.
+for (const [from, to] of [['latin', 'jetbrains-mono'], ['latin-ext', 'jetbrains-mono-ext']])
+  copyFileSync(join(root, `node_modules/@fontsource-variable/jetbrains-mono/files/jetbrains-mono-${from}-wght-normal.woff2`), join(site, `fonts/${to}.woff2`));
 
-const page = readFileSync(join(site, 'index.html'), 'utf8').replace(/{{(\w+)}}/g, (_, name) => {
-  if (!(name in facts)) throw new Error(`index.html asks for {{${name}}}, which is not known here`);
-  return facts[name];
-});
-writeFileSync(join(site, 'index.html'), page);
+// One page per language, all from site/index.html. English is at the top, the others have a folder.
+const PAGES = [
+  { words: en, name: 'English', path: '' },
+  { words: de, name: 'Deutsch', path: 'de/' },
+  { words: tr, name: 'Türkçe', path: 'tr/' },
+];
+const address = (path) => `https://ki-ide.com/${path}`;
+const alternates = [...PAGES.map(({ words, path }) => [words.lang, path]), ['x-default', '']]
+  .map(([lang, path]) => `<link rel="alternate" hreflang="${lang}" href="${address(path)}" />`)
+  .join('\n    ');
+const template = readFileSync(join(site, 'index.html'), 'utf8');
+
+for (const { words, path } of PAGES) {
+  const up = path && '../';
+  const languages = PAGES.map(({ words: { lang }, name, path: other }) =>
+    `<a href="${up}${other || (up ? '' : './')}" hreflang="${lang}" lang="${lang}" aria-label="${name}"${other === path ? ' aria-current="page"' : ''}>${lang.toUpperCase()}</a>`).join('');
+  // It stands in a script element, which a "<" could close.
+  const demoWords = JSON.stringify(words.demo).replaceAll('<', '\\u003c');
+  const all = { ...words, ...facts, root: up, here: address(path), alternates, languages, demoWords };
+  const fill = (text) =>
+    text.replace(/{{([\w.]+)}}/g, (_, name) => {
+      const value = name.split('.').reduce((from, part) => from?.[part], all);
+      if (value === undefined) throw new Error(`The page asks for {{${name}}}, which is missing in ${words.lang}`);
+      return fill(Array.isArray(value) ? value.map((item) => `<li>${item}</li>`).join('') : String(value));
+    });
+  mkdirSync(join(site, path), { recursive: true });
+  writeFileSync(join(site, path, 'index.html'), fill(template));
+}
 if (!process.argv.includes('--preview')) {
   mkdirSync(join(site, 'download'));
   copyFileSync(zip, join(site, download));
