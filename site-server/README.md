@@ -31,7 +31,8 @@ to `ki-ide.caddy`, do step 4 again.
 ## The languages
 
 The page is in English at `/`, in German at `/de/` and in Turkish at `/tr/`. All three come from `site/index.html`, and their words
-are in `site/words`. A name that is missing in one of them stops `npm run site`. AIDE's own words there are the same as in the app.
+are in `site/words`. A name that is missing in one of them stops `npm run site`. AIDE's own words there are the same as in the app
+(`src/shared/words`), and each language has its own pictures of it in `site/img`.
 
 The start page goes to the language of the visitor's system by itself (`site/language.js`), and stays in English for all others.
 A language that someone picks at the top is kept in their browser. Links to `/de/` and `/tr/` always open that language.

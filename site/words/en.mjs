@@ -77,7 +77,7 @@ export default {
   },
   real: {
     alt: 'AIDE with a small shop project. A new page, index.html, is on screen. Next to it, a card says what the page is for, why it is needed and what HTML is, with a Next button.',
-    caption: 'AIDE itself, with a first web page for someone who is new to coding. It opens projects of any size, and follows your Mac’s light or dark mode.',
+    caption: 'AIDE itself, with a first web page for someone who is new to coding. It opens projects of any size and speaks English, German and Turkish. It starts in your Mac’s language, and follows its light or dark mode.',
   },
   setup: {
     title: 'Set it up',

@@ -56,12 +56,13 @@ const alternates = [...PAGES.map(({ words, path }) => [words.lang, path]), ['x-d
 const template = readFileSync(join(site, 'index.html'), 'utf8')
   .replace(/^ *<!-- if (\w+) -->\n([^]*?)^ *<!-- end -->\n/gm, (_, name, inner) => (isThere[name] ? inner : ''));
 
-// Every language has all the words that English has, and its own picture for links.
+// Every language has all the words that English has, and its own pictures: one for links, and two of the app.
 const names = (value, name = '') => (typeof value === 'object' ? Object.entries(value).flatMap(([key, inner]) => names(inner, `${name}.${key}`)) : [name.slice(1)]);
 for (const { words } of PAGES) {
   const missing = names(en).filter((name) => !names(words).includes(name));
   if (missing.length) throw new Error(`Missing in site/words/${words.lang}.mjs: ${missing.join(', ')}`);
-  if (!existsSync(join(site, `img/share-${words.lang}.png`))) throw new Error(`There is no site/img/share-${words.lang}.png`);
+  for (const picture of [`share-${words.lang}.png`, `aide-${words.lang}-light.webp`, `aide-${words.lang}-dark.webp`])
+    if (!existsSync(join(site, 'img', picture))) throw new Error(`There is no site/img/${picture}`);
 }
 
 for (const { words, path } of PAGES) {

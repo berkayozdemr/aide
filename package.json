@@ -1,7 +1,7 @@
 {
   "name": "aide",
   "productName": "AIDE",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "A quiet desktop IDE for watching and learning what your coding agent does.",
   "license": "MIT",
   "author": "Berkay Özdemir",
