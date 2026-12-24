@@ -21,7 +21,7 @@
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <div class="hero">
+    <div class="hero" id="top">
       <header class="top">
         <a class="brand" href="#top"><img src="img/icon.svg" alt="" width="36" height="36" />AIDE</a>
         <nav aria-label="On this page">
@@ -31,7 +31,7 @@
         </nav>
       </header>
 
-      <main id="top" class="opening">
+      <main class="opening">
         <div class="pitch">
           <h1>Watch your AI code. Understand every step.</h1>
           <p class="lead">AIDE is a Mac app that sits next to Claude Code. It shows each change before it is made. Hex, a small wizard, tells you what it does and why. Then you press Next.</p>
@@ -57,7 +57,7 @@
               <span class="file"><b class="ts">TS</b> cart.ts</span>
               <span class="state" id="state">Not in the file yet</span>
             </div>
-            <div class="code" id="code" role="img" aria-label="Code of a shopping cart, with the new lines marked in yellow"></div>
+            <div class="code" id="code" role="img" aria-label="Code of a shopping cart, with the new lines marked in yellow"><div class="row" data-n="1"><span><span class="k">export</span> <span class="k">class</span> <span class="t">Cart</span> {</span></div><div class="row" data-n="2"><span>  <span class="k">private</span> items: <span class="t">Item</span>[] = [];</span></div><div class="row" data-n="3" data-new><span></span></div><div class="row" data-n="4" data-new><span>  <span class="f">total</span>(): <span class="t">number</span> {</span></div><div class="row" data-n="5" data-new><span>    <span class="k">return</span> <span class="k">this</span>.items.<span class="f">reduce</span>((sum, item) =&gt; sum + item.price, <span class="v">0</span>);</span></div><div class="row" data-n="6" data-new><span>  }</span></div><div class="row" data-n="7"><span>}</span></div></div>
           </div>
           <div class="talker">
             <span class="hex" id="hex" aria-hidden="true"></span>
@@ -68,8 +68,8 @@
               </div>
               <div class="foot">
                 <svg class="timer" id="timer" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" /><circle cx="10" cy="10" r="8" pathLength="1" /></svg>
-                <span id="count">1 of 3</span>
-                <button type="button" id="go">Go on</button>
+                <span id="count"></span>
+                <button type="button" id="go" hidden>Go on</button>
               </div>
             </div>
           </div>
@@ -84,17 +84,17 @@
         <li>
           <span class="hex" data-pose="check" aria-hidden="true"></span>
           <h3>See what needs a second look</h3>
-          <p>A yellow “Check this” points out guesses, risks, and things you didn’t ask for. It comes from the same AI that writes the code, so it won’t catch everything.</p>
+          <p>A yellow “Check this” points out guesses, risks, and things you didn’t ask for. It’s optional, and it comes from the same AI that writes the code, so it won’t catch everything.</p>
         </li>
         <li>
           <span class="hex" data-pose="teach" aria-hidden="true"></span>
-          <h3>Ask about any line</h3>
-          <p>Select some code and ask. A copy of your conversation answers, and it can only read files. Your question never changes the code.</p>
+          <h3>Ask about any change</h3>
+          <p>Select code in a step and ask. A copy of your conversation answers, and it can only read files. Your question never changes the code.</p>
         </li>
         <li>
           <span class="hex" data-pose="rush" aria-hidden="true"></span>
           <h3>Fast-forward what you know</h3>
-          <p>Seen enough? Let one step go ahead at once, or let Claude Code finish the whole request.</p>
+          <p>Seen enough? Let one step go ahead at once, or the whole request. Claude Code can still ask you before it runs a command.</p>
         </li>
         <li>
           <span class="hex" data-pose="happy" aria-hidden="true"></span>
@@ -167,7 +167,7 @@
           </li>
           <li>
             <h3>Allow it once</h3>
-            <p>Your Mac will stop AIDE the first time, because this early version isn’t registered with Apple yet. Click Done, not Move to Trash. Then open System Settings, go to Privacy &amp; Security, scroll down and click Open Anyway. That button is there for about an hour after you try to open AIDE. <a href="https://support.apple.com/en-us/102445">Apple explains it here</a>.</p>
+            <p>Your Mac will stop AIDE the first time, because this early version isn’t registered with Apple yet. Close that message, but don’t move AIDE to the Trash. Then open System Settings, go to Privacy &amp; Security, scroll down and click Open Anyway. That button is there for about an hour after you try to open AIDE. <a href="https://support.apple.com/en-us/102445">Apple explains it here</a>.</p>
           </li>
           <li>
             <h3>Open your project and connect</h3>
@@ -189,8 +189,9 @@
         <h3>What it does on your Mac</h3>
         <ul>
           <li>AIDE only reads your project. Claude Code makes the changes.</li>
+          <li>For lessons and “Check this”, Claude Code writes short notes into a folder called <code>.aide</code> in your home folder. AIDE deletes them right after.</li>
           <li>Connect adds AIDE to your Claude Code settings, for all your projects. It only does something while AIDE has the project open. To undo it, choose File, then Disconnect Claude Code.</li>
-          <li>There is no AIDE account and no AIDE server. Claude Code writes the explanations, so they count towards your Claude usage.</li>
+          <li>There is no AIDE account and no AIDE server. Claude Code writes the explanations and answers your questions, so both count towards your Claude usage.</li>
         </ul>
       </div>
     </section>

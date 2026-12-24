@@ -78,6 +78,7 @@
   let line = 0;
   let typing = null;
   let goesOn = 0;
+  let wentOn = -Infinity;
 
   const row = (n, text, isNew) => {
     const element = document.createElement('div');
@@ -155,7 +156,10 @@
     timer.style.setProperty('--ms', `${ms}ms`);
     void timer.getBoundingClientRect();
     timer.dataset.runs = '';
-    goesOn = setTimeout(goOn, ms);
+    goesOn = setTimeout(() => {
+      wentOn = performance.now();
+      goOn();
+    }, ms);
   }
   function goOn() {
     const { lines } = STEPS[step];
@@ -169,6 +173,8 @@
     say();
   }
   go.addEventListener('click', () => {
+    // It has just gone on by itself, so this press was still meant for the line before.
+    if (performance.now() - wentOn < 500) return;
     if (step === STEPS.length) {
       step = 0;
       at('agent').textContent = 'Waiting for you in AIDE';
@@ -182,6 +188,7 @@
     draw();
     say();
   });
+  go.hidden = false;
   begin();
 
   /* Someone who comes from a phone can't use the download there. */

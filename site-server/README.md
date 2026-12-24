@@ -5,26 +5,28 @@ web server there, Caddy. Both sites have their own name, files and certificate.
 
 ## Once
 
+`SERVER` stands for the server's address. The commands run on the Mac, in the folder of this repository.
+
 1. **Point the names to the server.** `ki-ide.com` and `www.ki-ide.com` each need an A record with the server's address,
    the same one that JobScanner's domain has. On Cloudflare, both are "DNS only". Wait until `dig +short ki-ide.com` shows it,
    because Caddy asks for the certificates right after step 4.
 2. **Let JobScanner's setup keep this site.** Its `provision.sh` writes `/etc/caddy/Caddyfile` anew each time. So this line goes
-   at the end of `deploy/linux/Caddyfile` in the JobScanner repository. Step 4 adds it on the server:
+   at the end of `deploy/linux/Caddyfile` in the JobScanner repository. As long as the folder is empty, Caddy only notes that.
 
        import /etc/caddy/sites/*.caddy
 
-   Without any file in that folder, Caddy only notes that it is empty.
 3. **Copy the page**, as described below.
-4. **Add the site**, as root on the server:
+4. **Add the site.** The script puts that line on the server too, if it isn't there yet:
 
-       cp -p /etc/caddy/Caddyfile /root/Caddyfile.before-ki-ide
-       tail -c1 /etc/caddy/Caddyfile | grep -q . && echo >> /etc/caddy/Caddyfile
-       echo 'import /etc/caddy/sites/*.caddy' >> /etc/caddy/Caddyfile
-       install -D -m 0644 ki-ide.caddy /etc/caddy/sites/ki-ide.caddy
-       set -a; . /etc/jobscanner/caddy.env; set +a
-       caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile && systemctl reload caddy
+       ssh root@SERVER mkdir -p /root/ki-ide
+       scp site-server/add-site.sh site-server/ki-ide.caddy root@SERVER:/root/ki-ide/
+       ssh root@SERVER bash /root/ki-ide/add-site.sh
 
-   A reload doesn't interrupt JobScanner. To undo it, put the copy back and reload again.
+   Caddy checks everything before it takes it over, and JobScanner stays online meanwhile. If something is wrong, the script puts
+   the files back.
+
+To take the site off again, delete `/etc/caddy/sites/ki-ide.caddy` on the server and run `systemctl reload caddy`. After a change
+to `ki-ide.caddy`, do step 4 again.
 
 ## For each new version
 
@@ -42,9 +44,11 @@ old ones by hand.
 
 ## Check it
 
-    curl -sI https://ki-ide.com/ | head -1                 # 200
-    curl -sI https://www.ki-ide.com/ | grep -i location    # https://ki-ide.com/
-    curl -sf https://JOBSCANNER-DOMAIN/healthz             # ok
+    curl -sI https://ki-ide.com/
+    curl -sI https://www.ki-ide.com/
+    curl -s https://JOBSCANNER-DOMAIN/healthz
+
+The first answers `200`, the second leads to `https://ki-ide.com/`, and JobScanner still says `ok`.
 
 Then download AIDE from the page on a Mac and open it. A build that is only signed for local use needs "Open Anyway" there,
 which the page explains. With an Apple Developer ID that step goes away, and so does its text in `site/index.html`.

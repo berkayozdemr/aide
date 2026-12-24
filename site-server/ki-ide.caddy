@@ -14,16 +14,22 @@ ki-ide.com {
 		-Server
 	}
 
-	# Browsers ask each time whether the page is new, which costs next to nothing.
-	@page not path /download/*.zip
-	header @page Cache-Control "no-cache"
-
-	# The version is in the name, so a file here never changes.
-	@download path /download/*.zip
+	# The version is in the name, so a download that is there never changes.
+	@download {
+		path /download/*.zip
+		file
+	}
 	header @download {
 		Cache-Control "public, max-age=31536000, immutable"
 		Content-Disposition attachment
 	}
+
+	# Browsers ask each time whether anything else is new, which costs next to nothing.
+	@page not {
+		path /download/*.zip
+		file
+	}
+	header @page Cache-Control "no-cache"
 
 	file_server
 }
