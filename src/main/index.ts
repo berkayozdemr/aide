@@ -1,5 +1,6 @@
 import { statSync } from 'node:fs';
 import { readFile, realpath, stat } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { extname, join, resolve } from 'node:path';
 import {
   app,
@@ -17,11 +18,12 @@ import {
 import type { ProjectInfo, ProjectSettings, SearchOptions } from '@shared/api';
 import type { Question } from '@shared/follow';
 import { Asker, writePrompt } from './ask';
-import { isConnected, setConnected, socketPath } from './claudeSettings';
+import { isConnected, refreshHooks, setConnected, socketPath } from './claudeSettings';
 import { Follower, FollowHub } from './follower';
 import { listenForHooks } from './hookServer';
 import { removeAllExtras } from './lessons';
 import { buildMenu } from './menu';
+import { mayRun, type Hello, type Welcome } from './oneCopy';
 import { describeProject, resolveInside } from './paths';
 import { IMAGE_TYPES, Project } from './project';
 import { listFiles, Searcher } from './ripgrep';
@@ -55,6 +57,11 @@ protocol.registerSchemesAsPrivileged([
   { scheme: 'aide-file', privileges: { standard: true, secure: true } },
 ]);
 
+/** Another build can be put where the last one was. Inside a package, Electron makes up when files changed, so this asks about the package itself. */
+const packedAt = () => (createRequire(import.meta.url)('original-fs') as typeof import('node:fs')).statSync(app.getAppPath()).mtimeMs;
+/** A build in development is always a new one. */
+const BUILD = app.isPackaged ? `${packedAt()} ${process.execPath}` : `${DEV_URL ? process.pid : statSync(import.meta.filename).mtimeMs} ${import.meta.filename}`;
+
 /** What each window has open, by its web contents id. */
 const sessions = new Map<number, { project: Project; searcher: Searcher; follower: Follower; asker: Asker }>();
 /** Folders passed on the command line or dropped on the dock icon, waiting for a window. */
@@ -76,6 +83,56 @@ function closeSession(id: number): void {
   sessions.delete(id);
 }
 
+const waitsIn = (window: BrowserWindow) => !window.isDestroyed() && !!sessions.get(window.webContents.id)?.follower.waits;
+/** Questions without an answer yet. Whoever wants to know in the meantime waits for the same one. */
+const questions = new Map<BrowserWindow, Promise<boolean>>();
+/** Everyone was asked, so windows close without another word. */
+let leaving = false;
+
+/** Whether a window can let go of its project. Asks when a change there still waits for Next. */
+async function mayLeave(window: BrowserWindow, reason = ''): Promise<boolean> {
+  if (leaving || !waitsIn(window)) return true;
+  if (!questions.has(window)) questions.set(window, askToLeave(window, reason).finally(() => questions.delete(window)));
+  return questions.get(window)!;
+}
+
+async function askToLeave(window: BrowserWindow, reason: string): Promise<boolean> {
+  bringUp(window);
+  // Nobody reads behind a dialog, so the countdown doesn't let the change go in the meantime.
+  window.webContents.send('command', 'stay');
+  // Once nothing waits there any more, the window can close under its question. Then nobody is left to answer it.
+  const closed = new Promise<boolean>((done) => window.once('closed', () => done(true)));
+  const answer = dialog.showMessageBox(window, {
+    type: 'warning',
+    message: 'A change is still waiting for you',
+    detail: `${reason}If you leave now, Claude Code asks about this change in its own window. After that it goes on without AIDE.`,
+    buttons: ['Keep Reading', 'Leave Anyway'],
+    defaultId: 0,
+    cancelId: 0,
+  });
+  return Promise.race([answer.then(({ response }) => response === 1), closed]);
+}
+
+async function mayQuit(reason?: string): Promise<boolean> {
+  const asked = new Set<BrowserWindow>();
+  // A change can come in for another window while someone thinks about the first.
+  const next = () => BrowserWindow.getAllWindows().find((window) => waitsIn(window) && !asked.has(window));
+  for (let window = next(); window; window = next()) {
+    if (!(await mayLeave(window, reason))) return false;
+    asked.add(window);
+  }
+  return (leaving = true);
+}
+
+function bringUp(window: BrowserWindow): void {
+  if (window.isMinimized()) window.restore();
+  window.show();
+}
+
+/** Claude Code's steps only show up in one window of a project, so an open one comes to the front instead of getting a second. */
+const windowWith = (root: string) =>
+  BrowserWindow.getAllWindows().find((window) => !window.isDestroyed() && root === (sessions.get(window.webContents.id)?.project.root ?? queued.get(window.webContents.id)));
+
 async function openProject(window: BrowserWindow, path: string): Promise<ProjectInfo | null> {
   let root: string;
   try {
@@ -85,6 +142,14 @@ async function openProject(window: BrowserWindow, path: string): Promise<Project
     return null;
   }
   const contents = window.webContents;
+  const open = sessions.get(contents.id);
+  if (open?.project.root === root) return open.project.info;
+  const other = windowWith(root);
+  if (other) {
+    bringUp(other);
+    return null;
+  }
+  if (!(await mayLeave(window)) || window.isDestroyed()) return null;
   closeSession(contents.id);
   const send = (channel: string, payload: unknown) => {
     if (!contents.isDestroyed()) contents.send(channel, payload);
@@ -153,7 +218,16 @@ function createWindow(folder?: string): void {
   if (folder) queued.set(id, folder);
 
   window.once('ready-to-show', () => window.show());
-  window.on('close', () => saveSettings({ bounds: window.getNormalBounds() }));
+  let sure = false;
+  window.on('close', (event) => {
+    saveSettings({ bounds: window.getNormalBounds() });
+    if (sure || leaving || !waitsIn(window)) return;
+    event.preventDefault();
+    void mayLeave(window).then((yes) => {
+      sure = yes;
+      if (yes && !window.isDestroyed()) window.close();
+    });
+  });
   window.on('closed', () => closeSession(id));
 
   // The window only ever shows our own page. Links found in code open in the browser.
@@ -211,10 +285,12 @@ function registerIpc(): void {
     return filePaths[0] ? openProject(window, filePaths[0]) : null;
   });
   ipcMain.handle('open-folder', (event, path: string) => openProject(windowOf(event), path));
-  ipcMain.handle('close-project', (event) => {
+  ipcMain.handle('close-project', async (event) => {
+    if (!(await mayLeave(windowOf(event)))) return false;
     closeSession(event.sender.id);
     saveSettings({ lastProject: null });
     windowOf(event).setTitle('AIDE');
+    return true;
   });
   ipcMain.handle('recents', listRecents);
   ipcMain.handle('forget-recent', (_event, root: string) => {
@@ -232,7 +308,11 @@ function registerIpc(): void {
   ipcMain.handle('is-connected', () => isConnected());
   ipcMain.handle('set-connected', (_event, on: boolean) => setConnected(on));
   ipcMain.handle('step-text', (event, id: string) => sessionOf(event).follower.text(id));
-  ipcMain.on('next-step', (event, id: string, read: boolean) => sessionOf(event).follower.next(id, read));
+  ipcMain.on('next-step', (event, id: string, read: boolean) => {
+    // Another change can come in behind an open question, and the countdown starts over for that one.
+    if (!read && questions.has(windowOf(event))) event.sender.send('command', 'stay');
+    else sessionOf(event).follower.next(id, read);
+  });
   ipcMain.on('call-back', (event) => windowOf(event).flashFrame(true));
   ipcMain.on('fast-forward', (event, turn: string, on: boolean) => sessionOf(event).follower.fastForward(turn, on));
   ipcMain.on('ask', (event, question: Question) => {
@@ -290,28 +370,65 @@ function registerProtocols(): void {
 
 /** Folders dropped on the dock icon before the app is ready. */
 const early: string[] = [];
+let started = false;
 app.on('open-file', (event, path) => {
   event.preventDefault();
   if (!isFolder(path)) return;
-  if (app.isReady()) createWindow(path);
+  if (started) void showFolder(path);
   else early.push(path);
 });
 
-void app.whenReady().then(() => {
+async function showFolder(path: string): Promise<void> {
+  const root = await realpath(path).catch(() => path);
+  const window = windowWith(root);
+  if (window) bringUp(window);
+  else createWindow(root);
+}
+
+/** Another copy just started. The same build can do what it was asked for here, and any other build takes over. */
+async function welcome({ build, folders }: Hello): Promise<Welcome> {
+  app.focus({ steal: true });
+  if (build === BUILD) {
+    const [window] = BrowserWindow.getAllWindows();
+    if (folders.length > 0) for (const folder of folders) await showFolder(folder);
+    else if (window) bringUp(window);
+    else createWindow(settings().lastProject ?? undefined);
+    return { stays: true };
+  }
+  if (!(await mayQuit('Another version of AIDE just started, and only one can run at a time. '))) return { stays: true };
+  // After the answer is out.
+  setTimeout(() => app.quit(), 100);
+  return { leaves: process.pid };
+}
+
+app.on('before-quit', (event) => {
+  if (leaving || !BrowserWindow.getAllWindows().some(waitsIn)) return;
+  event.preventDefault();
+  void mayQuit().then((yes) => yes && app.quit());
+});
+
+void app.whenReady().then(async () => {
+  const requested = process.argv
+    .slice(app.isPackaged ? 1 : 2)
+    .filter((argument) => !argument.startsWith('-'))
+    .map((argument) => resolve(argument))
+    .filter(isFolder);
+  // The other copy saves its settings when it closes, so this comes before they are read.
+  if (!(await mayRun(socketPath(), { build: BUILD, folders: [...early, ...requested] }, () => app.requestSingleInstanceLock()))) return app.quit();
+  // Ctrl+C in the terminal that started it gets the same question as closing a window. Electron sets its own answer to these until it is ready.
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => app.quit());
+
   nativeTheme.themeSource = settings().appearance;
   registerProtocols();
   registerIpc();
   buildMenu(() => createWindow());
   const hub = new FollowHub(() => [...sessions.values()].map(({ follower }) => follower));
   void removeAllExtras();
-  app.on('will-quit', listenForHooks(socketPath(), (event, gone) => hub.handle(event, gone)));
+  refreshHooks();
+  app.on('will-quit', listenForHooks(socketPath(), (event, gone) => hub.handle(event, gone), welcome));
 
-  const requested = process.argv
-    .slice(app.isPackaged ? 1 : 2)
-    .filter((argument) => !argument.startsWith('-'))
-    .map((argument) => resolve(argument))
-    .filter(isFolder);
   const folders = [...early, ...requested];
+  started = true;
   if (folders.length > 0) folders.forEach((folder) => createWindow(folder));
   else createWindow(settings().lastProject ?? undefined);
 

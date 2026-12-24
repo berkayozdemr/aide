@@ -12,7 +12,16 @@ const settingsPath = () => join(process.env['CLAUDE_CONFIG_DIR'] ?? join(homedir
  * Hands the event to AIDE and prints its reply. It always succeeds and stays silent when AIDE is closed, so Claude Code
  * then works as if this were not here. curl ignores the user's own curl settings and proxy.
  */
-const COMMAND = `s="$HOME/${SOCKET}"; [ -S "$s" ] && curl -q -s --noproxy '*' --unix-socket "$s" -H 'Content-Type: application/json' --data-binary @- http://aide/ || true`;
+const SEND = `s="$HOME/${SOCKET}"; [ -S "$s" ] && curl -q -s --noproxy '*' --unix-socket "$s" -H 'Content-Type: application/json' --data-binary @- http://aide/`;
+
+/** When AIDE stops in the middle of a step, without a word, Claude Code asks about it. These are curl's codes for a line that went dead. */
+const ASK = { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: 'AIDE stopped before anyone could look at this there.' } };
+const LINE_WENT_DEAD = '18|52|55|56';
+
+/** What older versions of AIDE put in the settings. */
+const OLDER: unknown[] = [`${SEND} || true`];
+
+const commandFor = (event: string) => (event === 'PreToolUse' ? `${SEND}; case $? in ${LINE_WENT_DEAD}) echo '${JSON.stringify(ASK)}';; esac` : `${SEND} || true`);
 
 /** Someone may take a long break in the middle of a step. */
 const LONGEST_PAUSE_SECONDS = 24 * 60 * 60;
@@ -59,7 +68,7 @@ export function withHooks(settings: Json): Json {
   for (const event of EVENTS) {
     const pause = event === 'PreToolUse' ? { timeout: LONGEST_PAUSE_SECONDS, statusMessage: 'Waiting for Next in AIDE' } : {};
     const before = Array.isArray(hooks[event]) ? hooks[event] : [];
-    hooks[event] = [...before, { hooks: [{ type: 'command', command: COMMAND, ...pause }] }];
+    hooks[event] = [...before, { hooks: [{ type: 'command', command: commandFor(event), ...pause }] }];
   }
   return { ...clean, hooks };
 }
@@ -87,10 +96,31 @@ export function isConnected(): boolean {
   }
 }
 
-/** Returns what went wrong, or null. A file that can't be understood is left alone. */
-export function setConnected(on: boolean): string | null {
+/** Someone who connected an older AIDE gets the hooks of this one, in the same places. A hook that someone changed by hand stays as it is. */
+export function renewHooks(settings: Json): Json {
+  if (!isObject(settings['hooks'])) return settings;
+  const renew = (event: string, groups: unknown) => {
+    if (!Array.isArray(groups) || !EVENTS.includes(event)) return groups;
+    return groups.map((group: unknown) =>
+      isObject(group) && Array.isArray(group['hooks']) ? { ...group, hooks: group['hooks'].map((hook) => (isObject(hook) && OLDER.includes(hook['command']) ? { ...hook, command: commandFor(event) } : hook)) } : group,
+    );
+  };
+  return { ...settings, hooks: Object.fromEntries(Object.entries(settings['hooks']).map(([event, groups]) => [event, renew(event, groups)])) };
+}
+
+export function refreshHooks(): void {
+  if (isConnected()) change(renewHooks);
+}
+
+/** Returns what went wrong, or null. */
+export const setConnected = (on: boolean): string | null => change(on ? withHooks : withoutHooks);
+
+/** A file that can't be understood is left alone. */
+function change(how: (settings: Json) => Json): string | null {
   try {
     const { settings, indent } = readSettings();
+    const changed = how(settings);
+    if (JSON.stringify(changed) === JSON.stringify(settings)) return null;
     let file = settingsPath();
     let mode = 0o600;
     try {
@@ -101,7 +131,7 @@ export function setConnected(on: boolean): string | null {
       mkdirSync(dirname(file), { recursive: true });
     }
     const draft = `${file}.aide-${process.pid}`;
-    writeFileSync(draft, JSON.stringify(on ? withHooks(settings) : withoutHooks(settings), null, indent) + '\n', { mode });
+    writeFileSync(draft, JSON.stringify(changed, null, indent) + '\n', { mode });
     renameSync(draft, file);
     return null;
   } catch (error) {

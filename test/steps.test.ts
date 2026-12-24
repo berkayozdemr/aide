@@ -1,9 +1,12 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { withHooks, withoutHooks } from '../src/main/claudeSettings';
-import { inOrder, insideProject } from '../src/main/follower';
-import { countChanges, describeTool, isGuarded, previewEdit, writesFiles } from '../src/main/steps';
+import { renewHooks, withHooks, withoutHooks } from '../src/main/claudeSettings';
+import { Follower, FollowHub, inOrder } from '../src/main/follower';
+import { insideProject } from '../src/main/paths';
+import { changesProject, countChanges, describeTool, isGuarded, previewEdit } from '../src/main/steps';
 import { noteBefore } from '../src/main/transcript';
 import { describe as describeStep, headline, readNote } from '../src/renderer/src/note';
 
@@ -24,6 +27,37 @@ describe('Claude Code settings', () => {
     connected.hooks.Stop[0]!.hooks.push(other);
     expect(withoutHooks(connected)).toEqual({ hooks: { Stop: [{ hooks: [other] }] } });
   });
+  it('renews the hooks of an older AIDE in their places', () => {
+    const old = withHooks(mine) as { hooks: Record<string, { hooks: { command: string }[] }[]> };
+    const now = structuredClone(old);
+    // The one for the other events is still the same.
+    old.hooks['PreToolUse']![0]!.hooks[0]!.command = old.hooks['Stop']!.at(-1)!.hooks[0]!.command;
+    old.hooks['Stop']!.reverse();
+    now.hooks['Stop']!.reverse();
+    expect(renewHooks(old)).toEqual(now);
+    expect(renewHooks(now)).toEqual(now);
+    expect(renewHooks({ model: 'opus' })).toEqual({ model: 'opus' });
+    const adapted = structuredClone(now);
+    adapted.hooks['PreToolUse']![0]!.hooks[0]!.command = 'case $PWD in */learn) ;; *) exit 0;; esac; [ -S "$HOME/.aide/claude.sock" ] && curl http://aide/';
+    expect(renewHooks(adapted)).toEqual(adapted);
+  });
+  it('lets Claude Code ask when the line goes dead, and only then', () => {
+    const { hooks } = withHooks({}) as { hooks: Record<string, { hooks: { command: string }[] }[]> };
+    const home = mkdtempSync('/tmp/aide-');
+    mkdirSync(join(home, '.aide'));
+    mkdirSync(join(home, 'bin'));
+    const run = (event: string, code: number) => {
+      writeFileSync(join(home, 'bin/curl'), `#!/bin/sh\nexit ${code}\n`, { mode: 0o755 });
+      return execFileSync('sh', ['-c', hooks[event]![0]!.hooks[0]!.command], { env: { HOME: home, PATH: `${join(home, 'bin')}:/usr/bin:/bin` }, encoding: 'utf8' });
+    };
+    expect(run('PreToolUse', 52)).toBe('');
+    const server = createServer().listen(join(home, '.aide/claude.sock'));
+    expect(JSON.parse(run('PreToolUse', 52)).hookSpecificOutput).toMatchObject({ hookEventName: 'PreToolUse', permissionDecision: 'ask' });
+    // Nobody listens there, or everything went well.
+    for (const [event, code] of [['PreToolUse', 7], ['PreToolUse', 0], ['Stop', 52]] as const) expect(run(event, code)).toBe('');
+    server.close();
+    rmSync(home, { recursive: true });
+  });
 });
 
 describe('previewEdit', () => {
@@ -38,6 +72,17 @@ describe('previewEdit', () => {
   it('falls back to the changed part when the text is not in the file', () => {
     expect(edit({ old_string: '“x”', new_string: 'y' }, '"x"')).toEqual({ path: 'a.ts', before: '“x”', after: 'y', partial: true });
   });
+  it('shows what stood in a cell of a notebook', () => {
+    const notebook = JSON.stringify({ cells: [{ id: 'a1', source: 'x = 1\ny = 2' }, { source: ['# Title\n', 'Text'] }] });
+    const cell = (input: object, current: string | null = notebook) => edit(input, current, 'NotebookEdit');
+    const part = (before: string, after: string) => ({ path: 'a.ts', before, after, partial: true });
+    expect(cell({ cell_id: 'a1', new_source: 'x = 3' })).toEqual(part('x = 1\ny = 2', 'x = 3'));
+    expect(cell({ cell_id: 'a1', new_source: '', edit_mode: 'delete' })).toEqual(part('x = 1\ny = 2', ''));
+    expect(cell({ cell_id: 'cell-1', new_source: 'old', edit_mode: 'delete' })).toEqual(part('# Title\nText', ''));
+    expect(cell({ cell_id: 'a1', new_source: 'z', edit_mode: 'insert' })).toEqual(part('', 'z'));
+    for (const id of ['b2', 'cell-2', undefined]) expect(cell({ cell_id: id, new_source: 'z' })).toEqual(part('', 'z'));
+    for (const current of [null, '', '{}', 'no notebook']) expect(cell({ cell_id: 'a1', new_source: 'z', edit_mode: 'delete' }, current)).toEqual(part('', 'z'));
+  });
 });
 
 describe('countChanges', () => {
@@ -49,20 +94,104 @@ describe('countChanges', () => {
   });
 });
 
-describe('writesFiles', () => {
-  it('spots commands that write to files', () => {
-    for (const command of ['echo hi > a.txt', "cat <<'EOF' >> a.ts\nx\nEOF", "sed -i 's/a/b/' a.ts", 'ls | tee out.txt', `python3 -c "open('a', 'w').write('x')"`]) {
-      expect(writesFiles(command), command).toBe(true);
-    }
-  });
+describe('what waits for Next', () => {
   it('knows the files that Claude Code guards', () => {
     for (const path of ['.mcp.json', 'app/.git/hooks/pre-commit', '.vscode/tasks.json', 'lefthook.yml']) expect(isGuarded(path), path).toBe(true);
     for (const path of ['src/cart.ts', 'a.b/c.ts', 'my-lefthook.yml', 'notes..md']) expect(isGuarded(path), path).toBe(false);
   });
-  it('lets ordinary commands through', () => {
-    for (const command of ['npm test', 'npm test 2>&1 | tail -5', 'ls 2>/dev/null', 'grep -n "a > b" x.ts', "sed -n '1,5p' a.ts", 'node -e "x => x"', 'git status']) {
-      expect(writesFiles(command), command).toBe(false);
-    }
+  it('includes what a server of someone changes in the project', () => {
+    const [root, input] = ['/work/shop', { path: '/work/shop/src/a.ts', content: 'a\nb', dryRun: false }];
+    const waits = (tool: string, given: object) => describeTool(tool, given as typeof input).kind === 'command' && changesProject(tool, given as typeof input, root, root);
+    expect(waits('mcp__files__write_file', input)).toBe(true);
+    expect(waits('mcp__ide__createNewFile', { pathInProject: 'src', filePath: 'src/a.ts' })).toBe(true);
+    expect(waits('mcp__files__move_file', { source: 'a.ts', destination: '/tmp/a.ts' })).toBe(true);
+    expect(waits('mcp__files__edit_files', { files: [{ path: 'a.ts', edits: [] }] })).toBe(true);
+    expect(waits('mcp__files__write_file', { ...input, path: '/tmp/a.ts' })).toBe(false);
+    expect(waits('mcp__files__read_file', input)).toBe(false);
+    expect(waits('mcp__github__create_or_update_file', { owner: 'ada', repo: 'shop', path: 'a.ts', content: '' })).toBe(false);
+    expect(waits('mcp__mail__create_draft', { subject: 'a.ts' })).toBe(false);
+    expect(describeTool('mcp__files__write_file', input)).toEqual({ kind: 'command', label: 'Uses files: write_file', command: 'path: /work/shop/src/a.ts\ncontent:\na\nb\ndryRun: false' });
+
+    const all = (expected: boolean, calls: [tool: string, input: object][]) => expect(calls.filter(([tool, given]) => waits(`mcp__${tool}`, given) !== expected)).toEqual([]);
+    all(true, [
+      ['jetbrains__create_new_file', { pathInProject: 'src/a.ts' }],
+      ['jetbrains__create_new_file', { projectPath: root, pathInProject: 'src/a.ts' }],
+      ['jetbrains__replace_text_in_file', { pathInProject: 'src/a.ts' }],
+      ['jetbrains__rename_refactoring', { pathInProject: 'src/a.ts' }],
+      ['files__write_file', { file_name: 'a.ts' }],
+      ['task-master__add_task', { projectRoot: root }],
+      ['task-master__set_task_status', { projectRoot: root }],
+      ['dart__dart_format', { roots: [{ root: 'file:///work/shop' }] }],
+      ['xcode__XcodeWrite', { path: 'a.swift' }],
+      ['xcode__XcodeUpdate', { path: 'a.swift' }],
+      ['xcode__XcodeRM', { path: 'a.swift' }],
+      ['xcode__XcodeMV', { sourcePath: 'a.swift', destinationPath: 'b.swift' }],
+      ['xcode__XcodeMakeDir', { directoryPath: 'App' }],
+      ['figma__download_figma_images', { localPath: '/work/shop/public' }],
+      ['figma__get_design_context', { dirForAssetWrites: '/work/shop/public' }],
+      ['git__git_checkout', { repo_path: root, branch_name: 'x' }],
+      ['git__git_checkout_branch', { repo_path: root }],
+      ['git__git_reset', { repo_path: root }],
+      ['git__git_checkout', { repo_path: '/work' }],
+      ['git__apply_patch', { repo_path: root, patch: 'a\nb' }],
+      ...['stash', 'merge', 'pull', 'clean', 'rebase', 'revert', 'cherry_pick'].map((name): [string, object] => [`git__git_${name}`, { path: root }]),
+      ['git__git_clone', { url: 'https://a.b/c', localPath: 'c' }],
+      ['unity__manage_script', { path: 'a.cs' }],
+      ['files__put_file', { path: 'a.ts' }],
+      ['files__move_file', { source: 'README', destination: 'docs' }],
+      ['xcodebuild__scaffold_ios_project', { outputPath: root }],
+      ['ide__edit_file', { uri: 'file:///work/shop/a.md' }],
+      ['ide__edit_file', { uri: 'file:///work/shop/100%.md' }],
+      ['ide__edit_file', { uri: 'file://src/a.ts' }],
+      ['ide__edit_file', { uri: 'file:///work/shop/a%2Fb.ts' }],
+      ['desktop-commander__start_process', { command: 'rm -rf src' }],
+      ['desktop-commander__execute_command', { command: 'rm -rf src' }],
+      ['serena__execute_shell_command', { command: 'rm -rf src', cwd: 'web' }],
+      ['jetbrains__execute_terminal_command', { command: 'npx prettier --write .' }],
+      ['ide__executeCode', { code: "open('a', 'w').write('x')" }],
+      ['editor__edit', { command: 'create', path: 'a.ts' }],
+      ['shell__run_command', { command: 'rm', args: ['-rf', 'src'] }],
+      ['shell__run', { command: ['bash', '-lc', 'rm -rf src'] }],
+    ]);
+    all(false, [
+      ['git__git_diff', { repo_path: root }],
+      ['git__git_log', { repo_path: root }],
+      ['git__git_status', { repo_path: root }],
+      ['git__git_commit', { repo_path: root, message: 'x' }],
+      ['git__git_add', { repo_path: root, files: ['a.ts'] }],
+      ['git__git_create_branch', { repo_path: root, branch_name: 'x' }],
+      ['xcodebuild__build_sim', { projectPath: root }],
+      ['xcodebuild__test_sim', { projectPath: root }],
+      ['serena__activate_project', { project_path: root }],
+      ['browser__take_screenshot', { path: 'a.png' }],
+      ['browser__browser_file_upload', { paths: ['a.png'] }],
+      ['ide__run_tests', { path: 'test' }],
+      ['gitlab__create_or_update_file', { project_id: '1', file_path: 'src/a.ts' }],
+      ['calendar__create_event', { source: 'web', title: 'x' }],
+      ['linear__create_issue', { source: 'web' }],
+      ['linear__set_profile', { profile: 'ada', direction: 'up' }],
+      ['ide__edit_file', { uri: 'file:///x/a%2Fb.ts' }],
+      ['desktop-commander__start_process', { command: 'npm test' }],
+      ['serena__execute_shell_command', { command: 'rm -rf src', cwd: '/tmp/x' }],
+      ['dart__pub', { command: 'add', packages: ['http'] }],
+      ['shell__run_command', { command: 'git', args: ['status'] }],
+      ['db__run', { command: 5 }],
+      ['github__merge_pull_request', { owner: 'ada', repo: 'shop', path: 'a' }],
+      ['ide__executeCode', { code: "print(open('a').read())" }],
+    ]);
+  });
+  it('knows whether an agent outside the project changes it', () => {
+    const root = '/work/shop/web';
+    const all = (expected: boolean, cwd: string, commands: string[]) => expect(commands.filter((command) => changesProject('Bash', { command }, root, cwd, true) !== expected)).toEqual([]);
+    all(true, '/work/shop', ['rm -rf web/src/a.ts', 'git checkout .', 'npx prettier --write web/src', 'cd web && rm src/a.ts', 'npm install', 'rm -rf ../shop']);
+    all(false, '/work/shop', ['rm api/x.ts', 'npx prettier --write api', '(cd api && npm install)', 'npm test', 'rm -rf /tmp/x']);
+    all(true, '/work/shop/api', ['rm /work/shop/web/a.ts', 'cd .. && npm install']);
+    all(false, '/work/shop/api', ['rm x.ts', 'npm install', 'rm ~/x']);
+    expect(changesProject('Bash', { command: 'rm api/x.ts' }, root, '/work/shop')).toBe(true);
+    const write = (path: string, cwd: string) => changesProject('mcp__filesystem__write_file', { path }, root, cwd, true);
+    expect(write('/work/shop/web/a.ts', '/work/shop/api')).toBe(true);
+    expect(write('web/a.ts', '/work/shop')).toBe(true);
+    expect(write('a.ts', '/work/shop')).toBe(false);
   });
 });
 
@@ -140,5 +269,33 @@ describe('insideProject', () => {
     expect(insideProject(root, join(box, 'shop2/a.ts'))).toBeNull();
     expect(insideProject(root, join(root, '../x'))).toBeNull();
     rmSync(box, { recursive: true });
+  });
+});
+
+describe('the project that a step belongs to', () => {
+  const [shop, web, api] = ['/Users/ada/shop', '/Users/ada/shop/web', '/Users/ada/shop/api'];
+  /** Which projects have the step, when these are open. */
+  const of = async (tool_name: string, tool_input: Record<string, unknown>, cwd: string, ...open: string[]) => {
+    const followers = open.map((root) => new Follower(root, () => {}, () => {}));
+    const event = { hook_event_name: 'PreToolUse', session_id: 's', cwd, tool_name, tool_input, tool_use_id: 't' };
+    void new FollowHub(() => followers).handle(event, new AbortController().signal);
+    await new Promise((done) => setTimeout(done, 20));
+    return followers.filter((one) => one.waits).map((one) => one.root);
+  };
+  const run = (command: string, cwd: string, ...open: string[]) => of('Bash', { command }, cwd, ...open);
+  it('is the one that the agent runs in', async () => {
+    expect(await run('rm a.ts', web, shop, web)).toEqual([web]);
+    expect(await run('rm ../api/a.ts', web, api, web)).toEqual([web]);
+  });
+  it('is the one that a command changes from outside', async () => {
+    expect(await run('rm web/a.ts', shop, api, web)).toEqual([web]);
+    expect(await run(`rm ${web}/a.ts`, api, web)).toEqual([web]);
+    expect(await run('cd web && rm a.ts', shop, web)).toEqual([web]);
+    expect(await run('git checkout .', shop, web)).toEqual([web]);
+    expect(await of('mcp__files__write_file', { path: `${web}/a.ts`, content: 'a' }, shop, web)).toEqual([web]);
+  });
+  it('is none when a command changes something else', async () => {
+    expect(await run('rm api/a.ts', shop, web)).toEqual([]);
+    expect(await run('ls web', shop, web)).toEqual([]);
   });
 });

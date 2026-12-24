@@ -1,24 +1,29 @@
-import { realpathSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
-import { basename, dirname, join, relative, sep } from 'node:path';
+import { basename, join } from 'node:path';
 import type { FollowState, Step, StepText, Turn } from '@shared/follow';
 import type { Guide } from '@shared/guide';
 import { decodeText } from './decode';
 import { howToWork } from './guide';
 import type { HookEvent } from './hookServer';
 import { addExtras, extraIn, lessonsFolder, removeExtra, type Extra } from './lessons';
-import { toPosix } from './paths';
-import { ASK_FOR_NOTE, askForSmaller, countChanges, describeTool, editedFile, isEdit, isGuarded, MOST_LINES_PER_STEP, previewEdit, writesFiles } from './steps';
+import { insideProject } from './paths';
+import { ASK_FOR_NOTE, askForSmaller, changesProject, countChanges, describeTool, editedFile, isEdit, isGuarded, MOST_LINES_PER_STEP, previewEdit } from './steps';
 import { isAnswered, noteInLog } from './transcript';
 
 const MOST_TURNS = 30;
 const LARGEST_FILE = 2 * 1024 * 1024;
+/** Only a cell of it is shown, and the pictures in it take most of the room. */
+const LARGEST_NOTEBOOK = 50 * 1024 * 1024;
 
 interface Reply {
-  hookSpecificOutput?: { hookEventName: string; permissionDecision?: 'allow' | 'deny'; permissionDecisionReason?: string; additionalContext?: string };
+  hookSpecificOutput?: { hookEventName: string; permissionDecision?: 'allow' | 'deny' | 'ask'; permissionDecisionReason?: string; additionalContext?: string };
 }
 
 const GO_AHEAD: Reply = { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow' } };
+/** Claude Code then asks about it in its own window, also when it would normally go ahead. */
+const LET_CLAUDE_CODE_ASK: Reply = {
+  hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: 'AIDE was closed while this change waited there.' },
+};
 const refuse = (permissionDecisionReason: string): Reply => ({
   hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason },
 });
@@ -75,6 +80,7 @@ export class Follower {
   private readonly turns: Turn[] = [];
   private added = 0;
   private readonly details = new Map<string, Details>();
+  private closed = false;
   /** Files that were already sent back once, so an edit that can't be split still gets through. */
   private readonly sentBack = new Set<string>();
 
@@ -107,13 +113,20 @@ export class Follower {
     const turn = this.turns.find((one) => one.id === id);
     if (!turn) return;
     turn.forward = on;
-    if (on) for (const step of turn.steps) this.release(step, unseen(step));
+    // A helper can wait with a warning that nobody saw yet.
+    if (on) for (const step of turn.steps) if (!step.check) this.release(step, unseen(step));
     this.onChange();
   }
 
-  /** Lets go of everything, when the project closes. */
+  /** Whether a change waits for Next. */
+  get waits(): boolean {
+    return this.steps().some((step) => step.status === 'waiting');
+  }
+
+  /** Lets go of everything, when the project closes. Nobody pressed Next, so nothing is approved. */
   close(): void {
-    for (const step of this.steps()) this.release(step, {});
+    this.closed = true;
+    for (const step of this.steps()) this.release(step, LET_CLAUDE_CODE_ASK);
   }
 
   prompted(conversation: Conversation): Reply {
@@ -169,11 +182,14 @@ export class Follower {
     let preview: StepText | undefined;
     if (file !== null) {
       const absolute = join(this.root, file);
-      const current = await readText(absolute);
+      const cell = tool === 'NotebookEdit';
+      const deletes = cell && input['edit_mode'] === 'delete';
+      const current = await readText(absolute, cell ? LARGEST_NOTEBOOK : LARGEST_FILE);
       preview = previewEdit(tool, input, file, current.text);
+      if (deletes ? !preview.before : tool === 'Write' && current.exists && current.text === null) preview.hides = true;
       const { added, removed } = countChanges(preview.before, preview.after);
       step = { id, kind: 'edit', status: 'running', label: basename(file), note: '', path: file, created: !current.exists, added, removed };
-      if (!this.turnOf(conversation).forward && added + removed > MOST_LINES_PER_STEP && !this.sentBack.has(`${conversation.promptId}:${file}`)) {
+      if (!this.turnOf(conversation).forward && !deletes && added + removed > MOST_LINES_PER_STEP && !this.sentBack.has(`${conversation.promptId}:${file}`)) {
         this.sentBack.add(`${conversation.promptId}:${file}`);
         conversation.asked.add(helper);
         step.status = 'sent-back';
@@ -201,9 +217,11 @@ export class Follower {
 
     // A command that comes with a lesson or a warning is worth a look, whatever it does. While the agent only plans, it can't change the project.
     const extras = conversation.extras.get(helper);
-    const changes = step.kind === 'edit' || (step.kind === 'command' && (!!extras?.size || writesFiles(step.command ?? '')));
+    const changes = step.kind === 'edit' || (step.kind === 'command' && (!!extras?.size || changesProject(tool, input, this.root, event.cwd)));
     const { forward } = this.turnOf(conversation);
     const pauses = !forward && changes && event.permission_mode !== 'plan' && !gone.aborted;
+    // The project closed while the note was looked up, so nobody can press Next any more.
+    if (pauses && this.closed) return LET_CLAUDE_CODE_ASK;
     if (step.kind === 'edit') {
       if (step.note) conversation.asked.delete(helper);
       else if (pauses && !conversation.asked.has(helper)) {
@@ -361,40 +379,27 @@ export class FollowHub {
     return conversation;
   }
 
-  /** The project that holds the file, or else the folder the agent runs in. The deepest one wins. */
+  /**
+   * The project that holds the file, or else the folder the agent runs in. The deepest one wins. An agent can also run
+   * next to a project or in a folder above it, and then a command counts for the project that it changes.
+   */
   private followerFor(event: HookEvent): Follower | undefined {
+    const { tool_name: tool = '', tool_input: input = {}, cwd } = event;
     const byDepth = this.followers().toSorted((a, b) => b.root.length - a.root.length);
-    const file = isEdit(event.tool_name ?? '') ? editedFile(event.tool_input ?? {}) : '';
+    const file = isEdit(tool) ? editedFile(input) : '';
+    const isCommand = event.hook_event_name === 'PreToolUse' && !file;
     return (
       (file ? byDepth.find((one) => insideProject(one.root, file) !== null) : undefined) ??
-      byDepth.find((one) => insideProject(one.root, event.cwd) !== null)
+      byDepth.find((one) => insideProject(one.root, cwd) !== null) ??
+      (isCommand ? byDepth.find((one) => changesProject(tool, input, one.root, cwd, true)) : undefined)
     );
   }
 }
 
-/** The path relative to the project, or null when it lies outside. Follows links in the folders that exist. */
-export function insideProject(root: string, path: string): string | null {
-  if (!path) return null;
-  let folder = path;
-  const missing: string[] = [];
-  for (;;) {
-    try {
-      folder = realpathSync(folder);
-      break;
-    } catch {
-      if (dirname(folder) === folder) break;
-      missing.unshift(basename(folder));
-      folder = dirname(folder);
-    }
-  }
-  const inside = relative(root, join(folder, ...missing));
-  return inside === '..' || inside.startsWith('..' + sep) || inside.startsWith(sep) ? null : toPosix(inside);
-}
-
-async function readText(path: string): Promise<{ exists: boolean; text: string | null }> {
+async function readText(path: string, largest: number): Promise<{ exists: boolean; text: string | null }> {
   try {
     const info = await stat(path);
-    if (!info.isFile() || info.size > LARGEST_FILE) return { exists: true, text: null };
+    if (!info.isFile() || info.size > largest) return { exists: true, text: null };
     return { exists: true, text: decodeText(await readFile(path), false) };
   } catch {
     return { exists: false, text: null };

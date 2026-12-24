@@ -16,6 +16,9 @@ const SHORTEST_MS = 6_000;
 /** For the note and the change. A lesson is there to be read, so it gets all of its time. */
 const LONGEST_MS = 90_000;
 
+/** For what the countdown has to scroll to. */
+export const LOOK_ON_MS = 5_000;
+
 export const lettersIn = (text: string): number => text.length + 2 * (text.match(SIGNS)?.length ?? 0);
 
 /** `told` means that Hex has just said all of it. */

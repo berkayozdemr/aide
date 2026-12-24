@@ -1,7 +1,7 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { Step } from '@shared/follow';
 import { startDrag } from './cloud';
-import { goOn, openCloud, sayAgain, sayNext } from './follow';
+import { goOn, openCloud, sayAgain, sayNext, sightOf, WARNING } from './follow';
 import { Icon } from './icons';
 import { keys } from './keys';
 import { ARRIVE_MS, calm } from './motion';
@@ -10,6 +10,7 @@ import { lineMs } from './reading';
 import { useStore, type State } from './store';
 import { lastWords, linesOf, needsCode, type Line } from './speech';
 import { lineNumbers } from './text';
+import { useCloudSight } from './useCloudSight';
 import { useTimeLeft } from './useTimeLeft';
 
 /** The name of a new file has the screen to itself first, and then Hex begins. */
@@ -28,6 +29,17 @@ export function Talk({ step, count, foot }: { step: Step; count: number; foot?: 
   useLayoutEffect(() => {
     if (now.current) now.current.scrollTop = 0;
   }, [at]);
+  const text = foot && at === lines.length - 1 ? last : (line?.text ?? '');
+  useCloudSight(step, now, step.command && text.includes(step.command) ? `${at} ${!!foot}` : null);
+  const warned = at >= lines.findLastIndex(({ about }) => about === 'check');
+  useEffect(() => {
+    // What doesn't fit in the bubble is still to be read in the cloud.
+    const isCut = lines.some(({ about }, index) => {
+      const one = now.current?.parentElement?.children[index];
+      return about === 'check' && !!one && one.scrollHeight > one.clientHeight + 1;
+    });
+    if (step.check && warned && !isCut) sightOf(step.id).end(WARNING);
+  }, [step.id, step.check, warned]);
   if (!line) return null;
   return (
     <div className="talk">
@@ -41,7 +53,7 @@ export function Talk({ step, count, foot }: { step: Step; count: number; foot?: 
         ))}
         <div ref={now} className="line now" aria-live={foot ? 'off' : 'polite'}>
           <Topic line={line} count={count} warns={!!step.check} />
-          {foot ? <Prose text={at === lines.length - 1 ? last : line.text} /> : <Said key={at} text={line.text} />}
+          {foot ? <Prose text={text} /> : <Said key={at} text={line.text} />}
         </div>
       </div>
       {foot ?? (

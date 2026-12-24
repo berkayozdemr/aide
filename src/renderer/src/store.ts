@@ -3,6 +3,7 @@ import type { FollowState, Question, StepText } from '@shared/follow';
 import { readGuide, type Guide } from '@shared/guide';
 import { create } from 'zustand';
 import type { Target } from './documents';
+import type { Unseen } from './sight';
 import type { Folder } from './tree';
 
 export type FileInfo =
@@ -82,6 +83,10 @@ export interface State {
     typing: boolean;
     /** The agent moved on to another file with it, so the file's name comes first. */
     arrives: boolean;
+    /** Where the part of it is that wasn't on screen yet, in the code and in the cloud. */
+    unseen: { code: Unseen; cloud: Unseen };
+    /** How many times the countdown went on to such a part. */
+    looks: number;
   } | null;
   /** The new file that the agent is about to make. It has a place in the tree before it exists. */
   coming: string | null;

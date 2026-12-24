@@ -197,6 +197,19 @@ it('shows a warning before a fast-forward lets the step go', async () => {
   expect(await says()).toBe('The words are a guess.');
 }, 30_000);
 
+it('shows every part of a long warning before a fast-forward lets the step go', async () => {
+  const parts = ['format', 'key', 'price'].map((one) => `The ${one} is a guess, because nothing in this project or in your request says what it should be, so please look it up before anyone uses this page.`);
+  const held = await step({ 'check-page.md': parts.join(' ') }, long);
+  for (const part of parts) {
+    await command('forward-step');
+    await eventually(says).toBe(part);
+    await page.waitForTimeout(SETTLED_MS);
+    expect(held.waiting()).toBe(true);
+  }
+  await command('forward-step');
+  expect((await held.reply).permissionDecision).toBe('allow');
+}, 30_000);
+
 it('shows all of the code at once, also right after his last words', async () => {
   const held = await step({}, long);
   await goOn();

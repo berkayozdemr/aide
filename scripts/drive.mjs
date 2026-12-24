@@ -19,7 +19,9 @@ export async function launch({ folder, guide = REVIEWER, profile = mkdtempSync(j
   const problems = [];
   page.on('console', (message) => ['error', 'warning'].includes(message.type()) && problems.push(message.text()));
   page.on('pageerror', (error) => problems.push(String(error)));
-  await app.evaluate(({ BrowserWindow, nativeTheme }, [dark, [width, height]]) => {
+  await app.evaluate(({ BrowserWindow, dialog, nativeTheme }, [dark, [width, height]]) => {
+    // Nobody is there to answer when a script ends while a change waits.
+    dialog.showMessageBox = async (_window, { buttons }) => ({ response: buttons.length - 1, checkboxChecked: false });
     nativeTheme.themeSource = dark ? 'dark' : 'light';
     BrowserWindow.getAllWindows()[0].setContentSize(width, height);
   }, [dark, size]);

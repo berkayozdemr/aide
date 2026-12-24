@@ -2,6 +2,7 @@ import type { Answer, FollowState, Step, Turn } from '@shared/follow';
 import { openFile, revealInTree } from './actions';
 import { calm } from './motion';
 import { useStore, type State } from './store';
+import { Sight, type Unseen } from './sight';
 import { linesOf, needsCode, type Line } from './speech';
 import { changedSpan, movedLine } from './text';
 
@@ -136,7 +137,9 @@ export async function showStep(id: string, bySelf = false): Promise<void> {
   // Code takes a moment to get on screen.
   cameAt = performance.now();
   shownAt = text ? Infinity : cameAt;
-  set({ step: { id, text, typing, arrives }, selected: null, target: null });
+  // The same step again still has the same to see.
+  const unseen = get().step?.id === id ? get().step!.unseen : { code: null, cloud: null };
+  set({ step: { id, text, typing, arrives, unseen, looks: 0 }, selected: null, target: null });
   if (lineNow(get())) deafUntil = cameAt + SETTLE_MS;
   // Someone who looks back wants to read it.
   else if (!bySelf && step?.status !== 'waiting') openCloud();
@@ -215,9 +218,63 @@ export function forgetSteps(): void {
   leaveStep();
   brought = undefined;
   typed.clear();
+  sights.clear();
 }
 
-/** Lets the waiting step go ahead, but only once all of it is on screen. */
+/** What was on screen of each step. */
+const sights = new Map<string, Sight>();
+export function sightOf(id: string): Sight {
+  if (!sights.has(id)) sights.set(id, new Sight());
+  return sights.get(id)!;
+}
+
+/** A warning, in the cloud and among what was on screen. */
+export const WARNING = 'check';
+
+type Place = 'code' | 'cloud';
+
+export function setUnseen(id: string, place: Place, unseen: Unseen): void {
+  const { step } = get();
+  if (step?.id === id && step.unseen[place] !== unseen) set({ step: { ...step, unseen: { ...step.unseen, [place]: unseen } } });
+}
+
+/** Where to go on reading. The code comes first. */
+export const unseenOf = ({ unseen }: NonNullable<State['step']>): Unseen => unseen.code ?? unseen.cloud;
+
+/** They scroll to what wasn't on screen yet, or only to one thing of that. */
+const scrolls: { [place in Place]?: (only?: string) => void } = {};
+export function watch(place: Place, scroll: (only?: string) => void): () => void {
+  scrolls[place] = scroll;
+  return () => {
+    if (scrolls[place] === scroll) delete scrolls[place];
+  };
+}
+
+/** Takes the reader on to what they haven't seen. That approves nothing, so it never has to wait, but Next then does. */
+function lookOn(): void {
+  const scroll = get().step?.unseen.code ? scrolls.code : scrolls.cloud;
+  if (scroll) scroll();
+  // The cloud has all of a command, also when Hex is at another line.
+  else openCloud();
+  holdNext();
+}
+
+/** Takes the reader to the warning, or to the next part of it. Returns false when they have seen all of it. */
+function bringWarning(step: Step): boolean {
+  if (!step.check || sightOf(step.id).saw(WARNING)) return false;
+  if (hasBubble(get())) {
+    const said = get().talks[step.id]?.at ?? 0;
+    const at = linesOf(step).findIndex(({ about }, index) => about === 'check' && index > said);
+    if (at === -1) openCloud();
+    else setTalk(step.id, { at });
+  } else {
+    scrolls.cloud?.(WARNING);
+    holdNext();
+  }
+  return true;
+}
+
+/** Lets the waiting step go ahead, but only once all of it was on screen. */
 export function goOn(): void {
   const { follow, step } = get();
   const waiting = waitingStep(follow);
@@ -227,7 +284,8 @@ export function goOn(): void {
   if (lineNow(get())) return early ? undefined : sayNext();
   // To see all of it approves nothing, so that never has to wait.
   if (step.typing) finishTyping();
-  else if (!early && performance.now() - shownAt > SETTLE_MS) return aide.nextStep(waiting.id, true);
+  else if (unseenOf(step)) return lookOn();
+  else if (!early && performance.now() - shownAt > SETTLE_MS) return bringWarning(waiting) ? undefined : aide.nextStep(waiting.id, true);
   if (early && get().talks[waiting.id]?.over === 'told') holdNext();
 }
 
@@ -300,24 +358,20 @@ export function openCloud(asks = false): void {
   if (asks) focusOn('#step-question');
 }
 
-/** Where the warning is that he hasn't come to yet, if there is one. */
-function warningAhead(): number | undefined {
-  const [step, line] = [toldStep(get()), lineNow(get())];
-  const at = step && line ? linesOf(step).findIndex(({ about }) => about === 'check') : -1;
-  return at > (line?.at ?? 0) ? at : undefined;
-}
-
-/** Someone doesn't wait for the rest. A warning stays on screen, also when it is late. */
+/** Someone doesn't wait for the rest. */
 function endTalk(): void {
   const { step } = get();
   const line = lineNow(get());
-  if (step && line) setTalk(step.id, { at: warningAhead() ?? line.at, over: 'told' });
+  if (step && line) setTalk(step.id, { at: line.at, over: 'told' });
 }
 
-/** The countdown is over. The step only goes ahead if it is still the one on screen, with all of its code. */
+/** The countdown is over. The step only goes ahead if it is still the one on screen, and otherwise the rest of it gets some time too. */
 export function timeIsUp(id: string): void {
   const { follow, step } = get();
-  if (waitingStep(follow)?.id === id && step?.id === id && !step.typing && performance.now() - shownAt > SETTLE_MS) aide.nextStep(id, false);
+  if (waitingStep(follow)?.id !== id || step?.id !== id || step.typing || performance.now() - shownAt <= SETTLE_MS) return;
+  if (!unseenOf(step)) return aide.nextStep(id, false);
+  set({ step: { ...step, looks: step.looks + 1 } });
+  lookOn();
 }
 
 /** Someone wants more time for the waiting step. It then waits for Next, and the one after it counts down again. */
@@ -326,32 +380,37 @@ export function stay(): void {
   if (step && waitingStep(follow)?.id === step.id) set({ stay: step.id });
 }
 
-/** Skips the rest of the typing and lets this one step go ahead. The next one waits again. */
+/** Lets this one step go ahead without reading it. The next one waits again. */
 export function forwardStep(): void {
-  const { follow, step } = get();
-  const waiting = waitingStep(follow);
-  if (!waiting) return;
-  if (step?.id !== waiting.id) return void showStep(waiting.id);
+  const waiting = waitingStep(get().follow);
+  if (waiting && canPass(waiting)) aide.nextStep(waiting.id, false);
+}
+
+/** Whether the step on screen can go ahead unread. If not, this shows what someone has to see first, and the next press does it. */
+function canPass(waiting: Step): boolean {
+  if (get().step?.id !== waiting.id) {
+    void showStep(waiting.id);
+    return false;
+  }
   // The next step comes up in the same place, and a second press isn't meant for that one.
-  if (performance.now() - cameAt < SETTLE_MS) return;
+  if (performance.now() - cameAt < SETTLE_MS) return false;
   finishTyping();
-  // Nobody lets a warning go by without having seen it. The next press does it.
-  const at = warningAhead();
-  if (at !== undefined) {
+  if (bringWarning(waiting)) {
     cameAt = performance.now();
-    return setTalk(waiting.id, { at });
+    return false;
   }
   endTalk();
-  aide.nextStep(waiting.id, true);
+  return true;
 }
 
 /** Lets the agent finish the request without waiting. The next prompt waits at each change again. */
 export function forwardRequest(): void {
   const { follow } = get();
-  const turn = turnOf(follow, waitingStep(follow)?.id) ?? follow.turns.findLast((one) => one.state === 'working');
-  if (!turn) return;
-  endTalk();
+  const waiting = waitingStep(follow);
+  const turn = turnOf(follow, waiting?.id) ?? follow.turns.findLast((one) => one.state === 'working');
+  if (!turn || (waiting && !canPass(waiting))) return;
   aide.fastForward(turn.id, true);
+  if (waiting) aide.nextStep(waiting.id, false);
 }
 
 export async function setConnected(on: boolean): Promise<void> {
@@ -370,6 +429,8 @@ export function ask(text: string): void {
   // Only one question runs at a time. A new one takes the place of one that is still being answered.
   set({ asked: [...asked.filter((one) => one.done), { ...question, answer: '', done: false }] });
   aide.ask(question);
+  // A second press on the same keys isn't meant for the change.
+  holdNext();
 }
 
 export function cancelQuestion(id: number): void {

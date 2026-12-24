@@ -11,6 +11,8 @@ export interface Change {
   top(): number;
   /** Scrolls the code so that it starts this far from the top. */
   moveTo(top: number): void;
+  /** The code or the cloud moved. */
+  moved(): void;
 }
 
 let node: HTMLElement | undefined;
@@ -85,6 +87,14 @@ export function fit(fresh = false): void {
   if (from && (fresh || side !== before)) glideFrom(node, from);
 }
 
+/** Puts the cloud back in its own place, off the code that someone moved it over. Returns false when it was there already. */
+export function putBack(): boolean {
+  if (!put) return false;
+  put = undefined;
+  fit();
+  return true;
+}
+
 /** Moves the cloud along with the code. */
 export function place(): void {
   if (!node || awaiting) return;
@@ -98,6 +108,7 @@ export function place(): void {
   // A tall change needs all the room there is, so Hex stays inside.
   node.toggleAttribute('data-tight', side === 'corner' && !!spot);
   node.dataset['placed'] = '';
+  change?.moved();
 }
 
 const inside = ({ x, y }: { x: number; y: number }, stage: Size, cloud: Size) => ({
@@ -105,6 +116,20 @@ const inside = ({ x, y }: { x: number; y: number }, stage: Size, cloud: Size) =>
   // Hex would lose his hat at the very top.
   y: Math.max(node?.querySelector('.hex') ? LEAN : 0, Math.min(y, stage.height - cloud.height)),
 });
+
+/** Between which heights on the stage the change is clear of the cloud. */
+export function clearRoom(): [from: number, to: number] {
+  if (!node || awaiting) return [0, Infinity];
+  const [stage, cloud] = sizes();
+  let [from, to] = [0, roomFor(stage, cloud, side)];
+  if (put) {
+    const { x, y } = inside(put, stage, cloud);
+    const covers = !spot || (x < spot.right && x + cloud.width > spot.left);
+    const below = y + cloud.height;
+    [from, to] = !covers ? [0, stage.height] : y >= stage.height - below ? [0, y] : [below, stage.height];
+  }
+  return [from, Math.max(to, from + CONTEXT)];
+}
 
 /** How far down the stage the code that is being typed may get before the rest has to scroll up. */
 export function lowestCaret(): number {
@@ -121,11 +146,15 @@ export function startDrag(pointer: { button: number; target: EventTarget; curren
   const box = node.getBoundingClientRect();
   const stage = node.parentElement!.getBoundingClientRect();
   const [left, top] = [pointer.clientX - box.left + stage.left, pointer.clientY - box.top + stage.top];
+  let drags = false;
   const done = new AbortController();
   handle.setPointerCapture(pointer.pointerId);
   handle.addEventListener(
     'pointermove',
     (event) => {
+      // A hand is never quite still during a click.
+      drags ||= Math.hypot(event.clientX - pointer.clientX, event.clientY - pointer.clientY) >= 4;
+      if (!drags) return;
       put = { x: event.clientX - left, y: event.clientY - top };
       place();
     },

@@ -43,8 +43,8 @@ export async function openFolder(path: string): Promise<void> {
 }
 
 export async function closeProject(): Promise<void> {
+  if (!(await aide.closeProject())) return;
   const mine = ++generation;
-  await aide.closeProject();
   const recents = await aide.recents();
   if (mine !== generation) return;
   await changePage(() => {
@@ -404,8 +404,13 @@ export function runCommand(command: Command): void {
   }
   if (command === 'toggle-hex') return set({ hex: !get().hex });
   if (!project) return;
-  // The dialog is in front of the step.
-  if (get().picker === 'guide' && LETS_GO.has(command)) return;
+  if (LETS_GO.has(command)) {
+    // The dialog is in front of the step.
+    if (get().picker) return;
+    // Someone who writes a question wants to send that.
+    const { activeElement: input } = document;
+    if (input instanceof HTMLInputElement && input.id === 'step-question' && input.value.trim()) return input.form!.requestSubmit();
+  }
   switch (command) {
     case 'close-project':
       return void closeProject();
