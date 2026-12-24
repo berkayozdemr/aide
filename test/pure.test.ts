@@ -262,6 +262,13 @@ describe('languages', () => {
     const { bundledLanguages } = await import('shiki/langs');
     expect([...knownLanguages()].filter((id) => !(id in bundledLanguages))).toEqual([]);
   });
+  it('only uses grammars whose license fits an app under the MIT license', async () => {
+    const { grammars } = await import('tm-grammars');
+    const fits = ({ license, source }: (typeof grammars)[number]) => (license ? !/GPL|GNU/.test(license) : source?.startsWith('https://github.com/textmate/'));
+    const others = grammars.filter((grammar) => !fits(grammar)).map(({ name }) => name);
+    expect(others).toEqual(expect.arrayContaining(['nginx', 'glsl']));
+    expect([...knownLanguages()].filter((id) => others.includes(id))).toEqual([]);
+  });
 });
 
 describe('typing', () => {

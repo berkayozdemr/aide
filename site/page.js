@@ -2,6 +2,8 @@
 {
   const at = (id) => document.getElementById(id);
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  /** What the small copy says, in the page's language: the same names as in site/words. */
+  const said = JSON.parse(at('demo-words').textContent);
 
   /* Colors for a few lines of TypeScript. */
   const KINDS = [
@@ -51,26 +53,13 @@
 
   /* The small copy of AIDE. Like the app, it only goes on to the next change after Next. */
   const BEFORE = ['export class Cart {', '  private items: Item[] = [];'];
-  const STEPS = [
-    {
-      code: ['', '  total(): number {', '    return this.items.reduce((sum, item) => sum + item.price, 0);', '  }'],
-      done: 'Added total() to cart.ts',
-      lines: [
-        ['Step 1', 'This adds a total, which adds up the price of every item.'],
-        ['Why', 'We do this because the checkout needs one number to show.'],
-        ['What reduce does', 'It goes through a list and turns it into one value. Here, a list of items becomes one price.', 'lesson'],
-      ],
-    },
-    {
-      code: ['', '  discounted(percent: number): number {', '    return this.total() * (1 - percent / 100);', '  }'],
-      done: 'Added discounted() to cart.ts',
-      lines: [
-        ['Step 2', 'This adds a way to take a percentage off the total.'],
-        ['Why', 'We do this because you asked for a discount.'],
-        ['Check this', 'The result isn’t rounded: 10% off 9.99 is 8.991. Your prompt doesn’t say how to round.', 'check'],
-      ],
-    },
+  const CODE = [
+    ['', '  total(): number {', '    return this.items.reduce((sum, item) => sum + item.price, 0);', '  }'],
+    ['', '  discounted(percent: number): number {', '    return this.total() * (1 - percent / 100);', '  }'],
   ];
+  // The last line of each step is something to learn, or something to check.
+  const LAST = ['lesson', 'check'];
+  const STEPS = CODE.map((code, i) => ({ code, done: said.done[i], lines: said.steps[i], last: LAST[i] }));
   const hex = at('hex');
   const go = at('go');
   const timer = at('timer');
@@ -132,22 +121,45 @@
     say();
   }
 
+  /** Makes room for the longest words from the start, in any language, so that nothing below moves. */
+  const says = at('words').parentElement;
+  function makeRoom() {
+    const copy = says.cloneNode(true);
+    const [topic, words] = copy.children;
+    for (const part of [topic, words]) part.removeAttribute('id');
+    Object.assign(copy.style, { position: 'absolute', visibility: 'hidden', width: `${says.offsetWidth}px`, minHeight: 0 });
+    says.after(copy);
+    const heights = [...said.steps.flat(), said.end].map(([, text]) => {
+      words.textContent = text;
+      return copy.offsetHeight;
+    });
+    copy.remove();
+    says.style.minHeight = `${Math.max(...heights) + 6}px`;
+  }
+  let width = 0;
+  new ResizeObserver(() => {
+    if (says.offsetWidth === width) return;
+    width = says.offsetWidth;
+    makeRoom();
+  }).observe(says);
+
   function say() {
     clearTimeout(goesOn);
     delete timer.dataset.runs;
     const isEnd = step === STEPS.length;
-    const { lines } = STEPS[step] ?? { lines: [['Done', 'Two changes, and you have seen both. Now try it with your own project.']] };
-    const [topic, words, about = ''] = lines[line];
+    const { lines, last = '' } = STEPS[step] ?? { lines: [said.end] };
+    const [topic, words] = lines[line];
     const isLast = line === lines.length - 1;
+    const about = isLast ? last : '';
     // Only what is new is said again to a screen reader.
     if (at('words').textContent !== words) {
       at('topic').replaceChildren(about === 'check' ? Object.assign(document.createElement('mark'), { textContent: topic }) : topic);
       at('topic').dataset.about = about;
       at('words').textContent = words;
     }
-    at('count').textContent = isEnd ? '' : `${line + 1} of ${lines.length}`;
-    go.textContent = isEnd ? 'Start again' : isLast ? 'Next' : 'Go on';
-    at('state').textContent = isEnd ? 'In the file' : 'Not in the file yet';
+    at('count').textContent = isEnd ? '' : said.count.replace('{line}', line + 1).replace('{all}', lines.length);
+    go.textContent = isEnd ? said.again : isLast ? said.next : said.goOn;
+    at('state').textContent = isEnd ? said.inFile : said.notYet;
     pose(hex, isEnd ? 'cheer' : { lesson: 'teach', check: 'check' }[about] ?? (typing ? 'cast' : 'wait'));
     if (isEnd || isLast || calm.matches) return;
     // What is new, or needs a second look, waits until the code is there.
@@ -177,7 +189,7 @@
     if (performance.now() - wentOn < 500) return;
     if (step === STEPS.length) {
       step = 0;
-      at('agent').textContent = 'Waiting for you in AIDE';
+      at('agent').textContent = said.waiting;
       return begin();
     }
     if (line < STEPS[step].lines.length - 1) return goOn();
@@ -189,20 +201,31 @@
     say();
   });
   go.hidden = false;
+  makeRoom();
   begin();
+
+  /* A language that someone picks here stays, whatever the system says. See language.js. */
+  for (const link of document.querySelectorAll('.languages a'))
+    link.addEventListener('click', () => {
+      try {
+        localStorage.setItem('language', link.lang);
+      } catch {
+        // Then it holds for this visit only.
+      }
+    });
 
   /* Someone who comes from a phone can't use the download there. */
   const isMac = /Mac/.test(navigator.platform) && navigator.maxTouchPoints < 2;
   if (!isMac) for (const note of document.querySelectorAll('.elsewhere')) note.hidden = false;
   for (const button of document.querySelectorAll('.elsewhere button'))
     button.addEventListener('click', async () => {
-      const url = 'https://ki-ide.com/';
+      const url = document.querySelector('link[rel=canonical]').href;
       try {
-        if (navigator.share) return await navigator.share({ title: 'AIDE for Mac', url });
+        if (navigator.share) return await navigator.share({ title: document.title, url });
         await navigator.clipboard.writeText(url);
-        button.textContent = 'Link copied';
+        button.textContent = said.copied;
       } catch (problem) {
-        if (problem.name !== 'AbortError') button.textContent = 'ki-ide.com';
+        if (problem.name !== 'AbortError') button.textContent = url.replace('https://', '');
       }
     });
 }

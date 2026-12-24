@@ -28,6 +28,20 @@ web server there, Caddy. Both sites have their own name, files and certificate.
 To take the site off again, delete `/etc/caddy/sites/ki-ide.caddy` on the server and run `systemctl reload caddy`. After a change
 to `ki-ide.caddy`, do step 4 again.
 
+## The languages
+
+The page is in English at `/`, in German at `/de/` and in Turkish at `/tr/`. All three come from `site/index.html`, and their words
+are in `site/words`. A name that is missing in one of them stops `npm run site`. AIDE's own words there are the same as in the app.
+
+The start page goes to the language of the visitor's system by itself (`site/language.js`), and stays in English for all others.
+A language that someone picks at the top is kept in their browser. Links to `/de/` and `/tr/` always open that language.
+
+## Links to other sites
+
+The page can link to AIDE's code on GitHub, with the ask for a star, and to a legal notice. The notice's address comes from the
+environment: `LEGAL_NOTICE=https://… npm run site`. A link is left out while its address isn't set or answers `404`, and the
+command says which one. `npm run site -- --preview` shows both.
+
 ## For each new version
 
 Put the new version number into `package.json`, and then:
@@ -45,10 +59,12 @@ old ones by hand.
 ## Check it
 
     curl -sI https://ki-ide.com/
+    curl -sI https://ki-ide.com/de/
+    curl -sI https://ki-ide.com/tr/
     curl -sI https://www.ki-ide.com/
     curl -s https://JOBSCANNER-DOMAIN/healthz
 
-The first answers `200`, the second leads to `https://ki-ide.com/`, and JobScanner still says `ok`.
+The first three answer `200`, the next leads to `https://ki-ide.com/`, and JobScanner still says `ok`.
 
 Then download AIDE from the page on a Mac and open it. A build that is only signed for local use needs "Open Anyway" there,
-which the page explains. With an Apple Developer ID that step goes away, and so does its text in `site/index.html`.
+which the page explains. With an Apple Developer ID that step goes away, and so does its text in `site/words`.
