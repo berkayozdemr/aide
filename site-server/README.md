@@ -1,0 +1,54 @@
+# Putting ki-ide.com online
+
+AIDE's download page is a folder of plain files. It runs on the server that also hosts JobScanner, as a second site in the
+web server there, Caddy. Both sites have their own name, files and certificate.
+
+## Once
+
+`SERVER` stands for the server's address. The commands run on the Mac, in the folder of this repository.
+
+1. **Point the names to the server.** `ki-ide.com` and `www.ki-ide.com` each need an A record with the server's address,
+   the same one that JobScanner's domain has. On Cloudflare, both are "DNS only". Wait until `dig +short ki-ide.com` shows it,
+   because Caddy asks for the certificates right after step 4.
+2. **Let JobScanner's setup keep this site.** Its `provision.sh` writes `/etc/caddy/Caddyfile` anew each time. So this line goes
+   at the end of `deploy/linux/Caddyfile` in the JobScanner repository. As long as the folder is empty, Caddy only notes that.
+
+       import /etc/caddy/sites/*.caddy
+
+3. **Copy the page**, as described below.
+4. **Add the site.** The script puts that line on the server too, if it isn't there yet:
+
+       ssh root@SERVER mkdir -p /root/ki-ide
+       scp site-server/add-site.sh site-server/ki-ide.caddy root@SERVER:/root/ki-ide/
+       ssh root@SERVER bash /root/ki-ide/add-site.sh
+
+   The script tries the new setup on a copy first, and JobScanner stays online meanwhile. If something is wrong, the server
+   keeps the files it had.
+
+To take the site off again, delete `/etc/caddy/sites/ki-ide.caddy` on the server and run `systemctl reload caddy`. After a change
+to `ki-ide.caddy`, do step 4 again.
+
+## For each new version
+
+Put the new version number into `package.json`, and then:
+
+    npm run package:mac
+    npm run site
+    COPYFILE_DISABLE=1 tar -C dist/site -cf - . | ssh root@SERVER 'set -e
+      new=/srv/ki-ide-$(date +%Y%m%d-%H%M%S); mkdir "$new"
+      tar -C "$new" --no-same-owner -xf -
+      chmod -R u=rwX,go=rX "$new"; ln -sfn "$new" /srv/ki-ide'
+
+`/srv/ki-ide` points to the newest copy, so going back is one `ln -sfn` to the one before. Each copy takes about 130 MB. Delete
+old ones by hand.
+
+## Check it
+
+    curl -sI https://ki-ide.com/
+    curl -sI https://www.ki-ide.com/
+    curl -s https://JOBSCANNER-DOMAIN/healthz
+
+The first answers `200`, the second leads to `https://ki-ide.com/`, and JobScanner still says `ok`.
+
+Then download AIDE from the page on a Mac and open it. A build that is only signed for local use needs "Open Anyway" there,
+which the page explains. With an Apple Developer ID that step goes away, and so does its text in `site/index.html`.
