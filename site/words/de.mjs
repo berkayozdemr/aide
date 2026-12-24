@@ -13,7 +13,7 @@ export default {
   headline: 'Schau zu, wie deine KI codet. Versteh jeden Schritt.',
   lead: 'AIDE ist eine Mac-App, die neben Claude Code läuft, während es deinen Code schreibt. Sie zeigt dir jede Änderung, bevor sie gemacht wird. Hex, ein kleiner Zauberer, sagt dir, was die Änderung bewirkt und warum. Dann drückst du auf „Weiter“.',
   get: 'Für Mac laden',
-  fine: 'Version {{version}}, noch ganz am Anfang. {{size}} MB. Für Macs mit Apple-Chip (M1 oder neuer). AIDE selbst gibt es bisher nur auf Englisch, Deutsch folgt. Dein Mac blockiert die App beim ersten Mal. <a href="#setup">So erlaubst du sie</a>.',
+  fine: 'Version {{version}}, noch ganz am Anfang. {{size}} MB. Für Macs mit Apple-Chip (M1 oder neuer). Dein Mac blockiert die App beim ersten Mal. <a href="#setup">So erlaubst du sie</a>.',
   elsewhere: 'Du bist gerade nicht am Mac.',
   send: 'Schick dir den Link',
   demo: {
@@ -24,19 +24,19 @@ export default {
     done: ['total() hinzugefügt', 'discounted() hinzugefügt'],
     notYet: 'Noch nicht in der Datei',
     inFile: 'In der Datei',
-    count: '{line} von {all}',
+    count: '{line}/{all}',
     goOn: 'Erzähl weiter',
     next: 'Weiter',
     again: 'Nochmal',
     copied: 'Link kopiert',
     steps: [
       [
-        ['Schritt 1', 'Das fügt eine Summe hinzu: die Preise aller Artikel zusammengezählt.'],
+        ['Schritt 1', 'Damit berechnen wir die Summe: die Preise aller Artikel zusammengezählt.'],
         ['Warum', 'Das machen wir, weil die Kasse eine einzige Zahl anzeigen muss.'],
         ['Was reduce macht', 'Es geht eine Liste durch und macht daraus einen einzigen Wert. Hier wird aus einer Liste von Artikeln ein Preis.'],
       ],
       [
-        ['Schritt 2', 'Damit lässt sich ein Prozentsatz von der Summe abziehen.'],
+        ['Schritt 2', 'Damit ziehen wir einen Prozentsatz von der Summe ab.'],
         ['Warum', 'Das machen wir, weil du einen Rabatt wolltest.'],
         ['Prüf das', 'Das Ergebnis ist nicht gerundet: 10 % Rabatt auf 9,99 ergeben 8,991. In deinem Prompt steht nicht, wie gerundet werden soll.'],
       ],
@@ -56,8 +56,8 @@ export default {
     intro: 'Sag AIDE, wer mitliest. Das kannst du für jedes Projekt neu wählen und jederzeit ändern.',
     why: 'Warum',
     beginner: {
-      name: 'Ich fange gerade erst an',
-      what: 'Damit lässt sich ein Prozentsatz von der Summe abziehen.',
+      name: 'Ich lerne gerade erst programmieren',
+      what: 'Damit ziehen wir einen Prozentsatz von der Summe ab.',
       why: 'Das machen wir, weil ein Rabattcode den Preis senken soll.',
       lesson: ['Was ein Parameter ist', '<code>percent</code> ist ein Platzhalter, den du jedes Mal ausfüllst. Mit <code>discounted(10)</code> sinkt der Preis um 10 %.'],
     },
@@ -75,14 +75,14 @@ export default {
     },
   },
   real: {
-    alt: 'AIDE mit einem kleinen Shop-Projekt, auf Englisch. Zu sehen ist eine neue Seite, index.html. Daneben sagt eine Karte, wofür die Seite da ist, warum sie gebraucht wird und was HTML ist, mit einem Knopf für den nächsten Schritt.',
-    caption: 'AIDE selbst, bisher nur auf Englisch, mit einer ersten Webseite für jemanden, der gerade anfängt. Es öffnet Projekte jeder Größe und richtet sich nach dem hellen oder dunklen Modus deines Macs.',
+    alt: 'AIDE mit einem kleinen Shop-Projekt. Zu sehen ist eine neue Seite, index.html. Daneben sagt eine Karte, wofür die Seite da ist, warum sie gebraucht wird und was HTML ist, mit dem Knopf „Weiter“.',
+    caption: 'AIDE selbst, mit einer ersten Webseite für jemanden, der gerade anfängt. Es öffnet Projekte jeder Größe und spricht Deutsch, Englisch und Türkisch. Es startet in der Sprache deines Macs und richtet sich nach dessen hellem oder dunklem Modus.',
   },
   setup: {
     title: 'So richtest du AIDE ein',
     install: ['Leg AIDE in den Ordner „Programme“', '<a href="{{root}}{{download}}" download>Lade die ZIP-Datei herunter</a> und öffne sie. Zieh AIDE dann in den Ordner „Programme“.'],
     allow: ['Erlaub es einmal', 'Öffne AIDE. Dein Mac blockiert es beim ersten Mal, weil diese frühe Version noch nicht bei Apple registriert ist. Schließ die Meldung, aber leg AIDE nicht in den Papierkorb. Öffne dann die Systemeinstellungen, geh zu „Datenschutz &amp; Sicherheit“, scroll nach unten und klick auf „Dennoch öffnen“. Dein Mac fragt noch einmal nach und will auch dein Passwort. Der Knopf ist etwa eine Stunde lang da, nachdem du versucht hast, AIDE zu öffnen. <a href="https://support.apple.com/de-de/102445">Apple erklärt es hier</a>.'],
-    connect: ['Öffne dein Projekt und verbinde Claude Code', 'Öffne in AIDE einen Ordner, sag, für wen die Erklärungen sind, und klick auf „Connect Claude Code“.'],
+    connect: ['Öffne dein Projekt und verbinde Claude Code', 'Öffne in AIDE einen Ordner, sag, für wen die Erklärungen sind, und klick auf „Claude Code verbinden“.'],
     prompt: ['Prompte wie immer', 'Starte Claude Code im selben Ordner und gib ihm eine Aufgabe. Der erste Schritt erscheint in AIDE.'],
   },
   needs: {
@@ -98,7 +98,7 @@ export default {
     list: [
       'AIDE liest dein Projekt nur. Die Änderungen macht Claude Code.',
       'Für Lektionen und „Prüf das“ schreibt Claude Code kurze Notizen in den Ordner <code>.aide</code> in deinem Benutzerordner. AIDE löscht sie gleich danach.',
-      '„Connect Claude Code“ trägt AIDE in die Einstellungen von Claude Code ein, für alle deine Projekte. Etwas passiert aber nur, solange das jeweilige Projekt in AIDE offen ist. Rückgängig machst du es im Menü „File“ mit „Disconnect Claude Code“.',
+      '„Claude Code verbinden“ trägt AIDE in die Einstellungen von Claude Code ein, für alle deine Projekte. Etwas passiert aber nur, solange das jeweilige Projekt in AIDE offen ist. Rückgängig machst du es im Menü „Datei“ mit „Claude Code trennen“.',
       'Es gibt kein AIDE-Konto und keinen AIDE-Server. Claude Code schreibt die Erklärungen und beantwortet deine Fragen, also zählt beides zu deiner Claude-Nutzung.',
     ],
   },
@@ -109,5 +109,17 @@ export default {
   },
   closing: 'Dein nächster Prompt könnte dir etwas beibringen',
   independent: 'AIDE ist eine unabhängige App. Claude Code ist von Anthropic, und Anthropic hat mit AIDE nichts zu tun.',
-  legalNotice: 'Impressum',
+  legal: {
+    title: 'Impressum und Datenschutz',
+    notice: 'Impressum',
+    law: 'Angaben gemäß § 5 DDG',
+    email: 'E-Mail:',
+    privacy: 'Datenschutz',
+    who: ['Wer verantwortlich ist', 'Die oben genannte Person. An diese Adresse kannst du dich mit allen Fragen zu dieser Seite wenden.'],
+    visit: ['Wenn du diese Website besuchst', 'Dein Browser schickt dem Server deine IP-Adresse, die gewünschte Seite und ein paar Angaben zum Browser. Der Server braucht sie, um zu antworten (Art. 6 Abs. 1 lit. f DSGVO), und führt keine Liste der Besuche. Nur wenn auf dem Server etwas schiefgeht, notiert er diese Anfrage mit der IP-Adresse, damit sich der Fehler finden lässt. Solche Notizen werden mit der Zeit automatisch gelöscht. Der Server steht in Wien und gehört der netcup GmbH in Deutschland.'],
+    kept: ['Was in deinem Browser bleibt', 'Wenn du oben eine Sprache auswählst, merkt sich dein Browser das. Die Auswahl wird an niemanden gesendet, und du kannst sie mit den Websitedaten in deinem Browser löschen. Es gibt keine Cookies, kein Tracking und keine Werbung.'],
+    elsewhere: ['Links und E-Mail', 'Diese Website lädt nichts von anderen Servern. Wenn du einem Link folgst, zum Beispiel zu GitHub, gilt die Datenschutzerklärung der jeweiligen Website. Wenn du eine E-Mail schreibst, werden deine Adresse und deine Nachricht verwendet, um dir zu antworten.'],
+    app: ['Die App AIDE', 'AIDE hat kein Konto und keinen eigenen Server und sendet nichts an die oben genannte Person. Claude Code sendet deinen Code und deine Fragen an Anthropic. Dafür gelten die Bedingungen, die du mit Anthropic vereinbart hast.'],
+    rights: ['Deine Rechte', 'Du kannst Auskunft darüber verlangen, welche Daten über dich gespeichert sind, und sie berichtigen, löschen oder ihre Verarbeitung einschränken lassen. Du kannst der Verarbeitung widersprechen und dich bei einer Datenschutzbehörde beschweren, zum Beispiel an deinem Wohnort.'],
+  },
 };

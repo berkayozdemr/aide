@@ -31,16 +31,24 @@ to `ki-ide.caddy`, do step 4 again.
 ## The languages
 
 The page is in English at `/`, in German at `/de/` and in Turkish at `/tr/`. All three come from `site/index.html`, and their words
-are in `site/words`. A name that is missing in one of them stops `npm run site`. AIDE's own words there are the same as in the app.
+are in `site/words`. A name that is missing in one of them stops `npm run site`. AIDE's own words there are the same as in the app
+(`src/shared/words`), and each language has its own pictures of it in `site/img`.
 
 The start page goes to the language of the visitor's system by itself (`site/language.js`), and stays in English for all others.
 A language that someone picks at the top is kept in their browser. Links to `/de/` and `/tr/` always open that language.
 
-## Links to other sites
+## The code and the legal notice
 
-The page can link to AIDE's code on GitHub, with the ask for a star, and to a legal notice. The notice's address comes from the
-environment: `LEGAL_NOTICE=https://… npm run site`. A link is left out while its address isn't set or answers `404`, and the
-command says which one. `npm run site -- --preview` shows both.
+The page links to AIDE's code on GitHub, with the ask for a star, and leaves that out while GitHub answers `404`.
+
+The legal notice and the privacy notice are one page per language, at `/legal/`, `/de/legal/` and `/tr/legal/`. Whose they are
+stands in `legal-notice.json` next to `package.json`, which stays out of Git:
+
+    { "name": "Erika Mustermann", "address": ["Musterstraße 1", "12345 Musterstadt", "Germany"], "email": "erika@example.com" }
+
+Without that file, `npm run site` leaves out these pages and the link to them, and says so. `npm run site -- --preview` shows
+everything, with the made-up name above if there is no file. Change the privacy notice in `site/words` when the server starts to
+keep more than it does now, such as a log of visits.
 
 ## For each new version
 

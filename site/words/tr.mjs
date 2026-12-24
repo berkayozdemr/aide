@@ -13,7 +13,7 @@ export default {
   headline: 'Yapay zekânı kod yazarken izle. Her adımı anla.',
   lead: 'AIDE, Claude Code senin için kod yazarken onun yanında çalışan bir Mac uygulaması. Her değişikliği yapılmadan önce sana gösterir. Küçük büyücü Hex, değişikliğin ne yaptığını ve nedenini anlatır. Sonra İleri’ye basarsın.',
   get: 'Mac için indir',
-  fine: 'Sürüm {{version}}, henüz işin başında. {{size}} MB. Apple çipli Mac’ler için (M1 veya sonrası). AIDE’nin kendisi şimdilik İngilizce, Türkçesi yolda. Mac’in ilk seferde uygulamayı engeller. <a href="#setup">Nasıl izin vereceğine buradan bak</a>.',
+  fine: 'Sürüm {{version}}, henüz işin başında. {{size}} MB. Apple çipli Mac’ler için (M1 veya sonrası). Mac’in ilk seferde uygulamayı engeller. <a href="#setup">Nasıl izin vereceğine buradan bak</a>.',
   elsewhere: 'Şu an Mac’te değilsin.',
   send: 'Linki kendine gönder',
   demo: {
@@ -31,12 +31,12 @@ export default {
     copied: 'Link kopyalandı',
     steps: [
       [
-        ['Adım 1', 'Bu, sepetteki tüm ürünlerin fiyatını toplayıp toplam tutarı hesaplıyor.'],
+        ['Adım 1', 'Burada sepetteki tüm ürünlerin fiyatını toplayıp toplam tutarı hesaplıyoruz.'],
         ['Neden', 'Çünkü ödeme sayfasında tek bir tutar görünmeli.'],
         ['reduce ne yapar?', 'Bir listeyi baştan sona gezer ve tek bir değere dönüştürür. Burada ürün listesi tek bir fiyata dönüşüyor.'],
       ],
       [
-        ['Adım 2', 'Bu, toplam tutara yüzdelik indirim uygulamayı sağlıyor.'],
+        ['Adım 2', 'Burada toplam tutara yüzdelik indirim uyguluyoruz.'],
         ['Neden', 'Çünkü sen indirim istedin.'],
         ['Şunu kontrol et', 'Sonuç yuvarlanmıyor: 9,99’a %10 indirim uygulanınca 8,991 çıkıyor. İsteğinde nasıl yuvarlanacağı yazmıyor.'],
       ],
@@ -46,7 +46,7 @@ export default {
   control: {
     title: 'Vibe coding, ama kontrol sende',
     intro: 'Claude Code’a şimdiki gibi yazmaya devam edersin. AIDE gelen cevabı küçük adımlara böler ve her adım seni bekler.',
-    check: ['Neye bir daha bakman gerektiğini gör', 'Sarı “Şunu kontrol et” notu tahminleri, riskleri ve isteğinde olmayan şeyleri gösterir. Yapay zekâyı takip ettiğini seçersen açık gelir, diğer seçeneklerde de açabilirsin. Notu kodu yazan yapay zekânın kendisi yazar, bu yüzden her şeyi yakalayamaz.'],
+    check: ['Neye bir daha bakman gerektiğini gör', 'Sarı “Şunu kontrol et” notu tahminleri, riskleri ve isteğinde olmayan şeyleri gösterir. Yapay zekâyı denetlediğini seçersen açık gelir, diğer seçeneklerde de açabilirsin. Notu kodu yazan yapay zekânın kendisi yazar, bu yüzden her şeyi yakalayamaz.'],
     ask: ['Aklına takılanı sor', 'Bir adımda kodun istediğin yerini seç ve sor. Cevabı, Claude Code’daki konuşmanın bir kopyası verir. Bu kopya dosyaları yalnızca okuyabilir. Soru sormak kodu asla değiştirmez.'],
     forward: ['Bildiğin yeri hızlı geç', 'Yeterince gördün mü? Tek bir adımın ya da bütün isteğin beklemeden ilerlemesine izin ver. Claude Code bir komut çalıştırmadan önce yine de sana sorabilir.'],
     watch: ['Ya da arkana yaslan', 'Geri sayımı aç. Okumana yetecek kadar süre geçince her değişiklik kendiliğinden ilerler. “Şunu kontrol et” notu yine seni bekler, Claude Code’un izin istediği komutlar da.'],
@@ -57,12 +57,12 @@ export default {
     why: 'Neden',
     beginner: {
       name: 'Kodlamaya yeni başlıyorum',
-      what: 'Bu, toplam tutara yüzdelik indirim uygulamayı sağlıyor.',
+      what: 'Burada toplam tutara yüzdelik indirim uyguluyoruz.',
       why: 'Çünkü indirim kodu fiyatı düşürmeli.',
       lesson: ['Parametre nedir?', '<code>percent</code>, her seferinde doldurduğun bir boşluk. <code>discounted(10)</code> yazınca fiyat %10 düşer.'],
     },
     coder: {
-      what: 'Bu, toplam tutara yüzdelik indirim uygulayan <code>discounted()</code> fonksiyonunu ekliyor.',
+      what: 'Burada, toplam tutara yüzdelik indirim uygulayan <code>discounted()</code> fonksiyonunu ekliyoruz.',
       why: 'Çünkü ödemede indirim kodları geçerli olmalı.',
     },
     tech: {
@@ -70,19 +70,19 @@ export default {
       lesson: ['Tiplerin Python’dan farkı', '<code>percent: number</code> bir type hint gibi görünür. Ama TypeScript bunu kod çalışmadan önce denetler. Bu yüzden <code>discounted("10")</code> hata verir.'],
     },
     reviewer: {
-      name: 'Kod yazıyorum, yapay zekâyı takip ediyorum',
+      name: 'Kod yazıyorum, yapay zekâyı denetliyorum',
       check: ['Şunu kontrol et', 'Yüzdenin 100’ü geçmesini engelleyen bir şey yok, geçerse fiyat eksiye düşer. İsteğinde bir sınır yazmıyor.'],
     },
   },
   real: {
-    alt: 'Küçük bir mağaza projesiyle AIDE, İngilizce. Ekranda index.html adlı yeni bir sayfa var. Yanındaki kart sayfanın ne işe yaradığını, neden gerektiğini ve HTML’nin ne olduğunu anlatıyor; altında sonraki adım için bir düğme var.',
-    caption: 'Bu, AIDE’nin kendisi, şimdilik İngilizce. Ekranda, kodlamaya yeni başlayan birinin ilk web sayfası var. AIDE her büyüklükteki projeyi açar ve Mac’inin açık veya koyu görünümüne uyar.',
+    alt: 'Küçük bir mağaza projesiyle AIDE. Ekranda index.html adlı yeni bir sayfa var. Yanındaki kart sayfanın ne işe yaradığını, neden gerektiğini ve HTML’nin ne olduğunu anlatıyor; altında İleri düğmesi var.',
+    caption: 'Bu, AIDE’nin kendisi. Ekranda, kodlamaya yeni başlayan birinin ilk web sayfası var. AIDE her büyüklükteki projeyi açar ve Türkçe, İngilizce ve Almanca konuşur. Mac’inin diliyle başlar, açık veya koyu görünümüne de uyar.',
   },
   setup: {
     title: 'Kurulum',
     install: ['AIDE’yi Uygulamalar klasörüne koy', '<a href="{{root}}{{download}}" download>Zip dosyasını indir</a> ve aç. Sonra AIDE’yi Uygulamalar klasörüne sürükle.'],
     allow: ['Bir kez izin ver', 'AIDE’yi aç. Bu erken sürüm henüz Apple’a kayıtlı olmadığı için Mac’in onu ilk seferde engeller. Mesajı kapat, ama AIDE’yi Çöp Sepeti’ne taşıma. Sonra Sistem Ayarları’nı aç, Gizlilik ve Güvenlik’e git, aşağı kaydır ve Yine de Aç’a tıkla. Mac’in bir kez daha sorar ve parolanı ister. Bu düğme, AIDE’yi açmayı denedikten sonra yaklaşık bir saat boyunca görünür. <a href="https://support.apple.com/tr-tr/102445">Apple burada anlatıyor</a>.'],
-    connect: ['Projeni aç ve bağla', 'AIDE’de bir klasör aç, açıklamaların kimin için olduğunu seç ve “Connect Claude Code” düğmesine bas.'],
+    connect: ['Projeni aç ve bağla', 'AIDE’de bir klasör aç, açıklamaların kimin için olduğunu seç ve “Claude Code’u bağla” düğmesine bas.'],
     prompt: ['Her zamanki gibi yaz', 'Claude Code’u aynı klasörde başlat ve bir şey iste. İlk adım AIDE’de görünür.'],
   },
   needs: {
@@ -98,7 +98,7 @@ export default {
     list: [
       'AIDE projeni yalnızca okur. Değişiklikleri Claude Code yapar.',
       'Dersler ve “Şunu kontrol et” için Claude Code, kullanıcı klasöründeki <code>.aide</code> klasörüne kısa notlar yazar. AIDE bunları hemen ardından siler.',
-      '“Connect Claude Code”, AIDE’yi tüm projelerin için Claude Code ayarlarına ekler. AIDE yalnızca proje açıkken devreye girer. Geri almak için “File” menüsünden “Disconnect Claude Code” seçeneğini seç.',
+      '“Claude Code’u bağla”, AIDE’yi tüm projelerin için Claude Code ayarlarına ekler. AIDE yalnızca proje açıkken devreye girer. Geri almak için “Dosya” menüsünden “Claude Code Bağlantısını Kes” seçeneğini seç.',
       'AIDE hesabı da AIDE sunucusu da yok. Açıklamaları Claude Code yazar, sorularını da o cevaplar. Bu yüzden ikisi de Claude kullanım limitinden düşer.',
     ],
   },
@@ -109,5 +109,17 @@ export default {
   },
   closing: 'Bir sonraki isteğin sana bir şey öğretebilir',
   independent: 'AIDE bağımsız bir uygulamadır. Claude Code’u Anthropic geliştirir ve Anthropic’in AIDE ile bir ilgisi yoktur.',
-  legalNotice: 'Yasal bilgiler (Impressum)',
+  legal: {
+    title: 'Künye ve gizlilik',
+    notice: 'Künye',
+    law: 'Alman Dijital Hizmetler Yasası (DDG) § 5 uyarınca bilgiler',
+    email: 'E-posta:',
+    privacy: 'Gizlilik',
+    who: ['Sorumlu kişi', 'Yukarıda adı geçen kişi. Bu sayfayla ilgili her konuda o adrese yazabilirsin.'],
+    visit: ['Bu siteyi ziyaret ettiğinde', 'Tarayıcın sunucuya IP adresini, istediğin sayfayı ve tarayıcıyla ilgili birkaç bilgiyi gönderir. Sunucu yanıt verebilmek için bunlara ihtiyaç duyar (GDPR madde 6(1)(f)) ve ziyaretlerin listesini tutmaz. Yalnızca sunucuda bir şey ters giderse, hata bulunabilsin diye o isteği IP adresiyle birlikte not eder. Bu notlar zamanla otomatik olarak silinir. Sunucu Viyana’da ve Almanya’daki netcup GmbH’ye ait.'],
+    kept: ['Tarayıcında kalanlar', 'Yukarıdan bir dil seçersen tarayıcın bunu hatırlar. Bu seçim kimseye gönderilmez, tarayıcındaki site verileriyle birlikte silebilirsin. Çerez, takip ve reklam yok.'],
+    elsewhere: ['Bağlantılar ve e-posta', 'Bu site başka hiçbir yerden bir şey yüklemez. Bir bağlantıya tıklarsan, örneğin GitHub’a gidersen, o sitenin gizlilik bildirimi geçerli olur. E-posta yazarsan adresin ve mesajın sana yanıt vermek için kullanılır.'],
+    app: ['AIDE uygulaması', 'AIDE’nin hesabı ve kendi sunucusu yok, yukarıda adı geçen kişiye hiçbir şey göndermez. Claude Code, kodunu ve sorularını Anthropic’e gönderir. Bunun için Anthropic ile kabul ettiğin koşullar geçerlidir.'],
+    rights: ['Hakların', 'Hakkında hangi verilerin saklandığını sorabilir, bunların düzeltilmesini, silinmesini veya kullanımının kısıtlanmasını isteyebilirsin. Kullanılmalarına itiraz edebilir ve bir veri koruma kurumuna, örneğin yaşadığın yerdekine, şikâyette bulunabilirsin.'],
+  },
 };

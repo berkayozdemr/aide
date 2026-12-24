@@ -270,6 +270,17 @@ figcaption { max-width: 44em; margin-top: 20px; color: var(--ink-2); }
 .open .get:hover { background: #fff; }
 .open .get svg { fill: currentColor; stroke: currentColor; stroke-width: 1.6; }
 
+/* The legal notice, a page of its own */
+.slim { padding-bottom: 22px; }
+.legal { padding: clamp(40px, 6vw, 80px) max(var(--gutter), (100vw - 1280px) / 2); }
+.legal > * { max-width: 40em; }
+.legal h1 { font-size: clamp(30px, 3.6vw, 46px); }
+.legal h2 { margin-top: 56px; }
+.legal h3 { margin-top: 28px; }
+.legal p { margin-top: 6px; color: var(--ink-2); }
+.legal h1 + p { margin-top: 16px; }
+.legal address { margin: 20px 0; font-style: normal; font-size: 19px; }
+
 /* The end */
 .closing { display: flex; flex-wrap: wrap; align-items: center; gap: 28px clamp(28px, 5vw, 72px); background: var(--marker); color: var(--night); }
 .closing > div { flex: 1 1 320px; }

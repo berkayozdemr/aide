@@ -152,8 +152,8 @@
         <div class="shot">
           <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
           <picture>
-            <source srcset="{{root}}img/aide-dark.webp" media="(prefers-color-scheme: dark)" />
-            <img src="{{root}}img/aide-light.webp" width="2360" height="1200" loading="lazy" alt="{{real.alt}}" />
+            <source srcset="{{root}}img/aide-{{lang}}-dark.webp" media="(prefers-color-scheme: dark)" />
+            <img src="{{root}}img/aide-{{lang}}-light.webp" width="2360" height="1200" loading="lazy" alt="{{real.alt}}" />
           </picture>
         </div>
         <figcaption>{{real.caption}}</figcaption>
@@ -219,7 +219,7 @@
       <p>AIDE {{version}}</p>
       <p>{{independent}}</p>
       <!-- if legal -->
-      <p><a href="{{legal}}">{{legalNotice}}</a></p>
+      <p><a href="legal/">{{legal.title}}</a></p>
       <!-- end -->
     </footer>
     <!-- What page.js says, in this page's language. -->

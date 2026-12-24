@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="{{lang}}">
+  <head>
+    <meta charset="utf-8" />
+    <title>{{legal.title}} · AIDE</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- There is a private address on this page, so search engines leave it out. -->
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#ffd23f" />
+    <link rel="icon" href="{{root}}img/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="{{root}}style.css" />
+  </head>
+  <body>
+    <div class="hero slim">
+      <header class="top">
+        <a class="brand" href="{{home}}"><img src="{{root}}img/icon.svg" alt="" width="36" height="36" />AIDE</a>
+        <nav class="languages" aria-label="{{nav.languages}}">{{languages}}</nav>
+      </header>
+    </div>
+    <main class="legal">
+      <h1>{{legal.notice}}</h1>
+      <p>{{legal.law}}</p>
+      <address>{{notice.name}}<br />{{notice.address}}</address>
+      <p>{{legal.email}} <a href="mailto:{{notice.email}}">{{notice.email}}</a></p>
+
+      <h2>{{legal.privacy}}</h2>
+      <h3>{{legal.who.0}}</h3>
+      <p>{{legal.who.1}}</p>
+      <h3>{{legal.visit.0}}</h3>
+      <p>{{legal.visit.1}}</p>
+      <h3>{{legal.kept.0}}</h3>
+      <p>{{legal.kept.1}}</p>
+      <h3>{{legal.elsewhere.0}}</h3>
+      <p>{{legal.elsewhere.1}}</p>
+      <h3>{{legal.app.0}}</h3>
+      <p>{{legal.app.1}}</p>
+      <h3>{{legal.rights.0}}</h3>
+      <p>{{legal.rights.1}}</p>
+    </main>
+    <footer>
+      <p>AIDE {{version}}</p>
+      <p>{{independent}}</p>
+    </footer>
+  </body>
+</html>

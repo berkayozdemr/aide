@@ -77,7 +77,7 @@ export default {
   },
   real: {
     alt: 'AIDE with a small shop project. A new page, index.html, is on screen. Next to it, a card says what the page is for, why it is needed and what HTML is, with a Next button.',
-    caption: 'AIDE itself, with a first web page for someone who is new to coding. It opens projects of any size, and follows your Mac’s light or dark mode.',
+    caption: 'AIDE itself, with a first web page for someone who is new to coding. It opens projects of any size and speaks English, German and Turkish. It starts in your Mac’s language, and follows its light or dark mode.',
   },
   setup: {
     title: 'Set it up',
@@ -110,5 +110,17 @@ export default {
   },
   closing: 'Your next prompt could teach you something',
   independent: 'AIDE is an independent app. Claude Code is made by Anthropic, which has nothing to do with AIDE.',
-  legalNotice: 'Legal notice',
+  legal: {
+    title: 'Legal notice and privacy',
+    notice: 'Legal notice',
+    law: 'Information under § 5 of the German Digital Services Act (DDG)',
+    email: 'Email:',
+    privacy: 'Privacy',
+    who: ['Who is responsible', 'The person named above. You can write to that address about anything on this page.'],
+    visit: ['When you visit this website', 'Your browser sends the server your IP address, the page you want and some details about the browser. The server needs them to answer (Article 6(1)(f) GDPR), and keeps no list of visits. Only when something fails on the server, it notes that request with the IP address, so that the fault can be found. Such notes are deleted automatically over time. The server is in Vienna and belongs to netcup GmbH in Germany.'],
+    kept: ['What stays in your browser', 'If you pick a language at the top, your browser remembers it. It isn’t sent to anyone, and you can delete it with the website data in your browser. There are no cookies, no tracking and no ads.'],
+    elsewhere: ['Links and email', 'Nothing on this website is loaded from anywhere else. If you follow a link, for example to GitHub, the privacy notice of that website applies. If you write an email, your address and your message are used to answer you.'],
+    app: ['The AIDE app', 'AIDE has no account and no server of its own, and sends nothing to the person named above. Claude Code sends your code and your questions to Anthropic, under the terms that you have with Anthropic.'],
+    rights: ['Your rights', 'You can ask which data about you is stored, and have it corrected, deleted or restricted. You can object to its use, and complain to a data protection authority, for example the one where you live.'],
+  },
 };

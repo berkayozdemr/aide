@@ -1,5 +1,6 @@
 node_modules
 out
 dist
+legal-notice.json
 *.log
 .DS_Store
