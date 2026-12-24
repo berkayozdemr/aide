@@ -161,3 +161,14 @@ the pace of someone typing, so the colors are right from the first letter. Stopp
 Yellow always means "look here": the open file, a new file, a search match, a waiting step, a warning, or code that is
 new. The only other yellow is on Hex: the cursor on his staff, and his "!". Don't use it for anything else. The colors live in `src/renderer/src/theme.ts` and at the top of `styles.css`. Each
 kind of file in the left panel has its own hue, listed in `src/renderer/src/fileKinds.ts`.
+
+## License
+
+AIDE is under the [MIT license](LICENSE). You may use, change and share it, also in your own products, as long as the license text
+stays with it.
+
+The app is built with the work of others. Their license texts are in `AIDE.app/Contents/Resources/licenses`, and
+`scripts/licenses.mjs` puts them together. Only language grammars whose license fits go in, so files for Ada stay without
+colors, and nginx, Racket and V files borrow the colors of a similar language.
+
+AIDE is an independent app. Claude Code is made by Anthropic, which has nothing to do with AIDE.

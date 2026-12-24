@@ -261,6 +261,12 @@ describe('languages', () => {
     const { bundledLanguages } = await import('shiki/langs');
     expect([...knownLanguages()].filter((id) => !(id in bundledLanguages))).toEqual([]);
   });
+  it('only uses grammars whose license fits an app under the MIT license', async () => {
+    const { grammars } = await import('tm-grammars');
+    const gpl = grammars.filter(({ license }) => /GPL|GNU/.test(license ?? '')).map(({ name }) => name);
+    expect(gpl).toContain('nginx');
+    expect([...knownLanguages()].filter((id) => gpl.includes(id))).toEqual([]);
+  });
 });
 
 describe('typing', () => {
