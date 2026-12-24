@@ -97,7 +97,7 @@ the hooks do nothing. **File > Disconnect Claude Code** takes them out again.
 - The countdown starts when the change is typed and Hex has finished talking, and stands still while the window can't be seen. Asking something, selecting lines or the pause button keep that one step until Next, and so does a warning. Scrolling leaves at least five seconds.
 - When a countdown or a fast-forward lets go, shell commands and files that can change how your tools run (`isGuarded` in `steps.ts`) are left to Claude Code's own permission check.
 - It works with Claude Code in a terminal and in the Claude desktop app. Questions also need the `claude` command, installed and signed in, because the desktop app keeps its own copy to itself.
-- Shell commands that can create, change, move, delete or undo files of the project are held too, and so are tools of MCP servers that write files. Next lets them go on to Claude Code's own permission check. Commands that only read, or that only write to a temporary folder, just run. When Claude Code runs in a folder above the project, commands that change the project are held as well. When `shell.ts` can't tell, it holds the command. To teach it a new one, add it to a table in `programs.ts` and to the examples in `test/shell.test.ts`.
+- Shell commands that can create, change, move, delete or undo files of the project are held too, and so are tools of MCP servers that write files. Next lets them go on to Claude Code's own permission check. Commands that only read, or that only write to a temporary folder, just run. When Claude Code runs in a folder above the project, commands that change the project are held as well. When `shell.ts` can't tell, it holds the command. To teach it a new one, add it to a table in `programs.ts` and to the examples in `test/shell.test.ts`. It doesn't see what a script of the project does, and it misses rare forms such as sed's `w` command. Claude Code's own permission check still applies to those.
 - AIDE asks before it closes a window or a project while a change waits there. If you leave anyway, Claude Code asks you about that change itself, also when it accepts edits by itself otherwise. The same goes for Ctrl+C in the terminal, and after a crash the hook tells Claude Code to ask.
 - AIDE renews its hooks in Claude Code's settings when it starts, if an older version put them there.
 - Only one copy of AIDE runs, because Claude Code reports to one. Another start of the same build brings the open one to the front, and a folder that is already open there gets no second window. A different build takes over, after a question if a change waits.
@@ -161,3 +161,14 @@ the pace of someone typing, so the colors are right from the first letter. Stopp
 Yellow always means "look here": the open file, a new file, a search match, a waiting step, a warning, or code that is
 new. The only other yellow is on Hex: the cursor on his staff, and his "!". Don't use it for anything else. The colors live in `src/renderer/src/theme.ts` and at the top of `styles.css`. Each
 kind of file in the left panel has its own hue, listed in `src/renderer/src/fileKinds.ts`.
+
+## License
+
+AIDE is under the [MIT license](LICENSE). You may use, change and share it, also in your own products, as long as the license text
+stays with it.
+
+The app is built with the work of others. Their license texts are in `AIDE.app/Contents/Resources/licenses`, and
+`scripts/licenses.mjs` puts them together. Only language grammars whose license fits go in, so Ada and Tcl files stay
+without colors, and nginx, Racket, V and GLSL files borrow the colors of a similar language.
+
+AIDE is an independent app. Claude Code is made by Anthropic, which has nothing to do with AIDE.
