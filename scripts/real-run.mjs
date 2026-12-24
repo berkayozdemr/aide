@@ -1,5 +1,6 @@
 // Shows how your own Claude Code behaves with AIDE: how small its steps are and what it says about them.
-// Works in a throwaway project and presses Next by itself. It uses some of your Claude usage, and leaves your settings alone.
+// Works in a throwaway project and presses Next by itself. It uses some of your Claude usage. AIDE speaks the language of your
+// computer here. Your settings stay as they are, except that Claude Code may say in that language that it waits for AIDE.
 // Usage: npm run build && node scripts/real-run.mjs ["a prompt"]
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
@@ -25,7 +26,8 @@ writeFileSync(
 );
 execFileSync('git', ['init', '-q', project]);
 
-const { app, page, problems, command } = await launch({ folder: project, env: { HOME: homedir() } });
+const { app, page, problems, command } = await launch({ folder: project, language: null, env: { HOME: homedir() } });
+await page.getByRole('treeitem').first().waitFor();
 const state = () => page.evaluate(() => window.aide.followState());
 const waitingStep = async () => (await state()).turns.flatMap((turn) => turn.steps).find((step) => step.status === 'waiting');
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -44,10 +46,13 @@ while (running) {
   const waiting = await waitingStep();
   if (!waiting) continue;
   // Hex says it line by line first. Skip opens the cloud with all of it.
-  const skip = page.locator('.cloud').getByRole('button', { name: 'Skip' });
-  const next = page.getByRole('button', { name: /^Next/ });
+  const skip = page.locator('.talk-foot:not([data-told]) .quiet');
+  const next = page.locator('.cloud .next');
   await skip.or(next).first().waitFor();
-  if (await skip.count()) await skip.click();
+  if (await skip.count()) {
+    await skip.click();
+    await skip.waitFor({ state: 'detached' });
+  }
   await next.waitFor();
   await pause(600);
   held++;
@@ -70,7 +75,7 @@ clearTimeout(limit);
 for (const turn of (await state()).turns) {
   for (const step of turn.steps) {
     const size = step.kind === 'edit' ? ` +${step.added} -${step.removed}` : '';
-    console.log(`\n[${step.kind}, ${step.status}] ${step.path ?? step.label}${size}\n${step.note.replace(/^/gm, '    ')}`);
+    console.log(`\n[${step.kind}, ${step.status}] ${step.path ?? [step.does, step.label].filter(Boolean).join(': ')}${size}\n${step.note.replace(/^/gm, '    ')}`);
   }
 }
 console.log(`\nHeld ${held} steps in ${seconds().trim()}s. Problems: ${JSON.stringify(problems)}. Pictures and the project are in ${box}`);

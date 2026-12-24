@@ -1,6 +1,6 @@
 import type { Answer, FollowState, Question, StepText } from './follow';
 import type { Guide } from './guide';
-import type { Language } from './words';
+import type { Language, Trouble } from './words';
 
 /** Everything the window can ask the main process for. Paths are always relative to the project root, with "/". */
 
@@ -58,10 +58,12 @@ export interface SearchMatch {
   ranges: [number, number][];
 }
 
+export type SearchError = 'badRegex' | 'failed';
+
 export interface SearchBatch {
   id: number;
   files: { path: string; matches: SearchMatch[] }[];
-  done?: { error?: string; limited: boolean };
+  done?: { error?: SearchError; limited: boolean };
 }
 
 /** `null` means too much changed to list, so refresh everything that is on screen. */
@@ -97,6 +99,8 @@ export type Command =
 
 export interface AideApi {
   platform: string;
+  /** The window has something to show. */
+  drawn(): void;
   /** The language that AIDE speaks. */
   language(): Promise<Language>;
   setLanguage(language: Language): void;
@@ -121,7 +125,7 @@ export interface AideApi {
   /** Whether Claude Code is set up to report to AIDE. */
   isConnected(): Promise<boolean>;
   /** Adds AIDE to Claude Code's settings, or takes it out. Returns what went wrong, if anything did. */
-  setConnected(on: boolean): Promise<string | null>;
+  setConnected(on: boolean): Promise<Trouble | null>;
   stepText(id: string): Promise<StepText | null>;
   /** Lets a waiting step go ahead. `read` means that someone saw it and pressed Next, so Claude Code doesn't have to ask again. */
   nextStep(id: string, read: boolean): void;

@@ -27,3 +27,14 @@ export const firstSpoken = (wanted: readonly string[]): Language | undefined => 
 
 /** What a step is called. For most steps, that is a name and what the agent does with it. */
 export const labelOf = ({ label, does }: Pick<Step, 'label' | 'does'>, { does: phrases } = words()): string => (does ? phrases[does](label) : label);
+
+/** What went wrong. It turns into a sentence where it is shown, so that it changes with the language. `reason` is what another program said about it. */
+export interface Trouble {
+  is: keyof Words['problem'];
+  reason?: string;
+  file?: string;
+}
+export function tell({ is, reason = '', file = '' }: Trouble): string {
+  const says = words().problem[is];
+  return (typeof says === 'string' ? says : says(reason, file)).trim();
+}

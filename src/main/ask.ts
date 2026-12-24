@@ -5,7 +5,7 @@ import { delimiter, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Answer, Question, Step, StepText } from '@shared/follow';
 import type { Guide } from '@shared/guide';
-import { labelOf, words, wordsIn } from '@shared/words';
+import { labelOf, wordsIn, type Language, type Trouble } from '@shared/words';
 import { howToAnswer } from './guide';
 
 /** Sends a reader's question to a copy of the Claude Code conversation. The original never sees it. */
@@ -50,7 +50,7 @@ function findClaude(env: Environment): string | null {
 const LONGEST_EXCERPT = 8000;
 const fence = (code: string) => `\`\`\`\n${code.length > LONGEST_EXCERPT ? `${code.slice(0, LONGEST_EXCERPT)}\n… (cut)` : code}\n\`\`\``;
 
-export function writePrompt(question: Question, step: Step, preview: StepText | null, guide?: Guide): string {
+export function writePrompt(question: Question, step: Step, preview: StepText | null, guide?: Guide, language?: Language): string {
   const parts = ['I am following your work in AIDE, one step at a time, to learn from it. This is a question about a step, not a new task.'];
   if (step.kind === 'edit' && step.path) {
     parts.push(
@@ -67,7 +67,7 @@ export function writePrompt(question: Question, step: Step, preview: StepText | 
   } else {
     parts.push(`The step is: ${labelOf(step, wordsIn('en'))}`, ...(step.command ? [fence(step.command)] : []));
   }
-  parts.push(`My question: ${question.text}`, howToAnswer(guide));
+  parts.push(`My question: ${question.text}`, howToAnswer(guide, language));
   return parts.join('\n\n');
 }
 
@@ -87,7 +87,7 @@ export class Asker {
     const mine: { id: number; child?: ChildProcess } = { id };
     this.running = mine;
     const current = () => this.running === mine;
-    const finish = (text: string, error?: string) => {
+    const finish = (text: string, error?: Trouble) => {
       if (!current()) return;
       this.running = undefined;
       this.onAnswer({ id, text, done: true, ...(error ? { error } : {}) });
@@ -96,7 +96,7 @@ export class Asker {
     const env = await shellEnvironment();
     const claude = findClaude(env);
     if (!current()) return;
-    if (!claude) return finish('', words().problem.noCommand);
+    if (!claude) return finish('', { is: 'noCommand' });
 
     const child = spawn(
       claude,
@@ -130,13 +130,17 @@ export class Asker {
       } else if (message.type === 'result') {
         if (message.is_error) problem = message.result ?? message.subtype ?? '';
         else text = message.result ?? text;
-        finish(text, message.is_error ? words().problem.noAnswer(problem).trim() : undefined);
+        finish(text, message.is_error ? whyNot(problem) : undefined);
       }
     });
-    child.on('error', (error) => finish(text, words().problem.noStart(error.message)));
-    child.on('close', () => finish(text, words().problem.noEnd(problem).trim()));
+    child.on('error', (error) => finish(text, { is: 'noStart', reason: error.message }));
+    child.on('close', () => finish(text, { is: 'noEnd', reason: problem.trim() }));
   }
 }
+
+/** Claude Code says what is wrong in English, or only with a code such as "error_during_execution", which helps nobody. */
+const whyNot = (problem: string): Trouble =>
+  /\/login\b/.test(problem) ? { is: 'notSignedIn' } : { is: 'noAnswer', ...(/^\w*$/.test(problem) ? {} : { reason: problem }) };
 
 interface Message {
   type: string;

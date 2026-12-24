@@ -49,6 +49,7 @@ export const en = {
     binary: 'This file isn’t text, so there is nothing to read here.',
     missing: 'There is no file here. It may have been deleted or renamed.',
     forbidden: 'macOS or the file’s permissions don’t allow AIDE to read it.',
+    unreadable: 'This file can’t be read.',
     readOnly: 'AIDE is for reading. Make changes in your coding agent.',
     /** Kinds of files whose name isn’t the name of a language. */
     plainText: 'Plain text',
@@ -59,6 +60,7 @@ export const en = {
     matchCase: 'Match capital letters',
     regex: 'Use a regular expression',
     badRegex: 'That pattern isn’t a valid regular expression.',
+    failed: 'The search couldn’t start.',
     none: 'No matches.',
     running: 'Searching…',
     found: (lines: number, files: number) => `${many(lines, 'line', 'lines')} in ${many(files, 'file', 'files')}`,
@@ -293,10 +295,12 @@ export const en = {
   problem: {
     noCommand:
       'Questions need the “claude” command, and this computer doesn’t have it. It is separate from the Claude desktop app. Install it from code.claude.com, run “claude” once in Terminal to sign in, then ask again.',
+    notSignedIn: 'The “claude” command isn’t signed in on this computer. Run “claude” once in Terminal to sign in, then ask again.',
     noAnswer: (reason: string) => `Claude Code couldn’t answer. ${reason}`,
     noStart: (reason: string) => `AIDE couldn’t start Claude Code. ${reason}`,
     noEnd: (reason: string) => `Claude Code stopped before it answered. ${reason}`,
-    settings: (file: string, reason: string) => `AIDE couldn’t change ${file}: ${reason}`,
-    notSettings: 'it does not hold a JSON object',
+    settings: (reason: string, file: string) => `AIDE couldn’t change ${file}. ${reason}`,
+    settingsForbidden: (_reason: string, file: string) => `AIDE isn’t allowed to change ${file}.`,
+    settingsNotJson: (_reason: string, file: string) => `AIDE didn’t change ${file}, because it isn’t valid JSON. Fix it there, then try again.`,
   },
 };

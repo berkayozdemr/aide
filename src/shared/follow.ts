@@ -1,3 +1,5 @@
+import type { Trouble } from './words';
+
 /** What AIDE knows about the agent's work: prompts, and the steps taken for each. */
 
 export type StepStatus =
@@ -81,5 +83,5 @@ export interface Answer {
   /** The whole answer so far, as Markdown. */
   text: string;
   done: boolean;
-  error?: string;
+  error?: Trouble;
 }

@@ -120,9 +120,9 @@ export function SearchPanel() {
 
 function describe({ query, status, error, files, limited }: SearchState): string {
   if (!query) return '';
-  if (error) return error;
   const count = files.reduce((sum, file) => sum + file.matches.length, 0);
   const says = words().search;
+  if (error) return says[error];
   if (count === 0) return status === 'done' ? says.none : says.running;
   return (limited ? says.foundFirst : says.found)(count, files.length);
 }

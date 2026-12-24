@@ -4,10 +4,10 @@ import type { ElectronApplication, Page } from 'playwright-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { launch } from '../scripts/drive.mjs';
 import { renewHooks, withHooks } from '../src/main/claudeSettings';
-import { howToWork } from '../src/main/guide';
+import { howToAnswer, howToWork } from '../src/main/guide';
 import { describe as describeStep, headline, readNote } from '../src/renderer/src/note';
 import { portions } from '../src/renderer/src/speech';
-import { ALL_LANGUAGES, firstSpoken, labelOf, wordsIn, type Language } from '../src/shared/words';
+import { ALL_LANGUAGES, firstSpoken, labelOf, speak, tell, wordsIn, type Language } from '../src/shared/words';
 import { standIn } from './standIn';
 
 /** AIDE in Turkish and German: its own words, and those that Claude Code writes for it. */
@@ -52,6 +52,18 @@ describe('the words', () => {
     expect(step.lookedAt(['a', 'b', 'c', 'd'])).toContain('2');
   });
 
+  it('says what went wrong in the language of the moment', () => {
+    try {
+      speak('de');
+      expect(tell({ is: 'noEnd', reason: 'exit 1' })).toBe('Claude Code hat aufgehört, bevor es geantwortet hat. exit 1');
+      speak('tr');
+      expect(tell({ is: 'noEnd' })).toBe('Claude Code cevap vermeden durdu.');
+      expect(tell({ is: 'settingsForbidden', file: '/a.json', reason: 'EACCES' })).toBe('AIDE’nin şu dosyayı değiştirme izni yok: /a.json');
+    } finally {
+      speak('en');
+    }
+  });
+
   it('takes the first language of the computer that it speaks', () => {
     expect(firstSpoken(['de-AT', 'en-US'])).toBe('de');
     expect(firstSpoken(['fr-FR', 'tr', 'en'])).toBe('tr');
@@ -73,6 +85,8 @@ describe('what Claude Code is told', () => {
     }
     expect(howToWork(guide, '/notes')).toContain("in the user's language");
     expect(howToWork(guide, '/notes')).not.toMatch(/Turkish|German/);
+    expect(howToAnswer(guide, 'tr')).toContain('in Turkish');
+    expect(howToAnswer(guide)).not.toMatch(/Turkish|German/);
   });
 
   it('changes the text in Claude Code, but not one that someone wrote', () => {
@@ -90,6 +104,13 @@ describe('a note in Turkish or German', () => {
     expect(readNote('Was wir hier sehen, ist neu.').rest).toBe('Was wir hier sehen, ist neu.');
   });
 
+  it('is not seen in English words that look like a label', () => {
+    for (const text of ['I rounded the total the wrong way.\nWas: `Math.round(total)`\nNow: `Math.floor(total)`', '- eq: equal\n- ne: not equal']) expect(readNote(text)).toEqual({ what: '', why: '', rest: text });
+    const both = readNote('What: This rounds down.\nWhy: We do this because it was wrong. Was: `round`. Now: `floor`.');
+    expect(both).toEqual({ what: 'This rounds down.', why: 'We do this because it was wrong. Was: `round`. Now: `floor`.', rest: '' });
+    expect(readNote('What: This adds two signs:\n- eq: equal\n- ne: not equal').what).toMatch(/not equal$/);
+  });
+
   it('gets a title that is a whole sentence', () => {
     const titles = {
       'Das ändert z. B. den Preis. Mehr folgt.': 'Das ändert z. B. den Preis',
@@ -100,6 +121,15 @@ describe('a note in Turkish or German', () => {
       'Bu, 2. satırı değiştiriyor. Sonrası var.': 'Bu, 2. satırı değiştiriyor',
       'Bu, fiyat, ad vb. alanları okuyor. Devamı var.': 'Bu, fiyat, ad vb. alanları okuyor',
       'Bu, sepeti (bkz. cart.ts) değiştiriyor. Devamı var.': 'Bu, sepeti (bkz. cart.ts) değiştiriyor',
+      'Das ändert u. a. den Preis. Mehr folgt.': 'Das ändert u. a. den Preis',
+      'Das zeigt den Preis inkl. MwSt. an. Mehr folgt.': 'Das zeigt den Preis inkl. MwSt. an',
+      'Das wartet mind. 2 Sek. auf Antwort. Mehr folgt.': 'Das wartet mind. 2 Sek. auf Antwort',
+      'Das prüft diese 2. Eingabe noch einmal. Mehr folgt.': 'Das prüft diese 2. Eingabe noch einmal',
+      'Das vertauscht die 1. und 2. Spalte. Mehr folgt.': 'Das vertauscht die 1. und 2. Spalte',
+      'Das gilt vom 3. bis 5. Mai. Mehr folgt.': 'Das gilt vom 3. bis 5. Mai',
+      'Das ist Plan B. Danach geht es weiter.': 'Das ist Plan B',
+      'This moves it from A to B. We do it now.': 'This moves it from A to B',
+      'This reads a name, e.g. a file. Then more.': 'This reads a name, e.g. a file',
       'This returns 5. Then more.': 'This returns 5',
       'This is No. 5 of them. Then more.': 'This is No. 5 of them',
     };
@@ -177,7 +207,7 @@ describe.runIf(process.platform === 'linux')('AIDE', () => {
     expect(problems).toEqual([]);
     await app.close();
     await start(project);
-    await page.getByText('Seni shop projesine getiren ne?').waitFor();
+    await page.getByText('shop projesinde hangisi sana uyuyor?').waitFor();
     await page.getByRole('radio', { name: /^Kod yazıyorum, yapay zekâyı/ }).check();
     await button('Başla').click();
     await page.getByRole('treeitem', { name: /cart\.ts/ }).click();
@@ -188,6 +218,19 @@ describe.runIf(process.platform === 'linux')('AIDE', () => {
     await page.keyboard.press('Escape');
   });
 
+  it('says what is wrong in it', async () => {
+    const settings = join(box, '.claude/settings.json');
+    mkdirSync(join(box, '.claude'));
+    writeFileSync(settings, '{ "model": "opus", }');
+    await button('Claude Code’u bağla').click();
+    await page.locator('.cloud').getByText(/değiştirmedi, çünkü geçerli bir JSON değil/).waitFor();
+    await pickInMenu('Deutsch');
+    await page.locator('.cloud').getByText(/nicht geändert, weil die Datei kein gültiges JSON enthält/).waitFor();
+    await pickInMenu('Türkçe');
+    expect(readFileSync(settings, 'utf8')).toBe('{ "model": "opus", }');
+    rmSync(settings);
+  });
+
   it('has Claude Code write in it', async () => {
     await button('Claude Code’u bağla').click();
     await page.locator('.cloud').getByText(/^Bağlandı\./).waitFor();
@@ -195,7 +238,7 @@ describe.runIf(process.platform === 'linux')('AIDE', () => {
     const waiting = () => JSON.parse(readFileSync(join(box, '.claude/settings.json'), 'utf8')).hooks.PreToolUse[0].hooks[0].statusMessage;
     const told = async () => (await agent.prompt('Add a discount'))?.additionalContext;
     try {
-      expect(waiting()).toBe('AIDE’de İleri’ye basman bekleniyor');
+      expect(waiting()).toBe('AIDE’de İleri’ye basmanı bekliyor');
       expect(await told()).toContain('in Turkish');
       for (const event of ['PreToolUse', 'PostToolUse']) await agent.report(event, { tool_name: 'mcp__github__get_issue', tool_input: {}, tool_use_id: 'look' }).decision;
       await agent.report('PreToolUse', { tool_name: 'Write', tool_input: { file_path: join(box, 'todo.md'), content: 'x' }, tool_use_id: 'outside' }).decision;
@@ -214,7 +257,7 @@ describe.runIf(process.platform === 'linux')('AIDE', () => {
       expect(waiting()).toBe('Wartet auf „Weiter“ in AIDE');
       await command('toggle-steps');
       await page.getByText('Benutzt github: get_issue').waitFor();
-      await page.getByText('Schreibt todo.md, außerhalb von diesem Projekt').waitFor();
+      await page.getByText('Schreibt todo.md außerhalb dieses Projekts').waitFor();
       await page.waitForTimeout(1100);
       await button(/^Weiter/).click();
       expect(await change.decision).toBe('allow');

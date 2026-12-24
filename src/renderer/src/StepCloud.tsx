@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { FollowState, Step, Turn } from '@shared/follow';
-import { labelOf, words } from '@shared/words';
+import { labelOf, tell, words } from '@shared/words';
 import { toggleCountdown } from './actions';
 import { Busy } from './Busy';
 import { attachCloud, restCloud, startDrag } from './cloud';
@@ -39,20 +39,28 @@ export function StepCloud() {
 
   const step = turn?.steps.find((one) => one.id === shown);
   const end = useStore((state) => step && endAfter(state.follow, turn!, step));
-  if (step && bubble && end && !typing) return <Cloud label="Claude Code"><Answer turn={end} step={step} /></Cloud>;
+  if (step && bubble && end && !typing) return <Cloud about="claude"><Answer turn={end} step={step} /></Cloud>;
   // The next request is at work, and his last words weren't about that one.
-  if (bubble && turn?.state !== 'working' && working && !typing) return <Cloud key="small" label="Claude Code" small><Progress /></Cloud>;
-  if (step && bubble) return <Cloud label={words().step.one} bubble><Talk key={step.id} step={step} count={countOf(step, turn!)} foot={told ? <ToldFoot waiting={waiting} step={step} /> : undefined} /></Cloud>;
-  if (step) return <Cloud label={words().step.one}><StepNote key={step.id} step={step} turn={turn!} /><StepFoot waiting={waiting} step={step} /></Cloud>;
-  if (waiting) return <Cloud label={words().step.waitingOne}><Elsewhere step={waiting} /><StepFoot waiting={waiting} /></Cloud>;
-  if (ended?.closing && !seen) return <Cloud key="ending" label="Claude Code"><Answer turn={ended} /></Cloud>;
-  if (working) return <Cloud key="small" label="Claude Code" small><Progress /></Cloud>;
-  if (connected === false && invites) return <Cloud label={words().cloud.connect}><Connect onClose={() => useStore.setState({ inviteClosed: true })} /></Cloud>;
-  if (connected && justConnected && quiet) return <Cloud label="Claude Code"><Ready onClose={() => useStore.setState({ justConnected: false })} /></Cloud>;
+  if (bubble && turn?.state !== 'working' && working && !typing) return <Cloud key="small" about="claude" small><Progress /></Cloud>;
+  if (step && bubble) return <Cloud about="step" bubble><Talk key={step.id} step={step} count={countOf(step, turn!)} foot={told ? <ToldFoot waiting={waiting} step={step} /> : undefined} /></Cloud>;
+  if (step) return <Cloud about="step"><StepNote key={step.id} step={step} turn={turn!} /><StepFoot waiting={waiting} step={step} /></Cloud>;
+  if (waiting) return <Cloud about="waiting"><Elsewhere step={waiting} /><StepFoot waiting={waiting} /></Cloud>;
+  if (ended?.closing && !seen) return <Cloud key="ending" about="claude"><Answer turn={ended} /></Cloud>;
+  if (working) return <Cloud key="small" about="claude" small><Progress /></Cloud>;
+  if (connected === false && invites) return <Cloud about="connect"><Connect onClose={() => useStore.setState({ inviteClosed: true })} /></Cloud>;
+  if (connected && justConnected && quiet) return <Cloud about="claude"><Ready onClose={() => useStore.setState({ justConnected: false })} /></Cloud>;
   return null;
 }
 
-function Cloud({ label, small, bubble, children }: { label: string; small?: boolean; /** Hex says it. */ bubble?: boolean; children: ReactNode }) {
+/** What a cloud can be about, and its name for a screen reader. */
+const NAMES = {
+  claude: () => 'Claude Code',
+  step: () => words().step.one,
+  waiting: () => words().step.waitingOne,
+  connect: () => words().cloud.connect,
+};
+
+function Cloud({ about, small, bubble, children }: { about: keyof typeof NAMES; small?: boolean; /** Hex says it. */ bubble?: boolean; children: ReactNode }) {
   const box = useRef<HTMLElement>(null);
   const id = useStore((state) => state.step?.id);
   const hasCode = useStore((state) => !!state.step?.text);
@@ -67,7 +75,7 @@ function Cloud({ label, small, bubble, children }: { label: string; small?: bool
   useLayoutEffect(() => attachCloud(box.current!), []);
   useLayoutEffect(() => {
     if (!hasCode) restCloud();
-  }, [id, hasCode, label]);
+  }, [id, hasCode, about]);
   // The name of a new file has the screen to itself for a moment.
   useLayoutEffect(() => {
     if (!arrives || calm()) return;
@@ -76,7 +84,7 @@ function Cloud({ label, small, bubble, children }: { label: string; small?: bool
   }, [id, arrives]);
 
   return (
-    <section ref={box} className="cloud" aria-label={label} data-small={small || undefined} data-talk={bubble ? '' : undefined} data-opened={opened || undefined}>
+    <section ref={box} className="cloud" aria-label={NAMES[about]()} data-small={small || undefined} data-talk={bubble ? '' : undefined} data-opened={opened || undefined}>
       <span className="puff" />
       <span className="puff" />
       {hex && <Hex key={line} pose={pose} talksFor={talkMs()} />}
@@ -130,7 +138,7 @@ export function Connect({ onClose }: { onClose?: () => void }) {
         {words().cloud.connect}
       </button>
       <small>{words().cloud.connectHow}</small>
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{tell(error)}</p>}
     </div>
   );
 }
@@ -345,7 +353,7 @@ function QuestionView({ asked }: { asked: Asked }) {
       </h4>
       {asked.lines && <p className="step-aside">{words().question.asked(asked.lines.from, asked.lines.to)}</p>}
       {asked.answer ? <Prose text={asked.answer} /> : !asked.done && <p className="working" data-busy="">{words().question.asking}</p>}
-      {asked.error && <p role="alert">{asked.error}</p>}
+      {asked.error && <p role="alert">{tell(asked.error)}</p>}
     </section>
   );
 }

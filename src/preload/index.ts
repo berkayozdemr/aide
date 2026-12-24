@@ -11,6 +11,7 @@ function subscribe<T>(channel: string) {
 
 const api: AideApi = {
   platform: process.platform,
+  drawn: () => ipcRenderer.send('drawn'),
   language: () => ipcRenderer.invoke('language'),
   setLanguage: (language) => ipcRenderer.send('set-language', language),
   initialProject: () => ipcRenderer.invoke('initial-project'),

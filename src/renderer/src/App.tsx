@@ -17,6 +17,10 @@ export function App() {
   const project = useStore((state) => state.project);
   const picker = useStore((state) => state.picker);
   const drop = useFolderDrop();
+  const drawn = started || !!project;
+  useEffect(() => {
+    if (drawn) window.aide.drawn();
+  }, [drawn]);
   // Everything below asks for its words when it draws, so all of it draws again in another language.
   useStore((state) => state.language);
 

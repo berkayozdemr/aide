@@ -74,8 +74,6 @@ export function withHooks(settings: Json, waiting = 'Waiting for Next in AIDE'):
   return { ...clean, hooks };
 }
 
-class NotSettings extends Error {}
-
 function readSettings(): { settings: Json; indent: string } {
   let text: string;
   try {
@@ -85,7 +83,7 @@ function readSettings(): { settings: Json; indent: string } {
     throw error;
   }
   const settings: unknown = text.trim() ? JSON.parse(text) : {};
-  if (!isObject(settings)) throw new NotSettings();
+  if (!isObject(settings)) throw new SyntaxError('Not an object');
   return { settings, indent: /^([ \t]+)"/m.exec(text)?.[1] ?? '  ' };
 }
 
@@ -123,10 +121,10 @@ export function refreshHooks(waiting: string, saidBefore: string[]): void {
   if (isConnected()) change((settings) => renewHooks(settings, waiting, saidBefore));
 }
 
-/** What went wrong with Claude Code's settings. Without a reason, there is something else in the file. */
-export interface Problem {
+interface Problem {
+  is: 'settings' | 'settingsForbidden' | 'settingsNotJson';
   file: string;
-  reason?: string;
+  reason: string;
 }
 
 /** Returns what went wrong, or null. */
@@ -152,6 +150,8 @@ function change(how: (settings: Json) => Json): Problem | null {
     renameSync(draft, file);
     return null;
   } catch (error) {
-    return { file: settingsPath(), ...(error instanceof NotSettings ? {} : { reason: (error as Error).message }) };
+    const { code, message } = error as NodeJS.ErrnoException;
+    const is = error instanceof SyntaxError ? 'settingsNotJson' : code === 'EACCES' || code === 'EPERM' ? 'settingsForbidden' : 'settings';
+    return { is, file: settingsPath(), reason: message };
   }
 }

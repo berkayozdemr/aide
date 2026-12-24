@@ -6,8 +6,8 @@ import type { Language } from '@shared/words';
 /** The languages that Hex speaks, with a note that sounds right in each, and how he talks to one person. */
 const SPOKEN: Record<Language, { name: string; what: string; why: string; people: string }> = {
   en: { name: 'English', what: 'starts like “This creates …”', why: 'starts like “We do this because …”', people: '“you” and “we”' },
-  tr: { name: 'Turkish', what: 'sounds like “Bu, … oluşturuyor”', why: 'starts like “Çünkü …”', people: '“sen” and “biz”' },
-  de: { name: 'German', what: 'starts like “Das erstellt …”', why: 'starts like “Das machen wir, weil …”', people: '“du” and “wir”' },
+  tr: { name: 'Turkish', what: 'sounds like “Burada … hesaplıyoruz” or “Bu, … gösteriyor”', why: 'starts like “Çünkü …”', people: '“sen” and “biz”' },
+  de: { name: 'German', what: 'sounds like “Damit berechnen wir …” or “Das zeigt …”', why: 'starts like “Das machen wir, weil …”', people: '“du” and “wir”' },
 };
 
 /** Without a language, Claude Code goes by what the user writes to it. */
@@ -59,7 +59,7 @@ const spokenRule = (guide: Guide | undefined, language: Language = 'en') =>
   `- AIDE does not show all of this at once. A small wizard called Hex says it to them, one or two sentences at a time. So it is written the way a good ${guide && guide.preset !== 'beginner' ? 'colleague' : 'teacher'} talks to one person: short sentences that are clear one by one, ${SPOKEN[language].people}, and no greetings, no magic and no mention of Hex. Code stands between backticks, and there are no tables.`;
 
 const languageRule = (language: Language) =>
-  `- The notes, lessons and warnings are ${inLanguage(language)}, because that is the language of the user's AIDE, also when the user writes to you in another one. This is only about them. The code, its comments, the texts in the product and the rest of the conversation stay in the language that they would be in without AIDE.`;
+  `- The notes, lessons and warnings are ${inLanguage(language)}, and so is the description that you give to a command or to a helper, because AIDE shows it too. That is the language of the user's AIDE, also when the user writes to you in another one. This is only about these texts. The code, its comments, the texts in the product and the rest of the conversation stay in the language that they would be in without AIDE.`;
 
 /** Told to the agent with each prompt. `language` is set when someone chose one for AIDE. */
 export function howToWork(guide: Guide | undefined, folder: string, language?: Language): string {
@@ -80,7 +80,7 @@ export function howToWork(guide: Guide | undefined, folder: string, language?: L
 }
 
 /** Told to the copy of the agent that answers a question. */
-export function howToAnswer(guide: Guide | undefined): string {
+export function howToAnswer(guide: Guide | undefined, language?: Language): string {
   const [learning, knows, about] = guide ? [guide.learning, guide.knows, guide.about].map(quoted) : [];
   const words = guide ? { brief: 60, normal: 120, deep: 180 }[guide.detail] : 120;
   const style = {
@@ -88,10 +88,12 @@ export function howToAnswer(guide: Guide | undefined): string {
     'new-tech': `for an experienced developer who is learning ${learning || 'the technology of this project'}${knows ? ` and already knows ${knows}. Compare it with that where it helps` : ''}`,
     reviewer: 'to the point, for an experienced developer who checks this work. Say plainly what is a guess and what could go wrong',
   };
+  // A question such as "useEffect?" could be in any language.
+  const spoken = `Answer in the language of my question${language ? `, or ${inLanguage(language)} when it could be in any language` : ''}`;
   return [
     guide
-      ? `Answer in the language of my question, in about ${words} words or less, ${style[guide.preset]}.`
-      : `Answer in the language of my question, in plain words for someone who is learning, in about ${words} words or less. Explain any term a beginner may not know.`,
+      ? `${spoken}, in about ${words} words or less, ${style[guide.preset]}.`
+      : `${spoken}, in plain words for someone who is learning, in about ${words} words or less. Explain any term a beginner may not know.`,
     ...(about ? [`About me: “${about}”`] : []),
     'Only explain: do not continue the task or offer to change anything.',
   ].join(' ');

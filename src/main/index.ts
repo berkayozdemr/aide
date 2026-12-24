@@ -220,7 +220,14 @@ function createWindow(folder?: string): void {
   const { id } = contents;
   if (folder) queued.set(id, folder);
 
-  window.once('ready-to-show', () => window.show());
+  // "ready-to-show" comes too early: the page is there, but the code that draws in it is still loading.
+  const show = () => {
+    clearTimeout(late);
+    contents.ipc.removeListener('drawn', show);
+    if (!window.isDestroyed()) window.show();
+  };
+  const late = setTimeout(show, 5000);
+  contents.ipc.on('drawn', show);
   let sure = false;
   window.on('close', (event) => {
     saveSettings({ bounds: window.getNormalBounds() });
@@ -322,11 +329,7 @@ function registerIpc(): void {
   ipcMain.on('cancel-search', (event) => sessions.get(event.sender.id)?.searcher.cancel());
   ipcMain.handle('follow-state', (event) => sessionOf(event).follower.state);
   ipcMain.handle('is-connected', () => isConnected());
-  ipcMain.handle('set-connected', (_event, on: boolean) => {
-    const { inClaudeCode, problem } = words();
-    const found = setConnected(on, inClaudeCode.waiting);
-    return found && problem.settings(found.file, found.reason ?? problem.notSettings);
-  });
+  ipcMain.handle('set-connected', (_event, on: boolean) => setConnected(on, words().inClaudeCode.waiting));
   ipcMain.handle('step-text', (event, id: string) => sessionOf(event).follower.text(id));
   ipcMain.on('next-step', (event, id: string, read: boolean) => {
     // Another change can come in behind an open question, and the countdown starts over for that one.
@@ -339,7 +342,7 @@ function registerIpc(): void {
     const { follower, asker } = sessionOf(event);
     const step = follower.state.turns.flatMap((turn) => turn.steps).find((one) => one.id === question.stepId);
     const conversation = follower.conversationOf(question.stepId);
-    if (step && conversation) void asker.ask(question.id, writePrompt(question, step, follower.text(step.id), projectSettings(follower.root).guide), conversation);
+    if (step && conversation) void asker.ask(question.id, writePrompt(question, step, follower.text(step.id), projectSettings(follower.root).guide, languageOfNotes()), conversation);
   });
   ipcMain.on('cancel-question', (event, id: number) => sessions.get(event.sender.id)?.asker.cancel(id));
   ipcMain.on('close-window', (event) => windowOf(event).close());

@@ -24,6 +24,15 @@ Under **Adjust** you can change how much is taught, turn "Check this" on or off,
 words. Change it at any time at the bottom left, also in the middle of a request. "Check this" comes from the same AI that
 writes the code, so it helps you look, but it doesn't find every mistake.
 
+## Languages
+
+AIDE speaks English, Turkish and German. It goes by the language of your computer until you pick one: on the start screen, in
+the explanations, or under **View > Language**. The choice counts for all projects, and it takes effect at once.
+
+Hex speaks the same language, because Claude Code is asked to write its notes, lessons and warnings in it. The code, its
+comments and the rest of the conversation stay in the language they are in anyway. When your computer is in English and you
+didn't pick a language, or when AIDE doesn't speak yours, Hex answers in the language of your prompts.
+
 ## Run it
 
 You need Node 22.12 or later.
@@ -104,6 +113,23 @@ the hooks do nothing. **File > Disconnect Claude Code** takes them out again.
 - If a hold lasts 24 hours, Claude Code carries on by its normal rules.
 - Steps are kept in memory, so they are gone when you close the project.
 
+### Speaking several languages
+
+| File | What it does |
+| --- | --- |
+| `src/shared/words/en.ts`, `tr.ts`, `de.ts` | Every text of AIDE. `words()` in `index.ts` gives the ones for now |
+| `src/main/language.ts` | Decides which language that is, and which one Claude Code writes in |
+| `src/main/guide.ts` | `SPOKEN` tells Claude Code how a note sounds in each language |
+| `src/renderer/src/language.ts` | Switches the window |
+| `src/renderer/src/busyWords.ts` | The silly words of each language |
+| `src/renderer/src/sentences.ts` | Knows short forms such as "z. B." and "vb.", which don't end a sentence |
+
+- To add a language, copy `en.ts`, translate it, and list it in `index.ts`. The type check then names the other places that need it, and `test/language.test.ts` finds what was forgotten. If the editor has the language too, add it in `language.ts`: the search box in a file is part of the editor.
+- The editor only picks up its words when it loads, so that search box changes with the next start of AIDE.
+- Ask for `words()` where a text is drawn, and keep names and facts in the state instead of sentences. Then a switch changes everything on screen, also the steps that are already there.
+- A file name, a project or a tech comes from outside, so a Turkish sentence can't put an ending on it.
+- What Claude Code is told stays in English and names the language. The labels "What:" and "Why:" stay English too, because AIDE looks for them.
+
 ### The cloud and the file names
 
 A step has no panel of its own. Its explanation and Next float over the code, next to the change.
@@ -127,7 +153,7 @@ A step has no panel of its own. Its explanation and Next float over the code, ne
 - His last words stay, with Next below them. Read again opens the cloud with all of it, which is also where to ask something. Skip goes there at once. After his last line, Next starts to work after a second without a press, so nobody who goes through his lines in a steady rhythm lets the step go ahead by accident.
 - A step with a warning says so from his first line on. Fast-forward goes to the warning first if he hasn't come to it yet, one press for each part of it, and lets the step go with the press after that.
 - He says what and why while the code is typed. Warnings and lessons are about the code, so they wait until all of it is there.
-- While Claude Code works, a random silly word says so, and another one takes its place after about six seconds. To add one, put it in the list in `busyWords.ts`. They never claim to know what Claude Code is really doing.
+- While Claude Code works, a random silly word says so, and another one takes its place after about six seconds. To add one, put it in the list of its language in `busyWords.ts`. They never claim to know what Claude Code is really doing.
 - Hex casts while code is typed, waits while you read, puts up a "!" for a warning, thinks while Claude Code works, waves when a step waits in another file, holds up a book for a lesson, and cheers when the request is done. `poseFor` in `StepCloud.tsx` decides which. He never says anything that isn't there in words too. **View > Show or Hide Hex the Wizard** sends him away.
 - `hex.png` has his 22 frames side by side, 34 by 28 pixels each. Any pixel editor can change it. `MOVES` in `Hex.tsx` says which frames make up a pose.
 - When Claude Code moves on to another file, its name shows up large and flies to its place. The typing waits for it.

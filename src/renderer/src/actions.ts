@@ -1,6 +1,5 @@
 import type { ChangedPaths, Command, FileContent, ProjectInfo, ProjectSettings, SearchBatch } from '@shared/api';
 import type { Guide } from '@shared/guide';
-import type { Language } from '@shared/words';
 import {
   dropAllDocuments,
   dropDocument,
@@ -11,7 +10,6 @@ import {
 } from './documents';
 import { markIndexStale, refreshIndex, resetIndex } from './fileIndex';
 import { forgetSteps, forwardRequest, forwardStep, goOn, leaveStep, lineNow, loadFollow, setConnected, stay } from './follow';
-import { speakHere } from './language';
 import { changePage } from './motion';
 import { emptyFollow, emptySearch, recall, useStore, type FileInfo, type SearchState } from './store';
 import { ancestorsOf, parentOf } from './text';
@@ -391,12 +389,10 @@ function setView(change: { fontSize?: number; wrap?: boolean }): void {
 }
 setView({});
 
-/** Someone picked another language. */
-export function receiveLanguage(language: Language): void {
-  speakHere(language);
-  // The editor says why it can't be changed.
-  setView({});
-}
+// The editor says why it can't be changed, so it needs to hear about another language.
+useStore.subscribe(({ language }, before) => {
+  if (language !== before.language) setView({});
+});
 
 const resize = (by: number) => setView({ fontSize: Math.min(28, Math.max(9, get().fontSize + by)) });
 

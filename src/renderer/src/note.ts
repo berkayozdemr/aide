@@ -12,18 +12,29 @@ export interface Note {
 }
 
 /** Both labels can also share a line. A label can go without a colon, but not in a list, where it's just an item. */
-const WHAT = 'what|was|ne';
-const WHY = 'why|warum|wieso|neden|niçin|niye';
-const NEXT_LABEL = new RegExp(`(?<=[.!?。])\\s+(?=[*_]*(?:${WHAT}|${WHY})[*_]*\\s*:)`, 'gi');
-const LABEL = new RegExp(`^(?!\\s*[-*+]\\s[^:]*$)[\\s>*_#-]*(?:(${WHAT})|${WHY})[*_]*\\s*(?::[*_]*\\s*|$)`, 'i');
+const LABELS = [
+  ['what', 'why'],
+  ['what|was', 'why|warum|wieso'],
+  ['what|ne', 'why|neden|niçin|niye'],
+].map(([what, why]) => ({
+  next: new RegExp(`(?<=[.!?。])\\s+(?=[*_]*(?:${what}|${why})[*_]*\\s*:)`, 'gi'),
+  label: new RegExp(`^(?!\\s*[-*+]\\s[^:]*$)[\\s>*_#-]*(?:(${what})|${why})[*_]*\\s*(?::[*_]*\\s*|$)`, 'i'),
+}));
 /** Lists, tables and blocks of code. Their first line says little without the rest. */
 const BLOCK = /^\s*(?:[-*+•]\s|[#>*_\s]*\d+[.)]\s|```|---|\|)/;
 
+/** "Was" and "ne" are words in English too. So a translated label counts only together with the other one, or for why alone. */
 export function readNote(text: string): Note {
+  const notes = LABELS.map((labels) => readWith(labels, text));
+  const [english] = notes as [Note];
+  return notes.find(({ what, why }) => what && why) ?? (english.what ? english : (notes.find(({ why }) => why) ?? english));
+}
+
+function readWith({ next, label: labels }: (typeof LABELS)[number], text: string): Note {
   const note: Note = { what: '', why: '', rest: '' };
   let into: keyof Note = 'rest';
-  for (const line of text.replace(NEXT_LABEL, '\n').split('\n')) {
-    const label = LABEL.exec(line);
+  for (const line of text.replace(next, '\n').split('\n')) {
+    const label = labels.exec(line);
     if (label) into = label[1] ? 'what' : 'why';
     const words = label ? line.slice(label[0].length) : line;
     note[into] += note[into] ? `\n${words}` : words;

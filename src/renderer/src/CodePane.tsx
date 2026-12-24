@@ -189,12 +189,13 @@ function Preview({ path, info }: { path: string; info: Exclude<FileInfo, { kind:
     binary: () => words().file.binary,
     missing: () => words().file.missing,
     forbidden: () => words().file.forbidden,
-    error: () => (info.kind === 'error' ? info.message : ''),
+    error: () => words().file.unreadable,
   }[info.kind]();
   return (
     <div className="no-preview">
       <p>{message}</p>
       {info.kind === 'binary' && <small>{formatSize(info.size)}</small>}
+      {info.kind === 'error' && <small>{info.message}</small>}
     </div>
   );
 }
