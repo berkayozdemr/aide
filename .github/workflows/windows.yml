@@ -1,0 +1,29 @@
+# Nobody who works on AIDE has to have Windows for this: each pull request runs all the tests there, and builds the app.
+name: Windows
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths-ignore: ['site/**', 'site-server/**', '**.md']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run package:win

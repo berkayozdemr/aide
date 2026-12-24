@@ -1,5 +1,5 @@
 // Puts the license texts of everything that goes into the app in one folder. Run it after `electron-vite build`.
-// Most licenses ask for that, and `package-mac.mjs` puts the folder inside the app.
+// Most licenses ask for that, and `package.mjs` puts the folder inside the app.
 import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { grammars } from 'tm-grammars';
