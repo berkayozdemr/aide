@@ -21,6 +21,17 @@ if (inPlist('CFBundleShortVersionString') !== version) throw new Error(`The Mac 
 const download = `download/AIDE-${version}-mac-arm64.zip`;
 const facts = { version, download, size: Math.round(statSync(zip).size / 1e6), macos: inPlist('LSMinimumSystemVersion').replace(/(\.0)+$/, '') };
 
+// Pages that may not be there yet: the repository while it is private, and JobScanner's legal notice until it is filled in.
+// What stands between "if" and "end" in site/index.html is only on the page once its address answers. --preview shows it all.
+const outside = { code: 'https://github.com/berkayozdemr/aide', legal: 'https://get-me-hired.com/legal/notice' };
+const isThere = {};
+for (const [name, url] of Object.entries(outside)) {
+  const status = process.argv.includes('--preview') ? 200 : (await fetch(url, { signal: AbortSignal.timeout(20_000) })).status;
+  if (status !== 200 && status !== 404) throw new Error(`${url} answers ${status}, so it is not clear if the page can link to it. Try again later.`);
+  isThere[name] = status === 200;
+  if (!isThere[name]) console.log(`Left out the link to ${url}, which visitors can't open yet`);
+}
+
 rmSync(site, { recursive: true, force: true });
 mkdirSync(join(site, 'fonts'), { recursive: true });
 cpSync(join(root, 'site'), site, { recursive: true, filter: (path) => !path.endsWith('.DS_Store') && path !== join(root, 'site/words') });
@@ -40,7 +51,8 @@ const address = (path) => `https://ki-ide.com/${path}`;
 const alternates = [...PAGES.map(({ words, path }) => [words.lang, path]), ['x-default', '']]
   .map(([lang, path]) => `<link rel="alternate" hreflang="${lang}" href="${address(path)}" />`)
   .join('\n    ');
-const template = readFileSync(join(site, 'index.html'), 'utf8');
+const template = readFileSync(join(site, 'index.html'), 'utf8')
+  .replace(/^ *<!-- if (\w+) -->\n([^]*?)^ *<!-- end -->\n/gm, (_, name, inner) => (isThere[name] ? inner : ''));
 
 // Every language has all the words that English has, and its own picture for links.
 const names = (value, name = '') => (typeof value === 'object' ? Object.entries(value).flatMap(([key, inner]) => names(inner, `${name}.${key}`)) : [name.slice(1)]);
@@ -57,7 +69,7 @@ for (const { words, path } of PAGES) {
   // It stands in a script element, which a "<" could close.
   const demoWords = JSON.stringify(words.demo).replaceAll('<', '\\u003c');
   const detect = path ? '' : `\n    <script src="language.js" data-languages="${PAGES.map(({ words: { lang } }) => lang).join(' ')}"></script>`;
-  const all = { ...words, ...facts, detect, root: up, here: address(path), alternates, languages, demoWords };
+  const all = { ...words, ...facts, ...outside, detect, root: up, here: address(path), alternates, languages, demoWords };
   const fill = (text) =>
     text.replace(/{{([\w.]+)}}/g, (_, name) => {
       const value = name.split('.').reduce((from, part) => from?.[part], all);

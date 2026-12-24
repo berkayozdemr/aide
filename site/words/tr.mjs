@@ -9,7 +9,7 @@ export default {
     description: 'Claude Code’un yanında çalışan bir Mac uygulaması. Her değişikliği yapılmadan önce gösterir, ne yaptığını ve nedenini anlatır.',
     alt: 'Küçük piksel büyücü Hex, AIDE’de koddaki bir değişikliği anlatıyor',
   },
-  nav: { label: 'Bu sayfada', control: 'Neler yapar', you: 'Kimler için', setup: 'Kurulum', languages: 'Dil' },
+  nav: { label: 'Bu sayfada', control: 'Neler yapar', you: 'Kimler için', setup: 'Kurulum', code: 'Açık kaynak', languages: 'Dil' },
   headline: 'Yapay zekânı kod yazarken izle. Her adımı anla.',
   lead: 'AIDE, Claude Code senin için kod yazarken onun yanında çalışan bir Mac uygulaması. Her değişikliği yapılmadan önce sana gösterir. Küçük büyücü Hex, değişikliğin ne yaptığını ve nedenini anlatır. Sonra İleri’ye basarsın.',
   get: 'Mac için indir',
@@ -102,6 +102,12 @@ export default {
       'AIDE hesabı da AIDE sunucusu da yok. Açıklamaları Claude Code yazar, sorularını da o cevaplar. Bu yüzden ikisi de Claude kullanım limitinden düşer.',
     ],
   },
+  open: {
+    title: 'Kodu herkese açık',
+    text: 'AIDE açık kaynaklı. GitHub’da nasıl çalıştığına bakabilir, gördüğün hataları bildirebilir ya da kendi sürümünü yapabilirsin. AIDE işine yarıyorsa orada ona bir yıldız ver. Böylece başkaları da AIDE’yi bulur.',
+    star: 'GitHub’da yıldız ver',
+  },
   closing: 'Bir sonraki isteğin sana bir şey öğretebilir',
   independent: 'AIDE bağımsız bir uygulamadır. Claude Code’u Anthropic geliştirir ve Anthropic’in AIDE ile bir ilgisi yoktur.',
+  legalNotice: 'Yasal bilgiler (Impressum)',
 };

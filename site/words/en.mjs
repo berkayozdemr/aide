@@ -9,7 +9,7 @@ export default {
     description: 'A Mac app that sits next to Claude Code, shows each change before it is made, and explains what it does and why.',
     alt: 'Hex, a small pixel wizard, explains a change to the code in AIDE',
   },
-  nav: { label: 'On this page', control: 'What it does', you: 'Who it is for', setup: 'Set it up', languages: 'Language' },
+  nav: { label: 'On this page', control: 'What it does', you: 'Who it is for', setup: 'Set it up', code: 'Open source', languages: 'Language' },
   headline: 'Watch your AI code. Understand every step.',
   lead: 'AIDE is a Mac app that sits next to Claude Code while it writes your code. It shows each change before it is made. Hex, a small wizard, tells you what it does and why. Then you press Next.',
   get: 'Download for Mac',
@@ -103,6 +103,12 @@ export default {
       'There is no AIDE account and no AIDE server. Claude Code writes the explanations and answers your questions, so both count towards your Claude usage.',
     ],
   },
+  open: {
+    title: 'The code is open',
+    text: 'AIDE is open source. On GitHub you can read how it works, report what goes wrong, or build your own version. If AIDE helps you, please give it a star there. That helps other people find it.',
+    star: 'Star AIDE on GitHub',
+  },
   closing: 'Your next prompt could teach you something',
   independent: 'AIDE is an independent app. Claude Code is made by Anthropic, which has nothing to do with AIDE.',
+  legalNotice: 'Legal notice',
 };

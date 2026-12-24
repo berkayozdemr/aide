@@ -29,6 +29,9 @@
           <a href="#control">{{nav.control}}</a>
           <a href="#you">{{nav.you}}</a>
           <a href="#setup">{{nav.setup}}</a>
+          <!-- if code -->
+          <a href="#open">{{nav.code}}</a>
+          <!-- end -->
         </nav>
         <nav class="languages" aria-label="{{nav.languages}}">{{languages}}</nav>
       </header>
@@ -187,6 +190,19 @@
       </div>
     </section>
 
+    <!-- if code -->
+    <section class="open" id="open">
+      <div>
+        <h2>{{open.title}}</h2>
+        <p class="sub">{{open.text}}</p>
+      </div>
+      <a class="get star" href="{{code}}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2-5.5-2.9-5.5 2.9 1-6.2L3 9.6l6.2-.9z" /></svg>
+        {{open.star}}
+      </a>
+    </section>
+    <!-- end -->
+
     <section class="closing">
       <span class="hex" data-pose="cheer" aria-hidden="true"></span>
       <div>
@@ -202,6 +218,9 @@
     <footer>
       <p>AIDE {{version}}</p>
       <p>{{independent}}</p>
+      <!-- if legal -->
+      <p><a href="{{legal}}">{{legalNotice}}</a></p>
+      <!-- end -->
     </footer>
     <!-- What page.js says, in this page's language. -->
     <script type="application/json" id="demo-words">{{demoWords}}</script>

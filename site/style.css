@@ -263,13 +263,20 @@ figcaption { max-width: 44em; margin-top: 20px; color: var(--ink-2); }
   .facts { padding-top: 88px; }
 }
 
+/* The code on GitHub */
+.open { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 28px clamp(28px, 5vw, 72px); background: var(--plum); color: #fff; }
+.open > div { flex: 1 1 420px; max-width: 46em; }
+.open .get { margin-top: 0; background: var(--marker); color: var(--night); }
+.open .get:hover { background: #fff; }
+.open .get svg { fill: currentColor; stroke: currentColor; stroke-width: 1.6; }
+
 /* The end */
 .closing { display: flex; flex-wrap: wrap; align-items: center; gap: 28px clamp(28px, 5vw, 72px); background: var(--marker); color: var(--night); }
 .closing > div { flex: 1 1 320px; }
 .closing .hex { --pixel: clamp(5px, 0.75vw, 9px); }
 footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 32px; padding-block: 26px; background: var(--night); color: #b4bbc3; font-size: 15px; }
 
-@media (max-width: 760px) { nav:not(.languages) { display: none; } }
+@media (max-width: 790px) { nav:not(.languages) { display: none; } }
 @media (max-width: 640px) {
   .opening { gap: 32px; }
   .stage { width: auto; margin-inline: -6px; }
