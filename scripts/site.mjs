@@ -21,15 +21,15 @@ if (inPlist('CFBundleShortVersionString') !== version) throw new Error(`The Mac 
 const download = `download/AIDE-${version}-mac-arm64.zip`;
 const facts = { version, download, size: Math.round(statSync(zip).size / 1e6), macos: inPlist('LSMinimumSystemVersion').replace(/(\.0)+$/, '') };
 
-// Pages that may not be there yet: the repository while it is private, and JobScanner's legal notice until it is filled in.
-// What stands between "if" and "end" in site/index.html is only on the page once its address answers. --preview shows it all.
-const outside = { code: 'https://github.com/berkayozdemr/aide', legal: 'https://get-me-hired.com/legal/notice' };
+// Links to other sites. One is left out while its address isn't set or answers 404. --preview shows them all.
+// In site/index.html, they stand between "if" and "end".
+const outside = { code: 'https://github.com/berkayozdemr/aide', legal: process.env.LEGAL_NOTICE ?? '' };
 const isThere = {};
 for (const [name, url] of Object.entries(outside)) {
-  const status = process.argv.includes('--preview') ? 200 : (await fetch(url, { signal: AbortSignal.timeout(20_000) })).status;
+  const status = process.argv.includes('--preview') ? 200 : url ? (await fetch(url, { signal: AbortSignal.timeout(20_000) })).status : 404;
   if (status !== 200 && status !== 404) throw new Error(`${url} answers ${status}, so it is not clear if the page can link to it. Try again later.`);
   isThere[name] = status === 200;
-  if (!isThere[name]) console.log(`Left out the link to ${url}, which visitors can't open yet`);
+  if (!isThere[name]) console.log(`Left out the link "${name}"`);
 }
 
 rmSync(site, { recursive: true, force: true });
@@ -37,9 +37,11 @@ mkdirSync(join(site, 'fonts'), { recursive: true });
 cpSync(join(root, 'site'), site, { recursive: true, filter: (path) => !path.endsWith('.DS_Store') && path !== join(root, 'site/words') });
 copyFileSync(join(root, 'src/renderer/src/hex.png'), join(site, 'img/hex.png'));
 copyFileSync(join(root, 'build/icon.svg'), join(site, 'img/icon.svg'));
-// The second one has the letters that only Turkish needs here, and browsers only load it there.
+// The second one has the letters that only Turkish needs here, and browsers only load it there. The license asks to go along.
+const font = join(root, 'node_modules/@fontsource-variable/jetbrains-mono');
 for (const [from, to] of [['latin', 'jetbrains-mono'], ['latin-ext', 'jetbrains-mono-ext']])
-  copyFileSync(join(root, `node_modules/@fontsource-variable/jetbrains-mono/files/jetbrains-mono-${from}-wght-normal.woff2`), join(site, `fonts/${to}.woff2`));
+  copyFileSync(join(font, `files/jetbrains-mono-${from}-wght-normal.woff2`), join(site, `fonts/${to}.woff2`));
+copyFileSync(join(font, 'LICENSE'), join(site, 'fonts/OFL.txt'));
 
 // One page per language, all from site/index.html. English is at the top, the others have a folder.
 const PAGES = [

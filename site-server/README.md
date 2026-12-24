@@ -36,12 +36,11 @@ are in `site/words`. A name that is missing in one of them stops `npm run site`.
 The start page goes to the language of the visitor's system by itself (`site/language.js`), and stays in English for all others.
 A language that someone picks at the top is kept in their browser. Links to `/de/` and `/tr/` always open that language.
 
-## Links that wait
+## Links to other sites
 
-The page links to AIDE's code on GitHub and asks for a star, and it links to JobScanner's legal notice, which has the same
-operator. `npm run site` asks both addresses first. As long as one answers `404`, the page goes without it and the command says so.
-So once the repository is public, or the notice is filled in, build the page and copy it again. `npm run site -- --preview` shows
-both links at any time.
+The page can link to AIDE's code on GitHub, with the ask for a star, and to a legal notice. The notice's address comes from the
+environment: `LEGAL_NOTICE=https://… npm run site`. A link is left out while its address isn't set or answers `404`, and the
+command says which one. `npm run site -- --preview` shows both.
 
 ## For each new version
 
