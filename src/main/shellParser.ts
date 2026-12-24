@@ -1,7 +1,10 @@
 /** Splits a shell command into the programs that it runs. Reads enough of the shell's language to tell code from quoted text. */
 
-/** Text, a variable, or a command whose output is used here. */
-export type Piece = string | { variable: string } | { script: Item[] };
+/**
+ * Text, a variable, or a command whose output is used here. In PowerShell, a list can stand inside of a text, a command can take a table as
+ * its parameters, and a name behind a variable asks for one value of a table.
+ */
+export type Piece = string | (({ variable: string; spread?: boolean; entry?: string } | { script: Item[] }) & { inText?: boolean });
 export type Word = Piece[];
 
 export interface Command {
@@ -12,6 +15,10 @@ export interface Command {
   input?: Word;
   /** The command before the | in front of this one. */
   from?: Command;
+  /** For a loop of PowerShell, whose words are the name of its variable and the values: what it does with each of them. */
+  body?: Item[];
+  /** Whether PowerShell can also leave this one out, such as behind an if. */
+  maybe?: boolean;
 }
 
 /** Brackets keep what happens between them to themselves, such as another folder. */

@@ -3,7 +3,18 @@ import { changesFiles } from '../src/main/shell';
 
 const root = '/Users/ada/shop';
 const scripts: Record<string, string> = { '/tmp/fix.py': "from pathlib import Path\nPath('src/a.ts').write_text('x')", '/tmp/look.py': "print(open('src/a.ts').read())", '/tmp/clean.sh': '#!/bin/sh\nrm -rf src/old' };
-const changes = (command: string, cwd = root) => changesFiles(command, { cwd, root, read: (path) => scripts[path] ?? null });
+/** The same folders on a Mac and on Windows, where Claude Code runs these in Git Bash. */
+const mac = { windows: false, home: '/Users/ada', temp: '/var/folders/ab/cd/T' };
+const windows = { windows: true, home: 'C:\\Users\\ada', temp: 'C:\\Users\\ada\\AppData\\Local\\Temp' };
+const onWindows = (text: string) => text.replaceAll('/private/tmp', '/tmp').replaceAll('/Users/ada', 'C:/Users/ada');
+const readOnWindows = (path: string) => scripts[path.replace(windows.temp.toLowerCase().replace('c:', 'C:'), '/tmp').replaceAll('\\', '/')] ?? null;
+
+const changes = (command: string, cwd = root) => {
+  const found = changesFiles(command, { cwd, root, read: (path) => scripts[path] ?? null, computer: mac });
+  const there = changesFiles(onWindows(command), { cwd: onWindows(cwd), root: onWindows(root), read: readOnWindows, computer: windows });
+  expect(there, `On Windows: ${command.slice(0, 200)}`).toBe(found);
+  return found;
+};
 const all = (expected: boolean, commands: string[]) => {
   const wrong = commands.filter((command) => changes(command) !== expected);
   expect(wrong).toEqual([]);
@@ -15,6 +26,10 @@ describe('changesFiles', () => {
       'rm src/cart.ts',
       'rm -rf dist',
       '\\rm x',
+      'SED="$(brew --prefix)/bin/gsed -i"; $SED s/a/b/ a.ts',
+      'PIP="$VENV/bin/python -m pip"; $PIP install flask',
+      '"$TOOLS/my venv/bin/python" -c "open(\'src/a\',\'w\').write(\'x\')"',
+      '"$TOOLS/My Tools/bin/git" checkout -- .',
       '/bin/rm -f x',
       'sudo rm x',
       'cd src && rm cart.ts',
@@ -733,6 +748,8 @@ describe('changesFiles', () => {
   });
   it('lets go of what only looks, tests, builds or commits', () => {
     all(false, [
+      'PY="$VIRTUAL_ENV/bin/python manage.py"; $PY test',
+      'PSQL="$(brew --prefix)/bin/psql $DATABASE_URL"; $PSQL -c "select 1"',
       '',
       'npm test',
       'npm test 2>&1 | tail -5',
@@ -1113,6 +1130,8 @@ describe('changesFiles', () => {
       'npm pack --dry-run',
       'npm pack --pack-destination /tmp',
       'go install ./cmd/x',
+      'go run ./cmd',
+      'go run ./cmd serve',
       'mvn versions:display-dependency-updates',
       'bin/console cache:clear',
       'codex exec "review the diff"',
@@ -1125,9 +1144,14 @@ describe('changesFiles', () => {
     expect(changes('rm /Users/ada/shop/x', '/tmp/other')).toBe(true);
     expect(changes('cd "$X" && rm x')).toBe(true);
     // A project can lie in a folder for temporary files itself.
-    const place = { cwd: '/private/tmp/shop/src', root: '/private/tmp/shop' };
-    for (const command of ['rm a.ts', 'rm /tmp/shop/a.ts', 'rm -rf /tmp', 'echo > ../x']) expect(changesFiles(command, place), command).toBe(true);
-    expect(changesFiles('echo > ../../x', place)).toBe(false);
+    const temporary = [
+      { cwd: '/private/tmp/shop/src', root: '/private/tmp/shop', computer: mac },
+      { cwd: `${windows.temp}\\shop\\src`, root: `${windows.temp}\\shop`, computer: windows },
+    ];
+    for (const place of temporary) {
+      for (const command of ['rm a.ts', 'rm /tmp/shop/a.ts', 'rm -rf /tmp', 'echo > ../x']) expect(changesFiles(command, place), command).toBe(true);
+      expect(changesFiles('echo > ../../x', place)).toBe(false);
+    }
   });
   it('reads long texts at once', () => {
     // It took minutes once. This is plenty, also on a busy computer.
