@@ -13,6 +13,7 @@
     "typecheck": "tsc -p tsconfig.json",
     "test": "electron-vite build && vitest run",
     "package:mac": "node scripts/package-mac.mjs",
+    "site": "node scripts/site.mjs",
     "postinstall": "node node_modules/electron/install.js"
   },
   "dependencies": {

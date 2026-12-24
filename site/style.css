@@ -1,0 +1,286 @@
+/* AIDE's download page. The colors are the app's own: paper, ink, the yellow marker, and Hex's purple. */
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('fonts/jetbrains-mono.woff2') format('woff2');
+  font-weight: 100 800;
+  font-display: swap;
+}
+:root {
+  color-scheme: light dark;
+  --marker: #ffd23f;
+  --marker-deep: #e3ad14;
+  --marker-soft: light-dark(#ffe98f, #4a4223);
+  --plum: #2b1552;
+  --lilac: #cdbcf5;
+  --paper: light-dark(#ffffff, #17191c);
+  --side: light-dark(#f3f0fb, #1f1a2b);
+  --raised: light-dark(#ffffff, #212428);
+  --line: light-dark(#dfe2e6, #33383e);
+  --ink: light-dark(#1c2024, #e8eaed);
+  --ink-2: light-dark(#4a535c, #b4bbc3);
+  --ink-3: light-dark(#666f78, #929ba4);
+  --night: #1c2024;
+  --keyword: light-dark(#1f4fbf, #8fb2ff);
+  --type: light-dark(#0b6b7d, #74c5d3);
+  --func: light-dark(#6a3ea6, #c8b0ff);
+  --value: light-dark(#a2450e, #efa678);
+  --code: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  --gutter: max(5vw, 18px);
+  --smooth: cubic-bezier(0.32, 0.72, 0, 1);
+}
+:root[data-theme='light'] { color-scheme: light; }
+:root[data-theme='dark'] { color-scheme: dark; }
+* { box-sizing: border-box; min-width: 0; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  overflow-x: clip;
+  background: var(--paper);
+  color: var(--ink);
+  font: 17px/1.55 -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, system-ui, sans-serif;
+}
+h1, h2, h3, h4, p, ul, ol, figure, pre { margin: 0; }
+ul, ol { padding: 0; list-style: none; }
+h1, h2 { font-family: var(--code); font-weight: 800; letter-spacing: -0.045em; line-height: 1.08; text-wrap: balance; }
+h2 { font-size: clamp(30px, 3.6vw, 46px); }
+h3 { font-size: 19px; line-height: 1.3; }
+code { font: 0.9em var(--code); overflow-wrap: anywhere; }
+code { font-variant-ligatures: none; }
+p code, li code { padding: 1px 5px; border-radius: 5px; background: light-dark(rgb(28 32 36 / 0.07), rgb(255 255 255 / 0.1)); }
+mark { padding: 2px 6px; border-radius: 3px; background: var(--marker); color: var(--night); }
+a { color: inherit; text-underline-offset: 3px; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--keyword); outline-offset: 3px; border-radius: 6px; }
+.hero > *, body > section, footer { padding-inline: max(var(--gutter), (100vw - 1280px) / 2); }
+body > section { padding-block: clamp(56px, 7vw, 104px); }
+.sub { max-width: 40em; margin-top: 16px; font-size: 19px; }
+
+/* Hex has 22 frames side by side, 34 by 28 pixels each. page.js picks the frame. */
+.hex {
+  --pixel: 4px;
+  --frame: 0;
+  display: block;
+  flex: none;
+  width: calc(34 * var(--pixel));
+  height: calc(28 * var(--pixel));
+  background: url('img/hex.png') calc(-34 * var(--frame) * var(--pixel)) 0 / calc(748 * var(--pixel)) calc(28 * var(--pixel)) no-repeat;
+  image-rendering: pixelated;
+}
+[data-pose='check'] { --frame: 9; }
+[data-pose='teach'] { --frame: 19; }
+[data-pose='rush'] { --frame: 14; }
+[data-pose='happy'] { --frame: 13; }
+[data-pose='cheer'] { --frame: 11; }
+
+/* The opening: yellow, because yellow means "look here" */
+.hero { background: var(--marker); color: var(--night); padding-bottom: clamp(40px, 5vw, 72px); }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 20px; }
+.brand { display: flex; align-items: center; gap: 10px; min-height: 44px; font: 800 21px/1 var(--code); letter-spacing: -0.03em; text-decoration: none; }
+nav { display: flex; gap: clamp(16px, 2.4vw, 32px); }
+nav a { display: flex; align-items: center; min-height: 44px; font-weight: 550; text-decoration: none; }
+nav a:hover { text-decoration: underline; text-decoration-thickness: 2px; }
+.opening { display: grid; gap: 40px clamp(36px, 4.5vw, 72px); align-items: center; padding-top: clamp(8px, 1.6vw, 24px); }
+h1 { font-size: clamp(36px, 4.3vw, 58px); }
+.lead { max-width: 33em; margin-top: 20px; font-size: clamp(18px, 1.5vw, 20px); }
+.get {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 28px;
+  padding: 16px 26px 16px 22px;
+  border-radius: 14px;
+  background: var(--night);
+  color: #fff;
+  font-size: 19px;
+  font-weight: 650;
+  text-decoration: none;
+  transition: translate 160ms var(--smooth), background-color 160ms;
+}
+.get:hover { background: var(--plum); translate: 0 -2px; }
+.get:active { translate: 0 1px; }
+.get:focus-visible { outline-color: var(--plum); border-radius: 14px; }
+.get svg { width: 24px; fill: none; stroke: var(--marker); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.fine { margin-top: 14px; font-size: 15px; }
+.elsewhere { margin-top: 10px; font-size: 16px; }
+.elsewhere button { min-height: 44px; padding: 0; border: 0; background: none; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
+/* The small copy of AIDE */
+.stage { position: relative; width: 100%; max-width: 760px; margin-inline: auto; }
+.agent {
+  position: relative;
+  width: min(460px, 88%);
+  margin-left: clamp(8px, 4%, 32px);
+  padding: 14px 20px 34px;
+  border-radius: 14px 14px 0 0;
+  background: var(--night);
+  color: #e8eaed;
+  font: 14px/1.6 var(--code);
+}
+.agent-name { font: 600 13px/1.6 -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, system-ui, sans-serif; color: #a9b1b9; }
+.caret-mark { color: #a9b1b9; }
+.agent-says { color: var(--marker); }
+.window {
+  position: relative;
+  margin-top: -20px;
+  padding-bottom: 112px;
+  border-radius: 14px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 12px 12px 0 var(--marker-deep);
+}
+.bar { display: flex; align-items: center; gap: 14px; padding: 12px 18px; }
+.lights { display: flex; gap: 8px; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; }
+.lights i:nth-child(2) { background: #febc2e; }
+.lights i:nth-child(3) { background: #28c840; }
+.file { padding: 5px 13px 5px 10px; border-radius: 8px; background: var(--marker-soft); font-weight: 650; }
+.ts { margin-right: 4px; font: 700 13px var(--code); color: var(--keyword); }
+.state { margin-left: auto; font-size: 14px; color: var(--ink-3); }
+/* Room for all of it from the start, so nothing moves while the code is typed. */
+.code { min-height: calc(11 * 1.65em); font: 14.5px/1.65 var(--code); font-variant-ligatures: none; }
+.row { display: grid; grid-template-columns: 46px 1fr; padding-right: 14px; transition: background-color 500ms; }
+.row::before { content: attr(data-n); padding-right: 16px; text-align: right; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.row > span { white-space: pre-wrap; overflow-wrap: anywhere; padding-left: 4ch; text-indent: -4ch; min-height: 1.65em; }
+.row[data-new] { background: var(--marker-soft); }
+.row[data-new]::before { content: attr(data-n) '+'; padding-right: calc(16px - 1ch); }
+.caret { display: inline-block; width: 2px; height: 1.2em; margin-right: -2px; vertical-align: -0.22em; background: currentColor; text-indent: 0; }
+.k { color: var(--keyword); }
+.t { color: var(--type); }
+.f { color: var(--func); }
+.v { color: var(--value); }
+
+.talker { position: relative; display: flex; align-items: flex-end; gap: 18px; margin: -132px 0 0 clamp(0px, 3%, 24px); }
+.talker .hex { --pixel: 5px; margin-bottom: 6px; }
+.bubble {
+  position: relative;
+  flex: 1;
+  max-width: 440px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: 0 14px 36px rgb(28 32 36 / 0.2);
+}
+.bubble::before {
+  content: '';
+  position: absolute;
+  bottom: 44px;
+  left: -8px;
+  width: 14px;
+  height: 14px;
+  background: inherit;
+  border: solid var(--line);
+  border-width: 0 0 1px 1px;
+  rotate: 45deg;
+}
+.says { min-height: 122px; padding: 15px 22px 0; }
+.says h2 { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; font: 600 14px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, system-ui, sans-serif; letter-spacing: 0; color: var(--ink-3); }
+.says h2[data-about='lesson'] { color: var(--ink); }
+.says p { line-height: 1.45; text-wrap: pretty; }
+.foot { display: flex; align-items: center; gap: 10px; min-height: 62px; padding: 6px 12px 12px 20px; font-size: 14px; color: var(--ink-3); }
+.foot button {
+  min-height: 44px;
+  margin-left: auto;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: scale 160ms var(--smooth);
+}
+.foot button:active { scale: 0.97; }
+.foot button:focus-visible { border-radius: 22px; }
+.timer { width: 22px; rotate: -90deg; fill: none; stroke: var(--line); stroke-width: 3; }
+.timer circle:last-child { stroke: var(--ink-2); stroke-dasharray: 1; stroke-dashoffset: 0; }
+.timer[data-runs] circle:last-child { animation: run-out var(--ms) linear forwards; }
+@keyframes run-out { to { stroke-dashoffset: -1; } }
+.timer:not([data-runs]) { display: none; }
+
+/* Here the longest line takes two rows. */
+@media (max-width: 1279px) { .code { min-height: calc(12 * 1.65em); } }
+@media (min-width: 1040px) {
+  .opening { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+}
+
+/* What it does */
+.control { background: var(--plum); color: #fff; }
+.control .sub { color: var(--lilac); }
+.powers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr)); gap: 44px 40px; margin-top: clamp(36px, 4vw, 56px); }
+.powers .hex { --pixel: 5px; margin-left: -4px; }
+.powers h3 { margin-top: 18px; font-size: 21px; }
+.powers p { margin-top: 8px; color: #ded3fa; }
+
+/* Who it is for */
+.sample { width: fit-content; max-width: 100%; margin-top: 32px; padding: 16px 24px; border-radius: 12px; background: var(--marker-soft); font: 15px/1.65 var(--code); white-space: pre-wrap; }
+.sample code { font: inherit; font-variant-ligatures: none; }
+.readers { display: grid; gap: 32px 24px; margin-top: 32px; }
+.readers article { display: flex; flex-direction: column; gap: 12px; }
+.note { flex: 1; padding: 22px 24px 26px; border-radius: 4px 20px 20px; background: var(--side); }
+.note h4 { margin: 14px 0 2px; font-size: 15px; font-weight: 600; color: var(--ink-3); }
+.note h4.lesson { color: var(--ink); }
+.note h4 mark { margin-left: -6px; }
+.note > p:first-child { font-weight: 600; }
+@media (min-width: 900px) {
+  .readers { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .readers h3 { display: flex; align-items: flex-end; min-height: 2.6em; }
+}
+
+/* The app itself */
+.real { padding-top: 0 !important; }
+.shot { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 24px 60px rgb(28 32 36 / 0.16); }
+.shot img { display: block; width: 100%; height: auto; }
+.shot .lights { position: absolute; top: 1.7%; left: 1.2%; gap: 0.55vw; padding-top: 0.4%; }
+.shot .lights i { width: clamp(4px, 0.95vw, 12px); height: clamp(4px, 0.95vw, 12px); }
+figcaption { max-width: 44em; margin-top: 20px; color: var(--ink-2); }
+
+/* Set it up */
+.setup { display: grid; gap: 48px clamp(40px, 6vw, 96px); background: var(--side); }
+.steps ol { counter-reset: step; display: grid; gap: 30px; margin-top: 32px; }
+.steps li { counter-increment: step; position: relative; padding-left: 60px; }
+.steps li::before { content: counter(step); position: absolute; left: 0; top: -5px; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; background: var(--marker); color: var(--night); font: 800 18px var(--code); }
+.steps p { margin-top: 5px; color: var(--ink-2); }
+.facts h3:not(:first-child) { margin-top: 32px; }
+.facts li { position: relative; margin-top: 12px; padding-left: 22px; color: var(--ink-2); }
+.facts li::before { content: ''; position: absolute; left: 0; top: 0.62em; width: 8px; height: 8px; background: light-dark(#6d3fd1, #9a70f0); }
+@media (min-width: 900px) {
+  .setup { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+  .facts { padding-top: 88px; }
+}
+
+/* The end */
+.closing { display: flex; flex-wrap: wrap; align-items: center; gap: 28px clamp(28px, 5vw, 72px); background: var(--marker); color: var(--night); }
+.closing > div { flex: 1 1 320px; }
+.closing .hex { --pixel: clamp(5px, 0.75vw, 9px); }
+footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 32px; padding-block: 26px; background: var(--night); color: #b4bbc3; font-size: 15px; }
+
+@media (max-width: 640px) {
+  nav a:not(:last-child) { display: none; }
+  .opening { gap: 32px; }
+  .stage { width: auto; margin-inline: -6px; }
+  .agent { font-size: 13px; padding-inline: 16px; }
+  .window { padding-bottom: 96px; box-shadow: 6px 8px 0 var(--marker-deep); }
+  .bar { gap: 10px; padding-inline: 14px; }
+  .lights i { width: 10px; height: 10px; }
+  .code { font-size: 12px; min-height: calc(13 * 1.65em); }
+  .row { grid-template-columns: 34px 1fr; padding-right: 10px; }
+  .row::before { padding-right: 10px; }
+  .row[data-new]::before { padding-right: calc(10px - 1ch); }
+  .talker { gap: 10px; margin: -82px 0 0; }
+  .talker .hex { --pixel: 2px; }
+  .says { min-height: 148px; padding: 13px 16px 0; }
+  .foot { padding-left: 16px; }
+  /* The whole window would be too small to read, so this is the part with the explanation. */
+  .shot img { width: 226%; max-width: none; margin-left: -126%; }
+  .shot .lights { display: none; }
+}
+@media (max-width: 350px) {
+  .code { font-size: 11px; min-height: calc(14 * 1.65em); }
+  .says { min-height: 176px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  * { transition: none !important; animation: none !important; }
+}

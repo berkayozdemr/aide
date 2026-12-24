@@ -1,0 +1,33 @@
+# The site for AIDE's download page. It goes to /etc/caddy/sites/ki-ide.caddy, see README.md in this folder.
+# Caddy gets and renews the certificates by itself, once both names point to the server.
+
+ki-ide.com {
+	root * /srv/ki-ide
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		# The page loads nothing from anywhere else.
+		Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		-Server
+	}
+
+	# Browsers ask each time whether the page is new, which costs next to nothing.
+	@page not path /download/*.zip
+	header @page Cache-Control "no-cache"
+
+	# The version is in the name, so a file here never changes.
+	@download path /download/*.zip
+	header @download {
+		Cache-Control "public, max-age=31536000, immutable"
+		Content-Disposition attachment
+	}
+
+	file_server
+}
+
+www.ki-ide.com {
+	redir https://ki-ide.com{uri} permanent
+}

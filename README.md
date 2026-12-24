@@ -38,6 +38,7 @@ You need Node 22.12 or later.
 | `npm test` | Builds, then runs the unit tests and drives the real app |
 | `npm run typecheck` | Checks the types |
 | `npm run package:mac` | Makes `dist/AIDE-mac-arm64.zip` for Apple Silicon Macs |
+| `npm run site` | Makes `dist/site`, the download page for ki-ide.com with that zip in it. Its source is in `site`, and [how to put it online](site-server/README.md) is in `site-server` |
 
 ## Shortcuts
 
