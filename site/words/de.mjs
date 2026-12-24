@@ -109,5 +109,17 @@ export default {
   },
   closing: 'Dein nächster Prompt könnte dir etwas beibringen',
   independent: 'AIDE ist eine unabhängige App. Claude Code ist von Anthropic, und Anthropic hat mit AIDE nichts zu tun.',
-  legalNotice: 'Impressum',
+  legal: {
+    title: 'Impressum und Datenschutz',
+    notice: 'Impressum',
+    law: 'Angaben gemäß § 5 DDG',
+    email: 'E-Mail:',
+    privacy: 'Datenschutz',
+    who: ['Wer verantwortlich ist', 'Die oben genannte Person. An diese Adresse kannst du dich mit allen Fragen zu dieser Seite wenden.'],
+    visit: ['Wenn du diese Website besuchst', 'Dein Browser schickt dem Server deine IP-Adresse, die gewünschte Seite und ein paar Angaben zum Browser. Der Server braucht sie, um zu antworten (Art. 6 Abs. 1 lit. f DSGVO), und führt keine Liste der Besuche. Nur wenn auf dem Server etwas schiefgeht, notiert er diese Anfrage mit der IP-Adresse, damit sich der Fehler finden lässt. Solche Notizen werden mit der Zeit automatisch gelöscht. Der Server steht in Wien und gehört der netcup GmbH in Deutschland.'],
+    kept: ['Was in deinem Browser bleibt', 'Wenn du oben eine Sprache auswählst, merkt sich dein Browser das. Die Auswahl wird an niemanden gesendet, und du kannst sie mit den Websitedaten in deinem Browser löschen. Es gibt keine Cookies, kein Tracking und keine Werbung.'],
+    elsewhere: ['Links und E-Mail', 'Diese Website lädt nichts von anderen Servern. Wenn du einem Link folgst, zum Beispiel zu GitHub, gilt die Datenschutzerklärung der jeweiligen Website. Wenn du eine E-Mail schreibst, werden deine Adresse und deine Nachricht verwendet, um dir zu antworten.'],
+    app: ['Die App AIDE', 'AIDE hat kein Konto und keinen eigenen Server und sendet nichts an die oben genannte Person. Claude Code sendet deinen Code und deine Fragen an Anthropic. Dafür gelten die Bedingungen, die du mit Anthropic vereinbart hast.'],
+    rights: ['Deine Rechte', 'Du kannst Auskunft darüber verlangen, welche Daten über dich gespeichert sind, und sie berichtigen, löschen oder ihre Verarbeitung einschränken lassen. Du kannst der Verarbeitung widersprechen und dich bei einer Datenschutzbehörde beschweren, zum Beispiel an deinem Wohnort.'],
+  },
 };

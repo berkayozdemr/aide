@@ -109,5 +109,17 @@ export default {
   },
   closing: 'Bir sonraki isteğin sana bir şey öğretebilir',
   independent: 'AIDE bağımsız bir uygulamadır. Claude Code’u Anthropic geliştirir ve Anthropic’in AIDE ile bir ilgisi yoktur.',
-  legalNotice: 'Yasal bilgiler (Impressum)',
+  legal: {
+    title: 'Künye ve gizlilik',
+    notice: 'Künye',
+    law: 'Alman Dijital Hizmetler Yasası (DDG) § 5 uyarınca bilgiler',
+    email: 'E-posta:',
+    privacy: 'Gizlilik',
+    who: ['Sorumlu kişi', 'Yukarıda adı geçen kişi. Bu sayfayla ilgili her konuda o adrese yazabilirsin.'],
+    visit: ['Bu siteyi ziyaret ettiğinde', 'Tarayıcın sunucuya IP adresini, istediğin sayfayı ve tarayıcıyla ilgili birkaç bilgiyi gönderir. Sunucu yanıt verebilmek için bunlara ihtiyaç duyar (GDPR madde 6(1)(f)) ve ziyaretlerin listesini tutmaz. Yalnızca sunucuda bir şey ters giderse, hata bulunabilsin diye o isteği IP adresiyle birlikte not eder. Bu notlar zamanla otomatik olarak silinir. Sunucu Viyana’da ve Almanya’daki netcup GmbH’ye ait.'],
+    kept: ['Tarayıcında kalanlar', 'Yukarıdan bir dil seçersen tarayıcın bunu hatırlar. Bu seçim kimseye gönderilmez, tarayıcındaki site verileriyle birlikte silebilirsin. Çerez, takip ve reklam yok.'],
+    elsewhere: ['Bağlantılar ve e-posta', 'Bu site başka hiçbir yerden bir şey yüklemez. Bir bağlantıya tıklarsan, örneğin GitHub’a gidersen, o sitenin gizlilik bildirimi geçerli olur. E-posta yazarsan adresin ve mesajın sana yanıt vermek için kullanılır.'],
+    app: ['AIDE uygulaması', 'AIDE’nin hesabı ve kendi sunucusu yok, yukarıda adı geçen kişiye hiçbir şey göndermez. Claude Code, kodunu ve sorularını Anthropic’e gönderir. Bunun için Anthropic ile kabul ettiğin koşullar geçerlidir.'],
+    rights: ['Hakların', 'Hakkında hangi verilerin saklandığını sorabilir, bunların düzeltilmesini, silinmesini veya kullanımının kısıtlanmasını isteyebilirsin. Kullanılmalarına itiraz edebilir ve bir veri koruma kurumuna, örneğin yaşadığın yerdekine, şikâyette bulunabilirsin.'],
+  },
 };
