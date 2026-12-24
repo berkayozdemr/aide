@@ -89,9 +89,7 @@ export class Project {
     } catch (error) {
       const { code, message } = error as NodeJS.ErrnoException;
       if (code === 'ENOENT' || code === 'ENOTDIR') return { kind: 'missing' };
-      if (code === 'EACCES' || code === 'EPERM') {
-        return { kind: 'error', message: 'macOS or the file’s permissions don’t allow AIDE to read it.' };
-      }
+      if (code === 'EACCES' || code === 'EPERM') return { kind: 'forbidden' };
       return { kind: 'error', message };
     }
   }

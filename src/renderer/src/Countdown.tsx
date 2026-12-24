@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 import type { Step } from '@shared/follow';
+import { words } from '@shared/words';
 import { timeIsUp } from './follow';
 import { LOOK_ON_MS, readingMs } from './reading';
 import { useStore } from './store';
@@ -13,7 +14,7 @@ export function Countdown({ step }: { step: Step }) {
   const seconds = useTimeLeft(total, () => timeIsUp(step.id));
   return (
     <span className="countdown" role="timer" style={{ '--left': Math.max(0, seconds - 1) / Math.ceil(total / 1000) } as CSSProperties}>
-      {seconds} s
+      {words().next.seconds(seconds)}
     </span>
   );
 }

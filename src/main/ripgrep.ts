@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { rgPath } from '@vscode/ripgrep';
 import type { SearchBatch, SearchMatch, SearchOptions } from '@shared/api';
+import { words } from '@shared/words';
 
 /** Inside a packaged app the binary sits next to the archive, because it can't run from inside it. */
 const binary = rgPath.replace('app.asar', 'app.asar.unpacked');
@@ -138,7 +139,7 @@ export class Searcher {
     child.on('error', (error) => finish(error.message));
     // ripgrep exits with 2 for a pattern it can't read, and also when only some files failed.
     child.on('close', (code) =>
-      finish(code === 2 && total === 0 && options.regex && problem ? 'That pattern isn’t a valid regular expression.' : undefined),
+      finish(code === 2 && total === 0 && options.regex && problem ? words().search.badRegex : undefined),
     );
   }
 }

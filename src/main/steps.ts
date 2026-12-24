@@ -1,8 +1,9 @@
 import { readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { Step, StepText } from '@shared/follow';
-import { NOTE } from './guide';
+import type { Doing, Step, StepText } from '@shared/follow';
+import type { Language } from '@shared/words';
+import { inLanguage, noteForm } from './guide';
 import { insideProject } from './paths';
 import { changesFiles, codeChangesFiles } from './shell';
 
@@ -17,39 +18,40 @@ export const isEdit = (tool: string) => EDIT_TOOLS.has(tool);
 export const editedFile = (input: Input) => text(input['file_path']) || text(input['notebook_path']);
 
 /** A step that isn't an edit. */
-export function describeTool(tool: string, input: Input): Pick<Step, 'kind' | 'label' | 'command' | 'asks'> {
+export function describeTool(tool: string, input: Input): Pick<Step, 'kind' | 'label' | 'does' | 'command' | 'asks'> {
   const look = (label: string) => ({ kind: 'look' as const, label });
-  const other = (label: string) => ({ kind: 'other' as const, label });
+  const search = (label: string) => ({ ...look(label), does: 'looks-for' as const });
+  const other = (does: Doing, label = '') => ({ kind: 'other' as const, label, does });
   switch (tool) {
     case 'Bash':
     case 'PowerShell':
     case 'Monitor':
-      return { kind: 'command', label: text(input['description']) || 'Runs a command', command: text(input['command']) };
+      return { kind: 'command', label: text(input['description']), ...(text(input['description']) ? {} : { does: 'runs' }), command: text(input['command']) };
     case 'Read':
       return look(lastPart(text(input['file_path'])));
     case 'Glob':
     case 'Grep':
-      return look(`“${text(input['pattern'])}”`);
+      return search(text(input['pattern']));
     case 'WebFetch':
       return look(text(input['url']));
     case 'WebSearch':
-      return look(`“${text(input['query'])}”`);
+      return search(text(input['query']));
     case 'Agent':
     case 'Task':
-      return other(`Hands work to a helper: ${text(input['description'])}`);
+      return other('delegates', text(input['description']));
     case 'AskUserQuestion':
-      return { ...other('Asks you something in Claude Code'), asks: true };
+      return { ...other('asks'), asks: true };
     case 'ExitPlanMode':
-      return { ...other('Shows you a plan in Claude Code'), asks: true };
+      return { ...other('plans'), asks: true };
     case 'TodoWrite':
     case 'TaskCreate':
     case 'TaskUpdate':
-      return other('Updates its to-do list');
+      return other('lists');
     default: {
-      if (!tool.startsWith('mcp__')) return other(`Uses ${tool}`);
-      const label = `Uses ${tool.split('__').slice(1).join(': ')}`;
+      if (!tool.startsWith('mcp__')) return other('uses', tool);
+      const label = tool.split('__').slice(1).join(': ');
       const changes = pathsToChange(tool, input).length > 0 || commandOf(input) || codeOf(tool, input);
-      return changes ? { kind: 'command', label, command: writeOut(input) } : other(label);
+      return changes ? { ...other('uses', label), kind: 'command', command: writeOut(input) } : other('uses', label);
     }
   }
 }
@@ -217,5 +219,6 @@ export const askForSmaller = (lines: number) =>
   `AIDE held this change back because it touches ${lines} lines at once, and the user reads every change before it is made. Split it into steps of one function, component or block each, about 40 lines at most, starting with the smallest piece that makes sense by itself. Say What and Why before each one. If it can't sensibly be split, send the same change again and it will be shown as it is.`;
 
 /** Sent back with a change that came without a note. */
-export const ASK_FOR_NOTE = `AIDE held this change back because no note came with it, and the user reads what each change does and why before it is made. Write the note as ordinary text in your reply, in the user's language with the two labels in English, and then send the same change again:
-${NOTE}`;
+export const askForNote = (language?: Language) =>
+  `AIDE held this change back because no note came with it, and the user reads what each change does and why before it is made. Write the note as ordinary text in your reply, ${inLanguage(language)} with the two labels in English, and then send the same change again:
+${noteForm(language)}`;

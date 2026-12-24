@@ -2,12 +2,13 @@ import { readFile, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import type { FollowState, Step, StepText, Turn } from '@shared/follow';
 import type { Guide } from '@shared/guide';
+import { words, type Language } from '@shared/words';
 import { decodeText } from './decode';
 import { howToWork } from './guide';
 import type { HookEvent } from './hookServer';
 import { addExtras, extraIn, lessonsFolder, removeExtra, type Extra } from './lessons';
 import { insideProject } from './paths';
-import { ASK_FOR_NOTE, askForSmaller, changesProject, countChanges, describeTool, editedFile, isEdit, isGuarded, MOST_LINES_PER_STEP, previewEdit } from './steps';
+import { askForNote, askForSmaller, changesProject, countChanges, describeTool, editedFile, isEdit, isGuarded, MOST_LINES_PER_STEP, previewEdit } from './steps';
 import { isAnswered, noteInLog } from './transcript';
 
 const MOST_TURNS = 30;
@@ -21,9 +22,9 @@ interface Reply {
 
 const GO_AHEAD: Reply = { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow' } };
 /** Claude Code then asks about it in its own window, also when it would normally go ahead. */
-const LET_CLAUDE_CODE_ASK: Reply = {
-  hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: 'AIDE was closed while this change waited there.' },
-};
+const letClaudeCodeAsk = (): Reply => ({
+  hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: words().inClaudeCode.closed },
+});
 const refuse = (permissionDecisionReason: string): Reply => ({
   hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason },
 });
@@ -89,6 +90,8 @@ export class Follower {
     private readonly onChange: () => void,
     private readonly onWaiting: (step: Step) => void,
     private readonly guide: () => Guide | undefined = () => undefined,
+    /** The language of the notes, when someone chose one for AIDE. */
+    private readonly language: () => Language | undefined = () => undefined,
   ) {}
 
   get state(): FollowState {
@@ -126,21 +129,23 @@ export class Follower {
   /** Lets go of everything, when the project closes. Nobody pressed Next, so nothing is approved. */
   close(): void {
     this.closed = true;
-    for (const step of this.steps()) this.release(step, LET_CLAUDE_CODE_ASK);
+    for (const step of this.steps()) this.release(step, letClaudeCodeAsk());
   }
 
   prompted(conversation: Conversation): Reply {
     this.turnOf(conversation);
     this.onChange();
-    const additionalContext = this.news(conversation, '') ?? howToWork(this.guide(), lessonsFolder());
+    const additionalContext = this.news(conversation, '') ?? this.howToWork();
     return { hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext } };
   }
+
+  private howToWork = () => howToWork(this.guide(), lessonsFolder(), this.language());
 
   /** What someone at work has to be told about how to work, or nothing when they know already. */
   private news(conversation: Conversation, helper: string): string | undefined {
     const who = `${this.root}\n${helper}`;
     const before = conversation.told.get(who);
-    const now = howToWork(this.guide(), lessonsFolder());
+    const now = this.howToWork();
     if (before === now) return undefined;
     conversation.told.set(who, now);
     return before ? `The user just changed how they want things explained. From the next change on, this replaces what they asked for before:\n${now}` : now;
@@ -198,7 +203,7 @@ export class Follower {
       }
     } else {
       const what = isEdit(tool)
-        ? { kind: 'other' as const, label: `Writes ${basename(editedFile(input))}, outside this project` }
+        ? { kind: 'other' as const, label: basename(editedFile(input)), does: 'writes-outside' as const }
         : describeTool(tool, input);
       step = { id, status: 'running', note: '', ...what };
     }
@@ -221,13 +226,13 @@ export class Follower {
     const { forward } = this.turnOf(conversation);
     const pauses = !forward && changes && event.permission_mode !== 'plan' && !gone.aborted;
     // The project closed while the note was looked up, so nobody can press Next any more.
-    if (pauses && this.closed) return LET_CLAUDE_CODE_ASK;
+    if (pauses && this.closed) return letClaudeCodeAsk();
     if (step.kind === 'edit') {
       if (step.note) conversation.asked.delete(helper);
       else if (pauses && !conversation.asked.has(helper)) {
         // The same change comes right back, so this one doesn't become a step.
         conversation.asked.add(helper);
-        return refuse(ASK_FOR_NOTE);
+        return refuse(askForNote(this.language()));
       }
     }
     if (pauses) step.status = 'waiting';

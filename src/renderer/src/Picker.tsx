@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { words } from '@shared/words';
 import { openFile, openFolder, pickFolder } from './actions';
 import { focusEditor } from './documents';
 import { findFiles, refreshIndex } from './fileIndex';
@@ -127,6 +128,7 @@ export function FilePicker({ start }: { start: string }) {
 
   useEffect(() => void refreshIndex().then(() => setReady(true)), []);
 
+  const says = words().picker;
   const [, name = '', line] = /^(.*?)(?::(\d*))?$/.exec(value.trim()) ?? [];
   useEffect(() => {
     let current = true;
@@ -155,10 +157,10 @@ export function FilePicker({ start }: { start: string }) {
     const wanted = Math.min(Number(line), lines);
     const jump: Item[] =
       active && wanted > 0
-        ? [{ key: 'line', label: `Line ${wanted.toLocaleString('en')}`, detail: nameOf(active), choose: () => void openFile(active, { target: { line: wanted } }).then(focusEditor) }]
+        ? [{ key: 'line', label: words().search.line(wanted), detail: nameOf(active), choose: () => void openFile(active, { target: { line: wanted } }).then(focusEditor) }]
         : [];
-    const empty = lines ? `Type a line number from 1 to ${lines.toLocaleString('en')}.` : 'Open a file first.';
-    return <Picker label="Go to line" value={value} onChange={setValue} items={jump} settled empty={empty} />;
+    const empty = lines ? says.typeLine(lines) : says.noneOpen;
+    return <Picker label={says.toLine} value={value} onChange={setValue} items={jump} settled empty={empty} />;
   }
 
   // Before anything is typed, offer the other open files.
@@ -167,9 +169,9 @@ export function FilePicker({ start }: { start: string }) {
     : tabs.filter((tab) => tab.path !== active).map((tab) => item(tab.path, []));
 
   const settled = !name || (ready && result.query === name);
-  let empty = 'Type part of a file name.';
-  if (name) empty = settled ? 'No file matches.' : 'Reading the project…';
-  return <Picker label="Go to file" value={value} onChange={setValue} items={items} settled={settled} empty={empty} />;
+  let empty = says.typeName;
+  if (name) empty = settled ? says.noFile : says.reading;
+  return <Picker label={says.toFile} value={value} onChange={setValue} items={items} settled={settled} empty={empty} />;
 }
 
 export function ProjectPicker() {
@@ -185,6 +187,6 @@ export function ProjectPicker() {
       detail: recent.location,
       choose: () => void openFolder(recent.root),
     }));
-  items.push({ key: 'open', label: 'Open another folder…', detail: keys('O'), choose: () => void pickFolder() });
-  return <Picker label="Switch project" value={value} onChange={setValue} items={items} settled empty="" />;
+  items.push({ key: 'open', label: words().picker.otherFolder, detail: keys('O'), choose: () => void pickFolder() });
+  return <Picker label={words().window.switchProject} value={value} onChange={setValue} items={items} settled empty="" />;
 }

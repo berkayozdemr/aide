@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { words } from '@shared/words';
 import { openFile, setSearch, toggleSearchFile } from './actions';
 import { Icon, KindIcon } from './icons';
 import { Marked } from './Marked';
@@ -29,6 +30,7 @@ export function SearchPanel() {
   );
   const { ref, onScroll, first, last, height } = useVirtual(rows.length, ROW);
 
+  const says = words().search;
   const submit = (query: string, wait: number) => {
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setSearch({ query }), wait);
@@ -40,8 +42,8 @@ export function SearchPanel() {
         <input
           id="search-query"
           type="text"
-          placeholder="Search project"
-          aria-label="Search project"
+          placeholder={words().window.search}
+          aria-label={words().window.search}
           spellCheck={false}
           autoFocus
           value={draft}
@@ -54,8 +56,8 @@ export function SearchPanel() {
         <button
           className="toggle"
           aria-pressed={search.matchCase}
-          title="Match capital letters"
-          aria-label="Match capital letters"
+          title={says.matchCase}
+          aria-label={says.matchCase}
           onClick={() => setSearch({ query: draft, matchCase: !search.matchCase })}
         >
           Aa
@@ -63,8 +65,8 @@ export function SearchPanel() {
         <button
           className="toggle"
           aria-pressed={search.regex}
-          title="Use a regular expression"
-          aria-label="Use a regular expression"
+          title={says.regex}
+          aria-label={says.regex}
           onClick={() => setSearch({ query: draft, regex: !search.regex })}
         >
           .*
@@ -99,7 +101,7 @@ export function SearchPanel() {
                 className="result-match"
                 style={style}
                 data-active={chosen === key || undefined}
-                title={`Line ${match.line}`}
+                title={says.line(match.line)}
                 onClick={() => {
                   setChosen(key);
                   void openFile(path, { preview: true, target });
@@ -120,7 +122,7 @@ function describe({ query, status, error, files, limited }: SearchState): string
   if (!query) return '';
   if (error) return error;
   const count = files.reduce((sum, file) => sum + file.matches.length, 0);
-  if (count === 0) return status === 'done' ? 'No matches.' : 'Searching…';
-  const total = `${count.toLocaleString('en')} ${count === 1 ? 'line' : 'lines'} in ${files.length.toLocaleString('en')} ${files.length === 1 ? 'file' : 'files'}`;
-  return limited ? `First ${total}. Add more letters to narrow it down.` : total;
+  const says = words().search;
+  if (count === 0) return status === 'done' ? says.none : says.running;
+  return (limited ? says.foundFirst : says.found)(count, files.length);
 }

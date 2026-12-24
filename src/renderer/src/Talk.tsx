@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { Step } from '@shared/follow';
+import { words } from '@shared/words';
 import { startDrag } from './cloud';
 import { goOn, openCloud, sayAgain, sayNext, sightOf, WARNING } from './follow';
 import { Icon } from './icons';
@@ -9,7 +10,6 @@ import { Prose } from './Prose';
 import { lineMs } from './reading';
 import { useStore, type State } from './store';
 import { lastWords, linesOf, needsCode, type Line } from './speech';
-import { lineNumbers } from './text';
 import { useCloudSight } from './useCloudSight';
 import { useTimeLeft } from './useTimeLeft';
 
@@ -41,6 +41,7 @@ export function Talk({ step, count, foot }: { step: Step; count: number; foot?: 
     if (step.check && warned && !isCut) sightOf(step.id).end(WARNING);
   }, [step.id, step.check, warned]);
   if (!line) return null;
+  const says = words().talk;
   return (
     <div className="talk">
       <div className="talk-lines" onPointerDown={startDrag}>
@@ -62,15 +63,15 @@ export function Talk({ step, count, foot }: { step: Step; count: number; foot?: 
           {/* The numbers of the lines need the room. */}
           {!selected && (
             <small>
-              {at + 1} of {lines.length}
+              {says.of(at + 1, lines.length)}
             </small>
           )}
-          <button className="icon-button round" aria-label="Back" title="Say the line before again" disabled={at === 0} onClick={sayAgain}>
+          <button className="icon-button round" aria-label={says.back} title={says.backHint} disabled={at === 0} onClick={sayAgain}>
             <Icon name="before" />
           </button>
-          <ReadAll>Skip</ReadAll>
+          <ReadAll>{says.skip}</ReadAll>
           <button className="primary next" onClick={goOn} onKeyDown={(event) => event.repeat && event.preventDefault()}>
-            Go on <kbd>{keys('↵')}</kbd>
+            {says.goOn} <kbd>{keys('↵')}</kbd>
           </button>
         </footer>
       )}
@@ -82,24 +83,25 @@ export function Talk({ step, count, foot }: { step: Step; count: number; foot?: 
 export function ReadAll({ children }: { children: ReactNode }) {
   const selected = useStore((state) => state.selected);
   return (
-    <button className="quiet" title="Open the card with all of it, where you can also ask something" onClick={() => openCloud(!!selected)}>
-      {selected ? `Ask about ${lineNumbers(selected)}` : children}
+    <button className="quiet" title={words().talk.openHint} onClick={() => openCloud(!!selected)}>
+      {selected ? words().question.aboutLines(selected.from, selected.to) : children}
     </button>
   );
 }
 
 function Topic({ line, count, warns }: { line: Line; count: number; /** The step has a warning, and someone should know that from the start. */ warns: boolean }) {
+  const says = words().cloud;
   return (
     <h4>
-      {line.about === 'what' && `Step ${count}`}
-      {line.about === 'why' && 'Why'}
-      {line.about === 'check' && <mark>Check this</mark>}
+      {line.about === 'what' && words().step.number(count)}
+      {line.about === 'why' && says.why}
+      {line.about === 'check' && <mark>{says.checkThis}</mark>}
       {line.about === 'lesson' && (
         <>
-          <Icon name="book" /> <span>{line.title || 'New here'}</span>
+          <Icon name="book" /> <span>{line.title || says.newHere}</span>
         </>
       )}
-      {warns && line.about !== 'check' && <mark className="check-tag">Check</mark>}
+      {warns && line.about !== 'check' && <mark className="check-tag">{says.check}</mark>}
     </h4>
   );
 }

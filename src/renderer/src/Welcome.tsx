@@ -1,12 +1,15 @@
+import { words } from '@shared/words';
 import { forgetRecent, openFolder, pickFolder } from './actions';
 import { Hex } from './Hex';
 import { Icon } from './icons';
 import { keys } from './keys';
+import { LanguagePicker } from './LanguagePicker';
 import { useStore } from './store';
 
 export function Welcome() {
   const recents = useStore((state) => state.recents);
   const hex = useStore((state) => state.hex);
+  const says = words().start;
   return (
     <main className="welcome">
       <div className="welcome-drag drag" />
@@ -15,13 +18,13 @@ export function Welcome() {
         <h1>
           <span className="swipe">AIDE</span>
         </h1>
-        <p>Open a project folder to read it.</p>
+        <p>{says.hint}</p>
         <button className="primary" onClick={() => void pickFolder()}>
-          Open folder <kbd>{keys('O')}</kbd>
+          {says.open} <kbd>{keys('O')}</kbd>
         </button>
         {recents.length > 0 && (
           <section aria-labelledby="recent-title">
-            <h2 id="recent-title">Recent</h2>
+            <h2 id="recent-title">{says.recent}</h2>
             <ul>
               {recents.map((project) => (
                 <li key={project.root}>
@@ -31,8 +34,8 @@ export function Welcome() {
                   </button>
                   <button
                     className="icon-button"
-                    aria-label={`Remove ${project.name} from this list`}
-                    title="Remove from this list"
+                    aria-label={says.forget(project.name)}
+                    title={says.forgetShort}
                     onClick={() => void forgetRecent(project.root)}
                   >
                     <Icon name="close" />
@@ -42,6 +45,7 @@ export function Welcome() {
             </ul>
           </section>
         )}
+        <LanguagePicker />
       </div>
     </main>
   );

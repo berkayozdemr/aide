@@ -1,6 +1,8 @@
 import type { Step } from '@shared/follow';
+import { labelOf, words } from '@shared/words';
+import { goesOn } from './sentences';
 
-/** Reads the "What: … Why: …" note the agent writes before a step. */
+/** Reads the "What: … Why: …" note the agent writes before a step. The labels are English in every language, but it can translate them. */
 
 export interface Note {
   what: string;
@@ -10,8 +12,10 @@ export interface Note {
 }
 
 /** Both labels can also share a line. A label can go without a colon, but not in a list, where it's just an item. */
-const NEXT_LABEL = /(?<=[.!?。])\s+(?=[*_]*(?:what|why)[*_]*\s*:)/gi;
-const LABEL = /^(?!\s*[-*+]\s[^:]*$)[\s>*_#-]*(what|why)[*_]*\s*(?::[*_]*\s*|$)/i;
+const WHAT = 'what|was|ne';
+const WHY = 'why|warum|wieso|neden|niçin|niye';
+const NEXT_LABEL = new RegExp(`(?<=[.!?。])\\s+(?=[*_]*(?:${WHAT}|${WHY})[*_]*\\s*:)`, 'gi');
+const LABEL = new RegExp(`^(?!\\s*[-*+]\\s[^:]*$)[\\s>*_#-]*(?:(${WHAT})|${WHY})[*_]*\\s*(?::[*_]*\\s*|$)`, 'i');
 /** Lists, tables and blocks of code. Their first line says little without the rest. */
 const BLOCK = /^\s*(?:[-*+•]\s|[#>*_\s]*\d+[.)]\s|```|---|\|)/;
 
@@ -20,7 +24,7 @@ export function readNote(text: string): Note {
   let into: keyof Note = 'rest';
   for (const line of text.replace(NEXT_LABEL, '\n').split('\n')) {
     const label = LABEL.exec(line);
-    if (label) into = label[1]!.toLowerCase() as 'what' | 'why';
+    if (label) into = label[1] ? 'what' : 'why';
     const words = label ? line.slice(label[0].length) : line;
     note[into] += note[into] ? `\n${words}` : words;
   }
@@ -29,7 +33,9 @@ export function readNote(text: string): Note {
 
 /** The first sentence as a plain title, and what comes after it. A dot inside a name like "cart.ts" doesn't end it. */
 export function headline(text: string): { title: string; more: string } {
-  const [first] = /^.+?(?:[.!?。](?=\s|$)|$)/m.exec(text) ?? [''];
+  const [line] = /^.+$/m.exec(text) ?? [''];
+  const end = [...line.matchAll(/[.!?。](?=\s|$)/g)].find(({ index }) => index > 0 && !goesOn(line.slice(0, index + 1), line.slice(index + 1).trimStart()));
+  const first = end ? line.slice(0, end.index + 1) : line;
   return { title: first.replace(/^\s*[#>]+\s+|\*\*|`/g, '').replace(/[.。]$/, ''), more: text.slice(first.length).trim() };
 }
 
@@ -39,10 +45,11 @@ export function headline(text: string): { title: string; more: string } {
  */
 export function describe(step: Step): { title: string; more: string; why: string } {
   const { what, why, rest } = readNote(step.note);
-  const words = what || (step.kind === 'edit' ? rest : '');
-  const said = headline(words);
-  if (said.title && !BLOCK.test(words)) return { ...said, why };
-  const title = step.kind === 'edit' ? `${step.created ? 'Creates' : 'Changes'} ${step.label}` : step.label;
+  const note = what || (step.kind === 'edit' ? rest : '');
+  const said = headline(note);
+  if (said.title && !BLOCK.test(note)) return { ...said, why };
+  const { creates, changes } = words().step;
+  const title = step.kind === 'edit' ? (step.created ? creates : changes)(step.label) : labelOf(step);
   return { title, more: what || rest, why };
 }
 

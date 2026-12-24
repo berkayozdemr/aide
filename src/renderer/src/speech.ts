@@ -2,6 +2,7 @@ import type { Step } from '@shared/follow';
 import { blocksOf, fenced } from './markdown';
 import { describe, readLessons, readNote } from './note';
 import { lettersIn, SIGN } from './reading';
+import { goesOn } from './sentences';
 
 /** What Hex says about a step, a sentence or two at a time. The cloud has the same in one piece. */
 
@@ -73,7 +74,6 @@ export function portions(text: string): string[] {
 
 /** Only where a space follows, because code such as "!=" and "app.ts" can be in there too. */
 const SENTENCE_END = /[.!?…]["'”’»)\]*`]*\s+|[。！？]["'”’」』）*`]*\s*/gu;
-const SHORT_FORM = /(?:^|[\s(])(?:(?:\p{L}\.)*\p{L}|vs|Mr|Mrs|Ms|Dr|ca|bzw|örn)\.\s*$/u;
 const PAIRS = ['**', '`', '"'];
 
 /** Together they are the whole text again. */
@@ -85,7 +85,7 @@ function sentencesIn(text: string): string[] {
     const sentence = text.slice(start, next);
     // It can also end inside bold text, code or a quote, which has to stay in one part.
     const isInside = PAIRS.some((sign) => sentence.split(sign).length % 2 === 0 && text.includes(sign, next));
-    if (isInside || SHORT_FORM.test(sentence)) continue;
+    if (isInside || goesOn(sentence, text.slice(next))) continue;
     all.push(sentence);
     start = next;
   }

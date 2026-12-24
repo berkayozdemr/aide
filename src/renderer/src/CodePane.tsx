@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { words } from '@shared/words';
 import { closeTab, keepTab, runCommand, selectTab } from './actions';
 import { attachEditor, showDocument } from './documents';
 import { FileTitle } from './FileTitle';
@@ -52,6 +53,7 @@ function TabStrip() {
   const listOpen = useStore((state) => state.listOpen);
   const hints = useMemo(() => tabHints(tabs.map((tab) => tab.path)), [tabs]);
   const strip = useRef<HTMLDivElement>(null);
+  const says = words().window;
 
   useEffect(() => {
     strip.current?.querySelector('[data-active]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -63,8 +65,8 @@ function TabStrip() {
       {!sidebarOpen && (
         <button
           className="icon-button"
-          aria-label="Show sidebar"
-          title={`Show sidebar  ${keys('B')}`}
+          aria-label={says.showSidebar}
+          title={`${says.showSidebar}  ${keys('B')}`}
           onClick={() => runCommand('toggle-sidebar')}
         >
           <Icon name="sidebar" />
@@ -97,7 +99,7 @@ function TabStrip() {
               <span>{nameOf(path)}</span>
               {hints.has(path) && <small>{hints.get(path)}</small>}
             </button>
-            <button className="tab-close" aria-label={`Close ${nameOf(path)}`} onClick={() => closeTab(path)}>
+            <button className="tab-close" aria-label={says.closeTab(nameOf(path))} onClick={() => closeTab(path)}>
               <Icon name="close" />
             </button>
           </div>
@@ -105,8 +107,8 @@ function TabStrip() {
       </div>
       <button
         className="icon-button steps-toggle"
-        aria-label="All steps"
-        title={`All steps  ${keys('J')}`}
+        aria-label={says.allSteps}
+        title={`${says.allSteps}  ${keys('J')}`}
         aria-pressed={listOpen}
         onClick={() => runCommand('toggle-steps')}
       >
@@ -119,7 +121,7 @@ function TabStrip() {
 function PathBar({ path, info }: { path: string; info: FileInfo }) {
   const facts: string[] = [];
   if (info.kind === 'text') {
-    facts.push(`${info.lines.toLocaleString('en')} ${info.lines === 1 ? 'line' : 'lines'}`, languageLabel(languageOf(path)));
+    facts.push(words().file.lines(info.lines), languageLabel(languageOf(path)));
   }
   const cut = info.kind === 'text' && info.shown < info.size;
   return (
@@ -127,7 +129,7 @@ function PathBar({ path, info }: { path: string; info: FileInfo }) {
       <FileTitle key={path} path={path} />
       {cut && (
         <span className="cut">
-          Showing the first {formatSize(info.shown)} of {formatSize(info.size)}
+          {words().file.cut(formatSize(info.shown), formatSize(info.size))}
         </span>
       )}
       <span className="facts">{facts.join('   ')}</span>
@@ -150,12 +152,12 @@ function Editor({ visible, covered }: { visible: boolean; covered: boolean }) {
 
 function NothingOpen() {
   const hints = [
-    ['Go to file', keys('P'), () => runCommand('quick-open')],
-    ['Search project', keys('F', 'shift'), () => runCommand('search')],
+    [words().picker.toFile, keys('P'), () => runCommand('quick-open')],
+    [words().window.search, keys('F', 'shift'), () => runCommand('search')],
   ] as const;
   return (
     <div className="nothing-open">
-      <p>Pick a file on the left to read it.</p>
+      <p>{words().file.pickOne}</p>
       <ul>
         {hints.map(([label, shortcut, run]) => (
           <li key={label}>
@@ -184,8 +186,9 @@ function Preview({ path, info }: { path: string; info: Exclude<FileInfo, { kind:
     );
   }
   const message = {
-    binary: () => `This file isn’t text, so there is nothing to read here.`,
-    missing: () => 'There is no file here. It may have been deleted or renamed.',
+    binary: () => words().file.binary,
+    missing: () => words().file.missing,
+    forbidden: () => words().file.forbidden,
     error: () => (info.kind === 'error' ? info.message : ''),
   }[info.kind]();
   return (

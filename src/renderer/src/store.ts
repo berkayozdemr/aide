@@ -1,6 +1,7 @@
 import type { Entry, ProjectInfo, ProjectSettings, SearchMatch } from '@shared/api';
 import type { FollowState, Question, StepText } from '@shared/follow';
 import { readGuide, type Guide } from '@shared/guide';
+import type { Language } from '@shared/words';
 import { create } from 'zustand';
 import type { Target } from './documents';
 import type { Unseen } from './sight';
@@ -11,6 +12,7 @@ export type FileInfo =
   | { kind: 'image'; url: string; size: number }
   | { kind: 'binary'; size: number }
   | { kind: 'missing' }
+  | { kind: 'forbidden' }
   | { kind: 'error'; message: string };
 
 export interface Tab {
@@ -38,6 +40,8 @@ export interface Asked extends Question {
 }
 
 export interface State {
+  /** Only so that the window draws again in another one. words() knows it too. */
+  language: Language;
   /** False until we know whether a project opens at launch, so the welcome screen doesn't flash. */
   started: boolean;
   project: ProjectInfo | null;
@@ -154,6 +158,7 @@ const preferences = load<Preferences>('preferences', {
 });
 
 export const useStore = create<State>()(() => ({
+  language: 'en',
   started: false,
   project: null,
   recents: [],

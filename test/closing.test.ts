@@ -66,7 +66,7 @@ beforeAll(async () => {
   for (const folder of [shop, blog, profile]) mkdirSync(folder);
   for (const folder of [shop, blog]) writeFileSync(join(folder, 'README.md'), 'Hello\n');
   const guide = { preset: 'reviewer', detail: 'brief', checks: false, learning: '', knows: '', about: '' };
-  writeFileSync(join(profile, 'settings.json'), JSON.stringify({ projects: { [shop]: { guide }, [blog]: { guide } } }));
+  writeFileSync(join(profile, 'settings.json'), JSON.stringify({ language: 'en', projects: { [shop]: { guide }, [blog]: { guide } } }));
   await start();
   await page.getByRole('button', { name: 'Connect Claude Code' }).click();
   await page.locator('.cloud').getByText('Connected.').waitFor();

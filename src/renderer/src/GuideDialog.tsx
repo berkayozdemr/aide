@@ -1,20 +1,16 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { guideFor, isAdjusted, PRESETS, type Detail, type Guide } from '@shared/guide';
+import { DETAILS, guideFor, isAdjusted, PRESETS, type Guide } from '@shared/guide';
+import { words } from '@shared/words';
 import { chooseGuide } from './actions';
 import { Hex } from './Hex';
+import { LanguagePicker } from './LanguagePicker';
 import { useStore } from './store';
-
-const DETAILS: [Detail, string][] = [
-  ['brief', 'What and why'],
-  ['normal', 'Plus what is new'],
-  ['deep', 'Full lessons'],
-];
 
 /** What the explanations are set to, in a few words. */
 export function guideName(guide: Guide | undefined): string {
-  if (!guide) return 'Choose your explanations';
-  if (guide.preset === 'new-tech' && guide.learning.trim()) return `Learning ${guide.learning.trim()}`;
-  return PRESETS.find((preset) => preset.name === guide.preset)!.short;
+  if (!guide) return words().guide.choose;
+  if (guide.preset === 'new-tech' && guide.learning.trim()) return words().guide.learning(guide.learning.trim());
+  return words().presets[guide.preset].short;
 }
 
 /** Asks who the explanations are for. It opens by itself for a new project, and later on from the left panel or the menu. */
@@ -30,6 +26,7 @@ export function GuideDialog() {
   const pressedOutside = useRef(false);
   // Closed this way, the button that opened it gets the focus back.
   const close = () => dialog.current?.close();
+  const { guide: says, presets } = words();
   const change = (part: Partial<Guide>) => setGuide((now) => now && { ...now, ...part });
 
   useEffect(() => {
@@ -59,10 +56,11 @@ export function GuideDialog() {
         <header>
           {hex && <Hex pose="wave" />}
           <div>
-            <h2 id="guide-title">What brings you to {project.name}?</h2>
-            <p>{hex ? 'Hex talks you through each change, in a way that fits you.' : 'AIDE fits its explanations to you.'}</p>
+            <h2 id="guide-title">{says.title(project.name)}</h2>
+            <p>{hex ? says.withHex : says.withoutHex}</p>
           </div>
         </header>
+        <LanguagePicker />
         <div className="presets" role="radiogroup" aria-labelledby="guide-title">
           {PRESETS.map((preset) => {
             const chosen = guide?.preset === preset.name;
@@ -71,14 +69,14 @@ export function GuideDialog() {
                 <label>
                   <input type="radio" name="preset" checked={chosen} onChange={() => setGuide(guideFor(preset, guide ?? {}))} />
                   <span>
-                    <strong>{preset.title}</strong>
-                    <small>{preset.gives}</small>
+                    <strong>{presets[preset.name].title}</strong>
+                    <small>{presets[preset.name].gives}</small>
                   </span>
                 </label>
                 {chosen && preset.name === 'new-tech' && (
                   <div className="preset-more">
-                    <TextField label="I’m learning" example="SwiftUI" value={guide.learning} onChange={(learning) => change({ learning })} />
-                    <TextField label="I already know" example="React" value={guide.knows} onChange={(knows) => change({ knows })} />
+                    <TextField label={says.iLearn} example="SwiftUI" value={guide.learning} onChange={(learning) => change({ learning })} />
+                    <TextField label={says.iKnow} example="React" value={guide.knows} onChange={(knows) => change({ knows })} />
                   </div>
                 )}
               </div>
@@ -87,32 +85,32 @@ export function GuideDialog() {
         </div>
         {guide && (
           <details className="adjust" open={adjusted || undefined}>
-            <summary>Adjust</summary>
+            <summary>{says.adjust}</summary>
             <fieldset className="segments">
-              <legend>Each step explains</legend>
-              {DETAILS.map(([detail, label]) => (
+              <legend>{says.eachStep}</legend>
+              {DETAILS.map((detail) => (
                 <label key={detail}>
                   <input type="radio" name="detail" checked={guide.detail === detail} onChange={() => change({ detail })} />
-                  <span>{label}</span>
+                  <span>{says.details[detail]}</span>
                 </label>
               ))}
             </fieldset>
             <label className="tick">
               <input type="checkbox" checked={guide.checks} onChange={(event) => change({ checks: event.target.checked })} />
-              <span>Flag what I didn’t ask for, guesses and risks</span>
+              <span>{says.checks}</span>
             </label>
-            <Field label="Anything else about you">
-              <textarea rows={2} maxLength={500} value={guide.about} placeholder="I’m a designer and know some CSS." onChange={(event) => change({ about: event.target.value })} />
+            <Field label={says.about}>
+              <textarea rows={2} maxLength={500} value={guide.about} placeholder={says.aboutExample} onChange={(event) => change({ about: event.target.value })} />
             </Field>
           </details>
         )}
         <footer>
-          <small>{current ? 'Applies from Claude Code’s next step on.' : 'You can change this at any time, at the bottom left.'}</small>
+          <small>{current ? says.fromNextStep : says.anyTime}</small>
           <button type="button" className="plain" onClick={close}>
-            {current ? 'Cancel' : 'Not now'}
+            {current ? says.cancel : says.notNow}
           </button>
           <button className="primary" disabled={!guide}>
-            {current ? 'Save' : 'Start'}
+            {current ? says.save : says.start}
           </button>
         </footer>
       </form>

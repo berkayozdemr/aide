@@ -105,7 +105,7 @@ mark {
 }
 .app[data-dropping]::after {
   animation: appear 140ms;
-  content: 'Drop a folder to open it';
+  content: attr(data-dropping);
   position: fixed;
   inset: 0;
   z-index: 10;
@@ -2120,6 +2120,28 @@ input::placeholder {
   color: var(--ink-2);
 }
 .plain:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+
+/* The languages: quiet, because hardly anyone needs them twice. */
+
+.languages {
+  display: flex;
+  gap: 2px;
+  margin-left: -8px;
+}
+.languages button {
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.languages button:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+.languages [aria-pressed='true'] {
   color: var(--ink);
   background: var(--hover);
 }

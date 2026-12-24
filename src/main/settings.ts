@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { app, type Rectangle } from 'electron';
 import type { Appearance, ProjectSettings } from '@shared/api';
 import { readGuide } from '@shared/guide';
+import { readLanguage, type Language } from '@shared/words';
 
 interface Settings {
   recents: string[];
@@ -10,6 +11,8 @@ interface Settings {
   lastProject: string | null;
   bounds?: Rectangle;
   appearance: Appearance;
+  /** Not there when AIDE goes by the language of the computer. */
+  language?: Language | undefined;
   /** By root folder. */
   projects: Record<string, ProjectSettings>;
 }
@@ -22,6 +25,8 @@ export function settings(): Settings {
   if (!cache) {
     try {
       cache = { ...defaults, ...(JSON.parse(readFileSync(file(), 'utf8')) as Partial<Settings>) };
+      // Someone may have changed the file by hand.
+      cache.language = readLanguage(cache.language);
     } catch {
       cache = { ...defaults };
     }

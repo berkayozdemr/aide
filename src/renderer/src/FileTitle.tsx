@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
+import { words } from '@shared/words';
 import { KindIcon } from './icons';
 import { flyIn } from './motion';
 import { nameOf, parentOf } from './text';
@@ -19,7 +20,7 @@ export function FileTitle({ path, created, arrives }: { path: string; created?: 
       <div className="file-name" ref={name}>
         <KindIcon path={path} />
         <span>{nameOf(path)}</span>
-        {created && <span className="new-tag">New file</span>}
+        {created && <span className="new-tag">{words().file.new}</span>}
       </div>
       {folders && <span className="file-folders">{folders.split('/').join(' / ')}</span>}
     </div>

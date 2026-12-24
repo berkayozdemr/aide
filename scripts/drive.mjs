@@ -1,5 +1,5 @@
 // Starts the built app for a check by script. Usage: import { launch } from './drive.mjs'
-import { existsSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { _electron } from 'playwright-core';
@@ -7,12 +7,14 @@ import { _electron } from 'playwright-core';
 /** The one who gets the plainest steps, so a check doesn't have to answer AIDE's question first. */
 const REVIEWER = { preset: 'reviewer', detail: 'brief', checks: false, learning: '', knows: '', about: '' };
 
-export async function launch({ folder, guide = REVIEWER, profile = mkdtempSync(join(tmpdir(), 'aide-')), dark = false, size = [1280, 820], env = {}, app: executable } = {}) {
+export async function launch({ folder, guide = REVIEWER, language = 'en', profile = mkdtempSync(join(tmpdir(), 'aide-')), dark = false, size = [1280, 820], env = {}, app: executable } = {}) {
   const root = resolve(import.meta.dirname, '..');
   // A home folder of its own keeps this copy away from your Claude Code and from an AIDE that is already open.
   const args = [...(executable ? [] : [root]), ...(folder ? [folder] : []), `--user-data-dir=${profile}`, '--no-sandbox', '--use-mock-keychain'];
   const settings = join(profile, 'settings.json');
-  if (folder && guide && !existsSync(settings)) writeFileSync(settings, JSON.stringify({ projects: { [realpathSync(folder)]: { guide } } }));
+  const projects = folder && guide ? { projects: { [realpathSync(folder)]: { guide } } } : {};
+  mkdirSync(profile, { recursive: true });
+  if (!existsSync(settings)) writeFileSync(settings, JSON.stringify({ ...projects, ...(language ? { language } : {}) }));
   const started = performance.now();
   const app = await _electron.launch({ args, cwd: root, env: { ...process.env, HOME: profile, ...env }, ...(executable ? { executablePath: executable } : {}) });
   const page = await app.firstWindow();

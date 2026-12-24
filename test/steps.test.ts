@@ -110,7 +110,7 @@ describe('what waits for Next', () => {
     expect(waits('mcp__files__read_file', input)).toBe(false);
     expect(waits('mcp__github__create_or_update_file', { owner: 'ada', repo: 'shop', path: 'a.ts', content: '' })).toBe(false);
     expect(waits('mcp__mail__create_draft', { subject: 'a.ts' })).toBe(false);
-    expect(describeTool('mcp__files__write_file', input)).toEqual({ kind: 'command', label: 'Uses files: write_file', command: 'path: /work/shop/src/a.ts\ncontent:\na\nb\ndryRun: false' });
+    expect(describeTool('mcp__files__write_file', input)).toEqual({ kind: 'command', does: 'uses', label: 'files: write_file', command: 'path: /work/shop/src/a.ts\ncontent:\na\nb\ndryRun: false' });
 
     const all = (expected: boolean, calls: [tool: string, input: object][]) => expect(calls.filter(([tool, given]) => waits(`mcp__${tool}`, given) !== expected)).toEqual([]);
     all(true, [
@@ -254,7 +254,7 @@ describe('describeTool', () => {
   it('names looks, commands and other tools', () => {
     expect(describeTool('Read', { file_path: '/a/b.ts' })).toEqual({ kind: 'look', label: 'b.ts' });
     expect(describeTool('Bash', { command: 'ls', description: 'List files' })).toEqual({ kind: 'command', label: 'List files', command: 'ls' });
-    expect(describeTool('mcp__github__get_issue', {})).toEqual({ kind: 'other', label: 'Uses github: get_issue' });
+    expect(describeTool('mcp__github__get_issue', {})).toEqual({ kind: 'other', does: 'uses', label: 'github: get_issue' });
   });
 });
 

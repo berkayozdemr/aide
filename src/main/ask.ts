@@ -5,6 +5,7 @@ import { delimiter, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Answer, Question, Step, StepText } from '@shared/follow';
 import type { Guide } from '@shared/guide';
+import { labelOf, words, wordsIn } from '@shared/words';
 import { howToAnswer } from './guide';
 
 /** Sends a reader's question to a copy of the Claude Code conversation. The original never sees it. */
@@ -46,9 +47,6 @@ function findClaude(env: Environment): string | null {
   return null;
 }
 
-const NO_COMMAND =
-  'Questions need the “claude” command, and this computer doesn’t have it. It is separate from the Claude desktop app. Install it from code.claude.com, run “claude” once in Terminal to sign in, then ask again.';
-
 const LONGEST_EXCERPT = 8000;
 const fence = (code: string) => `\`\`\`\n${code.length > LONGEST_EXCERPT ? `${code.slice(0, LONGEST_EXCERPT)}\n… (cut)` : code}\n\`\`\``;
 
@@ -67,7 +65,7 @@ export function writePrompt(question: Question, step: Step, preview: StepText | 
       parts.push('The new code:', fence(preview.after));
     }
   } else {
-    parts.push(`The step is: ${step.label}`, ...(step.command ? [fence(step.command)] : []));
+    parts.push(`The step is: ${labelOf(step, wordsIn('en'))}`, ...(step.command ? [fence(step.command)] : []));
   }
   parts.push(`My question: ${question.text}`, howToAnswer(guide));
   return parts.join('\n\n');
@@ -98,7 +96,7 @@ export class Asker {
     const env = await shellEnvironment();
     const claude = findClaude(env);
     if (!current()) return;
-    if (!claude) return finish('', NO_COMMAND);
+    if (!claude) return finish('', words().problem.noCommand);
 
     const child = spawn(
       claude,
@@ -132,11 +130,11 @@ export class Asker {
       } else if (message.type === 'result') {
         if (message.is_error) problem = message.result ?? message.subtype ?? '';
         else text = message.result ?? text;
-        finish(text, message.is_error ? `Claude Code couldn’t answer. ${problem}`.trim() : undefined);
+        finish(text, message.is_error ? words().problem.noAnswer(problem).trim() : undefined);
       }
     });
-    child.on('error', (error) => finish(text, `AIDE couldn’t start Claude Code. ${error.message}`));
-    child.on('close', () => finish(text, `Claude Code stopped before it answered. ${problem}`.trim()));
+    child.on('error', (error) => finish(text, words().problem.noStart(error.message)));
+    child.on('close', () => finish(text, words().problem.noEnd(problem).trim()));
   }
 }
 

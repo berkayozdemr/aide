@@ -1,3 +1,5 @@
+import { words } from '@shared/words';
+
 /** Small pure helpers for paths and text. */
 
 export const parentOf = (path: string) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '');
@@ -111,7 +113,5 @@ export function formatSize(bytes: number): string {
     value /= 1024;
     unit++;
   }
-  return `${value < 10 ? value.toFixed(1) : Math.round(value)} ${units[unit]}`;
+  return `${words().number(value < 10 ? Math.round(value * 10) / 10 : Math.round(value))} ${units[unit]}`;
 }
-
-export const lineNumbers = ({ from, to }: { from: number; to: number }) => (from === to ? `line ${from}` : `lines ${from}–${to}`);

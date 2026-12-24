@@ -1,4 +1,5 @@
 import type { Turn } from '@shared/follow';
+import { words } from '@shared/words';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { closeInTree, collapseTree, openFile, openInTree, toggleInTree } from './actions';
 import { focusEditor } from './documents';
@@ -91,7 +92,7 @@ export function FileTree() {
   return (
     <div className="tree-area">
       {open.size > 0 && (
-        <button className="icon-button collapse" aria-label="Close all folders" title="Close all folders" onClick={collapseTree}>
+        <button className="icon-button collapse" aria-label={words().tree.closeAll} title={words().tree.closeAll} onClick={collapseTree}>
           <Icon name="collapse" />
         </button>
       )}
@@ -99,7 +100,7 @@ export function FileTree() {
         ref={ref}
         className="scroller tree"
         role="tree"
-        aria-label="Files"
+        aria-label={words().window.files}
         tabIndex={0}
         aria-activedescendant={visible ? `row-${at}` : undefined}
         onScroll={onScroll}
@@ -169,8 +170,8 @@ function Row({ row, index, active, cursor, created }: { row: TreeRow; index: num
         </span>
       )}
       {!row.note && <KindIcon path={row.path} folder={row.dir ? (row.open ? 'open' : 'closed') : undefined} />}
-      <span className="tree-name">{row.name}</span>
-      {created && <span className="new-tag">New</span>}
+      <span className="tree-name">{row.note ? words().tree[row.note] : row.name}</span>
+      {created && <span className="new-tag">{words().tree.new}</span>}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import type { Answer, FollowState, Question, StepText } from './follow';
 import type { Guide } from './guide';
+import type { Language } from './words';
 
 /** Everything the window can ask the main process for. Paths are always relative to the project root, with "/". */
 
@@ -36,6 +37,8 @@ export type FileContent =
   | { kind: 'image'; url: string; size: number }
   | { kind: 'binary'; size: number }
   | { kind: 'missing' }
+  /** The computer doesn't let AIDE read it. */
+  | { kind: 'forbidden' }
   | { kind: 'error'; message: string };
 
 export interface SearchOptions {
@@ -94,6 +97,9 @@ export type Command =
 
 export interface AideApi {
   platform: string;
+  /** The language that AIDE speaks. */
+  language(): Promise<Language>;
+  setLanguage(language: Language): void;
   initialProject(): Promise<ProjectInfo | null>;
   pickFolder(): Promise<ProjectInfo | null>;
   openFolder(path: string): Promise<ProjectInfo | null>;
@@ -131,4 +137,5 @@ export interface AideApi {
   onFollow(listener: (state: FollowState) => void): () => void;
   onAnswer(listener: (answer: Answer) => void): () => void;
   onCommand(listener: (command: Command) => void): () => void;
+  onLanguage(listener: (language: Language) => void): () => void;
 }

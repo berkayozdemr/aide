@@ -9,8 +9,8 @@ export interface TreeRow {
   dir: boolean;
   open: boolean;
   ignored: boolean;
-  /** Stands in for a folder's contents: it is empty or can't be read. */
-  note?: true;
+  /** Stands in for a folder's contents. */
+  note?: 'empty' | 'unreadable';
   /** The agent is about to create it, so there is nothing to open yet. */
   coming?: true;
 }
@@ -50,8 +50,7 @@ export function flattenTree(folders: Folders, open: Open): TreeRow[] {
     const folder = folders.get(dir);
     if (!folder) return;
     if (!Array.isArray(folder) || folder.length === 0) {
-      const name = Array.isArray(folder) ? 'Empty' : 'Can’t read this folder';
-      rows.push({ path: join(dir, '\0'), name, depth, dir: false, open: false, ignored: false, note: true });
+      rows.push({ path: join(dir, '\0'), name: '', depth, dir: false, open: false, ignored: false, note: Array.isArray(folder) ? 'empty' : 'unreadable' });
       return;
     }
     for (const entry of folder) {
