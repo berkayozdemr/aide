@@ -42,6 +42,14 @@ const alternates = [...PAGES.map(({ words, path }) => [words.lang, path]), ['x-d
   .join('\n    ');
 const template = readFileSync(join(site, 'index.html'), 'utf8');
 
+// Every language has all the words that English has, and its own picture for links.
+const names = (value, name = '') => (typeof value === 'object' ? Object.entries(value).flatMap(([key, inner]) => names(inner, `${name}.${key}`)) : [name.slice(1)]);
+for (const { words } of PAGES) {
+  const missing = names(en).filter((name) => !names(words).includes(name));
+  if (missing.length) throw new Error(`Missing in site/words/${words.lang}.mjs: ${missing.join(', ')}`);
+  if (!existsSync(join(site, `img/share-${words.lang}.png`))) throw new Error(`There is no site/img/share-${words.lang}.png`);
+}
+
 for (const { words, path } of PAGES) {
   const up = path && '../';
   const languages = PAGES.map(({ words: { lang }, name, path: other }) =>
