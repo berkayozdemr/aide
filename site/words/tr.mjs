@@ -2,19 +2,31 @@
 // AIDE's own words are the same as in the app.
 export default {
   lang: 'tr',
-  title: 'Mac için AIDE',
-  description: 'Yapay zekânı kod yazarken izle, her adımı anla. AIDE, Claude Code’un yanında çalışan bir Mac uygulaması. Her değişikliği yapılmadan önce gösterir, ne yaptığını ve nedenini anlatır.',
+  title: 'Mac ve Windows için AIDE',
+  description: 'Yapay zekânı kod yazarken izle, her adımı anla. AIDE, Claude Code’un yanında çalışan bir Mac ve Windows uygulaması. Her değişikliği yapılmadan önce gösterir, ne yaptığını ve nedenini anlatır.',
   share: {
     title: 'AIDE: Yapay zekânı kod yazarken izle ve ne yaptığını anla',
-    description: 'Claude Code’un yanında çalışan bir Mac uygulaması. Her değişikliği yapılmadan önce gösterir, ne yaptığını ve nedenini anlatır.',
+    description: 'Claude Code’un yanında çalışan bir Mac ve Windows uygulaması. Her değişikliği yapılmadan önce gösterir, ne yaptığını ve nedenini anlatır.',
     alt: 'Küçük piksel büyücü Hex, AIDE’de koddaki bir değişikliği anlatıyor',
   },
   nav: { label: 'Bu sayfada', control: 'Neler yapar', you: 'Kimler için', setup: 'Kurulum', code: 'Açık kaynak', languages: 'Dil' },
   headline: 'Yapay zekânı kod yazarken izle. Her adımı anla.',
-  lead: 'AIDE, Claude Code senin için kod yazarken onun yanında çalışan bir Mac uygulaması. Her değişikliği yapılmadan önce sana gösterir. Küçük büyücü Hex, değişikliğin ne yaptığını ve nedenini anlatır. Sonra İleri’ye basarsın.',
-  get: 'Mac için indir',
-  fine: 'Sürüm {{version}}, henüz işin başında. {{size}} MB. Apple çipli Mac’ler için (M1 veya sonrası). Mac’in ilk seferde uygulamayı engeller. <a href="#setup">Nasıl izin vereceğine buradan bak</a>.',
-  elsewhere: 'Şu an Mac’te değilsin.',
+  lead: 'AIDE, Claude Code senin için kod yazarken onun yanında çalışan bir Mac ve Windows uygulaması. Her değişikliği yapılmadan önce sana gösterir. Küçük büyücü Hex, değişikliğin ne yaptığını ve nedenini anlatır. Sonra İleri’ye basarsın.',
+  mac: {
+    get: 'Mac için indir',
+    fine: 'Sürüm {{version}}, henüz işin başında. {{file.mac.size}} MB. Apple çipli Mac’ler için (M1 veya sonrası). Mac’in ilk seferde uygulamayı engeller. <a href="#setup">Nasıl izin vereceğine buradan bak</a>.',
+    other: 'Windows mu kullanıyorsun? <a href="{{root}}{{file.windows.path}}" download data-pick="windows">AIDE’yi Windows için indir</a>',
+    install: ['AIDE’yi Uygulamalar klasörüne koy', '<a href="{{root}}{{file.mac.path}}" download>Zip dosyasını indir</a> ve aç. Sonra AIDE’yi Uygulamalar klasörüne sürükle.'],
+    allow: ['Bir kez izin ver', 'AIDE’yi aç. Bu erken sürüm henüz Apple’a kayıtlı olmadığı için Mac’in onu ilk seferde engeller. Mesajı kapat, ama AIDE’yi Çöp Sepeti’ne taşıma. Sonra Sistem Ayarları’nı aç, Gizlilik ve Güvenlik’e git, aşağı kaydır ve Yine de Aç’a tıkla. Mac’in bir kez daha sorar ve parolanı ister. Bu düğme, AIDE’yi açmayı denedikten sonra yaklaşık bir saat boyunca görünür. <a href="https://support.apple.com/tr-tr/102445">Apple burada anlatıyor</a>.'],
+  },
+  windows: {
+    get: 'Windows için indir',
+    fine: 'Sürüm {{version}}, henüz işin başında. {{file.windows.size}} MB. Windows 10 ve 11 için (64 bit). Windows ilk açılışta seni uyarır. <a href="#setup">Nasıl açacağına buradan bak</a>.',
+    other: 'Mac mi kullanıyorsun? <a href="{{root}}{{file.mac.path}}" download data-pick="mac">AIDE’yi Mac için indir</a>',
+    install: ['Zip dosyasını ayıkla', '<a href="{{root}}{{file.windows.path}}" download>Zip dosyasını indir</a>. Tarayıcın sorarsa dosyayı sakla. Dosyaya sağ tıkla ve “Tümünü ayıkla” seçeneğini seç, çünkü AIDE zip dosyasının içinden açılmaz. Sonra AIDE klasörünü kalacağı yere koy. Kurulum gerekmez.'],
+    allow: ['Başlat ve bir kez izin ver', 'Klasörü aç ve AIDE.exe’yi başlat. Bu erken sürüm henüz imzalı olmadığı için, ilk seferde Windows’un bilgisayarını koruduğunu söyleyen mavi bir pencere çıkar. “Ek bilgi”ye, sonra “Yine de çalıştır”a tıkla. Windows 11 yüklü bazı bilgisayarlarda Akıllı Uygulama Denetimi AIDE’yi tamamen engeller ve izin vermek için bir düğmesi yoktur. <a href="https://support.microsoft.com/tr-tr/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions">Microsoft burada anlatıyor</a>.'],
+  },
+  elsewhere: 'AIDE, Mac ve Windows bilgisayarlarda çalışır, bu cihazda çalışmaz.',
   send: 'Linki kendine gönder',
   demo: {
     label: 'Denemen için AIDE’nin küçük bir kopyası',
@@ -84,25 +96,24 @@ export default {
   },
   real: {
     alt: 'Küçük bir mağaza projesiyle AIDE. Ekranda index.html adlı yeni bir sayfa var. Yanındaki kart sayfanın ne işe yaradığını, neden gerektiğini ve HTML’nin ne olduğunu anlatıyor; altında İleri düğmesi var.',
-    caption: 'Bu, AIDE’nin kendisi. Ekranda, kodlamaya yeni başlayan birinin ilk web sayfası var. AIDE her büyüklükteki projeyi açar ve Türkçe, İngilizce ve Almanca konuşur. Mac’inin diliyle başlar, açık veya koyu görünümüne de uyar.',
+    caption: 'Bu, AIDE’nin kendisi, burada bir Mac’te. Ekranda, kodlamaya yeni başlayan birinin ilk web sayfası var. AIDE her büyüklükteki projeyi açar ve Türkçe, İngilizce ve Almanca konuşur. Bilgisayarının diliyle başlar, açık veya koyu görünümüne de uyar.',
   },
   setup: {
     title: 'Kurulum',
-    install: ['AIDE’yi Uygulamalar klasörüne koy', '<a href="{{root}}{{download}}" download>Zip dosyasını indir</a> ve aç. Sonra AIDE’yi Uygulamalar klasörüne sürükle.'],
-    allow: ['Bir kez izin ver', 'AIDE’yi aç. Bu erken sürüm henüz Apple’a kayıtlı olmadığı için Mac’in onu ilk seferde engeller. Mesajı kapat, ama AIDE’yi Çöp Sepeti’ne taşıma. Sonra Sistem Ayarları’nı aç, Gizlilik ve Güvenlik’e git, aşağı kaydır ve Yine de Aç’a tıkla. Mac’in bir kez daha sorar ve parolanı ister. Bu düğme, AIDE’yi açmayı denedikten sonra yaklaşık bir saat boyunca görünür. <a href="https://support.apple.com/tr-tr/102445">Apple burada anlatıyor</a>.'],
+    computer: 'Bilgisayarın',
     connect: ['Projeni aç ve bağla', 'AIDE’de bir klasör aç, açıklamaların kimin için olduğunu seç ve “Claude Code’u bağla” düğmesine bas.'],
     prompt: ['Her zamanki gibi yaz', 'Claude Code’u aynı klasörde başlat ve bir şey iste. İlk adım AIDE’de görünür.'],
   },
   needs: {
     title: 'Neler gerekli',
     list: [
-      'Apple çipli ve macOS {{macos}} veya sonrası yüklü bir Mac',
-      '<a href="https://code.claude.com/docs/en/overview">Claude Code</a>: Anthropic’in kod yazan yapay zekâsı, kurulu ve oturumu açık olmalı. Terminalde veya Mac’teki Claude uygulamasında çalışır.',
+      'Apple çipli ve macOS {{macos}} veya sonrası yüklü bir Mac ya da Windows 10 veya 11 yüklü bir PC (64 bit, Intel veya AMD). Windows 10’da AIDE’yi henüz kimse denemedi.',
+      '<a href="https://code.claude.com/docs/en/overview">Claude Code</a>: Anthropic’in kod yazan yapay zekâsı, kurulu ve oturumu açık olmalı. Terminalde veya bilgisayardaki Claude uygulamasında çalışır. Windows’ta AIDE, WSL içindeki Claude Code’u izleyemez.',
       'Claude uygulamasını kullanıyorsan ve AIDE’de soru sormak istiyorsan terminalde <code>claude</code> komutu da gerekir',
     ],
   },
   does: {
-    title: 'Mac’inde ne yapar',
+    title: 'Bilgisayarında ne yapar',
     list: [
       'AIDE projeni yalnızca okur. Değişiklikleri Claude Code yapar.',
       'Dersler ve “Şunu kontrol et” için Claude Code, kullanıcı klasöründeki <code>.aide</code> klasörüne kısa notlar yazar. AIDE bunları hemen ardından siler.',

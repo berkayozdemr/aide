@@ -37,6 +37,12 @@ are in `site/words`. A name that is missing in one of them stops `npm run site`.
 The start page goes to the language of the visitor's system by itself (`site/language.js`), and stays in English for all others.
 A language that someone picks at the top is kept in their browser. Links to `/de/` and `/tr/` always open that language.
 
+## Mac and Windows
+
+The page offers both downloads. Before anything is drawn, `site/system.js` picks the one for the visitor's computer, with its first
+steps, and people can switch to the other one. On a phone or a tablet, the page also says that AIDE doesn't run there. What is only
+for one system has `data-for` in `site/index.html`, and its words are under `mac` and `windows` in `site/words`.
+
 ## The video
 
 `site/video/aide.mp4` is the commercial, made smaller. Its words are in English, so `de.vtt` and `tr.vtt` have subtitles for the
@@ -64,14 +70,17 @@ keep more than it does now, such as a log of visits.
 Put the new version number into `package.json`, and then:
 
     npm run package:mac
+    npm run package:win
     npm run site
     COPYFILE_DISABLE=1 tar -C dist/site -cf - . | ssh root@SERVER 'set -e
       new=/srv/ki-ide-$(date +%Y%m%d-%H%M%S); mkdir "$new"
       tar -C "$new" --no-same-owner -xf -
       chmod -R u=rwX,go=rX "$new"; ln -sfn "$new" /srv/ki-ide'
 
-`/srv/ki-ide` points to the newest copy, so going back is one `ln -sfn` to the one before. Each copy takes about 130 MB. Delete
+`/srv/ki-ide` points to the newest copy, so going back is one `ln -sfn` to the one before. Each copy takes about 300 MB. Delete
 old ones by hand.
+
+Browsers keep the zips for a year, so a zip that was online never changes under the same version number.
 
 ## Check it
 
@@ -83,5 +92,6 @@ old ones by hand.
 
 The first three answer `200`, the next leads to `https://ki-ide.com/`, and JobScanner still says `ok`.
 
-Then download AIDE from the page on a Mac and open it. A build that is only signed for local use needs "Open Anyway" there,
-which the page explains. With an Apple Developer ID that step goes away, and so does its text in `site/words`.
+Then download AIDE from the page on a Mac and on Windows, and open it. A build that is only signed for local use needs "Open
+Anyway" on a Mac, and one without a signature needs "Run anyway" on Windows. The page explains both. With an Apple Developer ID and
+a certificate for Windows these steps go away, and so do their texts in `site/words`.
