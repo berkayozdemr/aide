@@ -7,10 +7,13 @@ import { _electron } from 'playwright-core';
 /** The one who gets the plainest steps, so a check doesn't have to answer AIDE's question first. */
 const REVIEWER = { preset: 'reviewer', detail: 'brief', checks: false, learning: '', knows: '', about: '' };
 
+/** More switches for Chromium, such as --force-device-scale-factor=1.5 for a screen at 150%. */
+const MORE = process.env['AIDE_SWITCHES']?.split(' ').filter(Boolean) ?? [];
+
 export async function launch({ folder, guide = REVIEWER, language = 'en', profile = mkdtempSync(join(tmpdir(), 'aide-')), dark = false, size = [1280, 820], env = {}, app: executable } = {}) {
   const root = resolve(import.meta.dirname, '..');
   // A home folder of its own keeps this copy away from your Claude Code and from an AIDE that is already open.
-  const args = [...(executable ? [] : [root]), ...(folder ? [folder] : []), `--user-data-dir=${profile}`, '--no-sandbox', '--use-mock-keychain'];
+  const args = [...(executable ? [] : [root]), ...(folder ? [folder] : []), `--user-data-dir=${profile}`, '--no-sandbox', '--use-mock-keychain', ...MORE];
   const home = env.HOME ?? profile;
   const settings = join(profile, 'settings.json');
   const projects = folder && guide ? { projects: { [realpathSync.native(folder)]: { guide } } } : {};

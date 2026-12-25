@@ -9,13 +9,13 @@ import { makeBox, removeBox } from './box';
 
 const box = makeBox();
 const project = join(box, 'shop');
+const profile = join(box, 'profile');
 const put = (path: string, text: string) => writeFileSync(join(project, path), text);
 
 let app: ElectronApplication;
 let page: Page;
 let command: (name: string) => Promise<void>;
 let problems: string[];
-let profile: string;
 
 const row = (name: string) => page.locator('.tree-row').filter({ has: page.getByText(name, { exact: true }) }).first();
 const tabs = () => page.locator('.tab-label span').allTextContents();
@@ -39,7 +39,7 @@ beforeAll(async () => {
   put('shop.json', '{}\n');
   // Only this kind needs no special rights on Windows. Elsewhere the word means nothing.
   symlinkSync(box, join(project, 'web/up'), 'junction');
-  ({ app, page, command, problems, profile } = await launch({ folder: project }));
+  ({ app, page, command, problems } = await launch({ folder: project, profile }));
   await row('web').waitFor();
 }, 30000);
 

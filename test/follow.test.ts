@@ -80,12 +80,19 @@ const forward = async (what: 'Only this step' | 'The whole request') => {
 };
 /**
  * The shortcut for Next, as it comes from the keyboard. The Mac's menu doesn't listen to keys pressed by a script, so
- * there the test does what the menu would.
+ * there the test does what the menu would. No other window gets these keys, so AIDE's has to be in front, also while
+ * someone uses the computer.
  */
 const mac = process.platform === 'darwin';
 const pressKeys = (...more: 'isautorepeat'[]) =>
-  app.evaluate(({ BrowserWindow }, { mac, more }) => {
-    const { webContents } = BrowserWindow.getAllWindows()[0]!;
+  app.evaluate(async ({ BrowserWindow }, { mac, more }) => {
+    const window = BrowserWindow.getAllWindows()[0]!;
+    const { webContents } = window;
+    for (let tries = 0; !window.isFocused(); tries++) {
+      if (tries > 20) throw new Error('Another window keeps the keyboard. Leave the computer alone while this test runs.');
+      window.focus();
+      await new Promise((done) => setTimeout(done, 100));
+    }
     if (mac) webContents.once('before-input-event', (event) => event.defaultPrevented || webContents.send('command', 'next-step'));
     webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Enter', modifiers: [mac ? 'meta' : 'control', ...more] });
   }, { mac, more });
@@ -98,7 +105,7 @@ beforeAll(async () => {
   // The question must reach the "claude" that the person's own shell finds. On Windows, that is the one on the PATH.
   fakeClaude(box);
   writeFileSync(join(box, '.profile'), `export PATH="${box}/bin:$PATH"\n`);
-  ({ app, page, command, problems } = await launch({ folder: project, env: { ...homeIn(box), ...(onWindows ? { PATH: `${join(box, 'bin')};${process.env['PATH']}` } : {}) } }));
+  ({ app, page, command, problems } = await launch({ folder: project, profile: join(box, 'profile'), env: { ...homeIn(box), ...(onWindows ? { PATH: `${join(box, 'bin')};${process.env['PATH']}` } : {}) } }));
   await page.getByRole('button', { name: 'Connect Claude Code' }).waitFor();
 }, 30000);
 
@@ -516,9 +523,9 @@ it('goes back to the open file when someone picks one', async () => {
 it('fast-forwards one step, and waits again at the next', async () => {
   const step = edit('  add() {}\n', '  add() {}\n  long(first: string, second: string, third: string): void {}\n');
   await page.locator('.typing-caret').waitFor();
-  // The question, Next and fast-forward share a row. The cloud would grow over the code otherwise.
-  const tops = await page.locator('.cloud-foot > :is(form, button)').evaluateAll((all) => all.map((one) => Math.round(one.getBoundingClientRect().top)));
-  expect(new Set(tops).size, tops.join()).toBe(1);
+  // The question, Next and fast-forward share a row. The cloud would grow over the code otherwise. At 150% they differ by a part of a pixel.
+  const tops = await page.locator('.cloud-foot > :is(form, button)').evaluateAll((all) => all.map((one) => one.getBoundingClientRect().top));
+  expect(Math.max(...tops) - Math.min(...tops), tops.join()).toBeLessThan(2);
   await forward('Only this step');
   expect((await step.reply).hookSpecificOutput?.permissionDecision).toBe('allow');
   const following = edit('  add() {}\n', '  add() {}\n  short() {}\n');
