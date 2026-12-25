@@ -37,6 +37,15 @@ are in `site/words`. A name that is missing in one of them stops `npm run site`.
 The start page goes to the language of the visitor's system by itself (`site/language.js`), and stays in English for all others.
 A language that someone picks at the top is kept in their browser. Links to `/de/` and `/tr/` always open that language.
 
+## The video
+
+`site/video/aide.mp4` is the commercial, made smaller. Its words are in English, so `de.vtt` and `tr.vtt` have subtitles for the
+other pages. For a new video, also change the subtitles, the times of the scenes in `site/index.html`, and their words:
+
+    ffmpeg -i COMMERCIAL.mp4 -c:v libx264 -preset slow -crf 27 -profile:v high -pix_fmt yuv420p -map_metadata -1 -c:a aac -b:a 112k -movflags +faststart site/video/aide.mp4
+
+Browsers load nothing of it but the first picture, `aide.webp`, until someone presses play.
+
 ## The code and the legal notice
 
 The page links to AIDE's code on GitHub, with the ask for a star, and leaves that out while GitHub answers `404`.

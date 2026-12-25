@@ -1,4 +1,4 @@
-// AIDE's download page: the small copy of AIDE that people can try, Hex's moves, and the link for people on another device.
+// AIDE's download page: the small copy of AIDE that people can try, Hex's moves, the video, and the link for people on another device.
 {
   const at = (id) => document.getElementById(id);
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -203,6 +203,39 @@
   go.hidden = false;
   makeRoom();
   begin();
+
+  /* The video. Without this script, it has only the browser's own buttons. */
+  const film = at('film');
+  const play = at('play');
+  const scenes = [...document.querySelectorAll('.scenes a')];
+  function watchFrom(seconds) {
+    const jump = () => (film.currentTime = seconds);
+    if (film.readyState) jump();
+    else film.addEventListener('loadedmetadata', jump, { once: true });
+    // The browser says no if it wants a press on its own button first, which is there too.
+    film.play().catch(() => {});
+  }
+  play.hidden = false;
+  play.addEventListener('click', () => {
+    film.play().catch(() => {});
+    film.focus();
+  });
+  film.addEventListener('play', () => (play.hidden = true));
+  document.querySelector('.watch').addEventListener('click', () => film.play().catch(() => {}));
+  for (const link of scenes)
+    link.addEventListener('click', (event) => {
+      event.preventDefault();
+      watchFrom(Number(link.dataset.from));
+      film.scrollIntoView({ block: 'nearest' });
+    });
+  film.addEventListener('timeupdate', () => {
+    const now = scenes.findLast((link) => film.currentTime >= link.dataset.from);
+    for (const link of scenes) {
+      if (link === now) link.setAttribute('aria-current', 'true');
+      else link.removeAttribute('aria-current');
+    }
+  });
+  for (const track of film.textTracks) track.mode = 'showing';
 
   /* A language that someone picks here stays, whatever the system says. See language.js. */
   for (const link of document.querySelectorAll('.languages a'))
