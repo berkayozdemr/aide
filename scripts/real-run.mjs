@@ -31,7 +31,7 @@ writeFileSync(
 );
 execFileSync('git', ['init', '-q', project]);
 
-const { app, page, problems, command } = await launch({ folder: project, language: null, env: { HOME: homedir() } });
+const { app, page, problems, command } = await launch({ folder: project, profile: join(box, 'profile'), language: null, env: { HOME: homedir() } });
 await page.getByRole('treeitem').first().waitFor();
 const state = () => page.evaluate(() => window.aide.followState());
 const waitingStep = async () => (await state()).turns.flatMap((turn) => turn.steps).find((step) => step.status === 'waiting');

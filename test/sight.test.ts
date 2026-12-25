@@ -92,7 +92,7 @@ const lookOn = async () => {
 beforeAll(async () => {
   mkdirSync(project);
   writeFileSync(join(project, 'values.ts'), `${values(500).join('\n')}\n`);
-  ({ app, page, command } = await launch({ folder: project, env: homeIn(box) }));
+  ({ app, page, command } = await launch({ folder: project, profile: join(box, 'profile'), env: homeIn(box) }));
   await page.getByRole('button', { name: 'Connect Claude Code' }).click();
   await page.locator('.cloud').getByText('Connected.').waitFor();
 }, 30_000);

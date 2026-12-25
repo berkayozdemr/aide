@@ -17,6 +17,13 @@ jobs:
   test:
     runs-on: windows-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        # What Windows calls the scale of a screen. Most laptops come with 125% or 150%.
+        scale: [1, 1.5]
+    env:
+      AIDE_SWITCHES: --force-device-scale-factor=${{ matrix.scale }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

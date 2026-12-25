@@ -57,7 +57,7 @@ You need Node 22.12 or later.
 | --- | --- |
 | `npm run dev` | Starts the app and reloads it as you edit |
 | `npm start` | Builds, then starts the app |
-| `npm test` | Builds, then runs the unit tests and drives the real app |
+| `npm test` | Builds, then runs the unit tests and drives the real app. Its windows come and go for about seven minutes |
 | `npm run typecheck` | Checks the types |
 | `npm run package:mac` | Makes `dist/AIDE-mac-arm64.zip` for Apple Silicon Macs |
 | `npm run package:win` | Makes `dist/AIDE-win-x64.zip` for Windows. It works on a Mac and on Linux too |

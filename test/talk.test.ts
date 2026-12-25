@@ -64,7 +64,7 @@ const pick = async (title: string) => {
 
 beforeAll(async () => {
   mkdirSync(project);
-  ({ app, page, command, problems } = await launch({ folder: project, guide: BEGINNER, env: homeIn(box) }));
+  ({ app, page, command, problems } = await launch({ folder: project, profile: join(box, 'profile'), guide: BEGINNER, env: homeIn(box) }));
   await page.getByRole('button', { name: 'Connect Claude Code' }).click();
   await page.locator('.cloud').getByText('Connected.').waitFor();
   hook = hookIn(box);
