@@ -48,8 +48,8 @@ export default {
     label: 'Das Video zu AIDE: 55 Sekunden mit Musik, niemand spricht',
     play: 'Video abspielen',
     title: 'AIDE in 55 Sekunden',
-    text: 'Jemand möchte von Claude Code ein „solar system“, also ein Sonnensystem. Claude Code fängt mit Solarmodulen fürs Dach an, und AIDE zeigt das, bevor etwas gespeichert ist. Das Video ist auf Englisch, mit deutschen Untertiteln.',
-    scenes: ['Sieh jede Änderung, bevor sie gemacht wird', 'Greif ein, wenn die KI falschliegt', 'Lern, was eine Funktion ist', 'Nichts ändert sich ohne dein Okay', 'Spul vor, wenn es schnell gehen soll'],
+    text: 'In dieser Demo baut die KI Erstattungen in einen Shop ein und schreibt dabei eine Zeile, die die Zahlung löscht. AIDE zeigt diese Zeile, bevor etwas gespeichert ist. Das Video ist auf Englisch, mit deutschen Untertiteln.',
+    scenes: ['Sieh jede Änderung, bevor sie gemacht wird', 'Greif ein, wenn die KI falschliegt', 'Lern, was eine Transaktion ist', 'Nichts ändert sich ohne dein Okay', 'Spul vor, wenn es schnell gehen soll'],
   },
   control: {
     title: 'Vibe Coding, aber unter Kontrolle',

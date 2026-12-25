@@ -1,9 +1,9 @@
 WEBVTT
 
-00:00.200 --> 00:01.100
-&gt; Bana bir güneş sistemi yap
+00:00.200 --> 00:01.600
+&gt; Mağazamıza para iadesi ekle
 
-00:01.200 --> 00:03.450
+00:01.700 --> 00:03.450
 Yapay zekâ çalışıyor, sen bekliyorsun…
 
 00:03.600 --> 00:05.700
@@ -13,29 +13,31 @@ Prompt yazdıktan sonra beklemekten sıkıldın mı?
 Beklemeyi bırak, yapay zekân kod yazarken izle!
 
 00:11.600 --> 00:14.200
-Burada çatındaki güneş panellerinin listesini oluşturuyoruz.
+Burada ödemeyi iade edip siliyoruz.
 
 00:14.600 --> 00:17.400
-Yapay zekâ yanlış mı anladı? Erkenden araya gir.
+Yapay zekâ hata mı yaptı?
+Erkenden araya gir.
 
 00:19.300 --> 00:21.900
-&gt; Hayır, gezegenli olanı!
+&gt; Hayır, ödemeleri asla silme!
 
 00:22.400 --> 00:25.000
-Burada sekiz gezegenin listesini oluşturuyoruz.
+Burada her iade yeni bir kayıt oluyor.
 
 00:25.300 --> 00:27.900
 Vibe coding’i bırak. Kontrolü eline al.
 
 00:28.300 --> 00:31.800
-Çünkü her gezegenin kendi boyutu, yörüngesi ve rengi olmalı.
+Çünkü bir ödeme her zaman
+kayıtlarda kalmalı.
 
 00:32.100 --> 00:35.300 position:5%,line-left align:left size:46%
 Kod yazmayı bilmiyor musun?
 Biz sana öğretiriz.
 
 00:35.600 --> 00:39.600
-“function”, adı olan bir tariftir: Bir kez yazar, her gezegen için kullanırsın.
+“transaction”, birkaç değişikliği birlikte kaydeder: ya hepsini ya hiçbirini.
 
 00:39.900 --> 00:41.800
 Sen onaylamadan değişiklik yok.
@@ -43,9 +45,13 @@ Sen onaylamadan değişiklik yok.
 00:43.600 --> 00:45.600
 Acelen mi var? Hızlı ileri sar.
 
-00:46.300 --> 00:48.400
+00:46.000 --> 00:48.200
 İsteğin tamamını hızlı ileri sar
+
+00:49.200 --> 00:51.300
+118,90 € iade edildi.
+Ödeme kayıtlarda kalıyor.
 
 00:51.700 --> 00:54.900
 Yap. Anla.
-Yapay zekâ ajanının ne yaptığını ve nedenini gör.
+Ajanının ne yaptığını ve nedenini gör.
