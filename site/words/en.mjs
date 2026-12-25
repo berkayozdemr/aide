@@ -49,8 +49,8 @@ export default {
     label: 'The AIDE video: 55 seconds with music, nobody speaks',
     play: 'Play the video',
     title: 'See it in 55 seconds',
-    text: 'Someone asks Claude Code for a solar system. It starts on solar panels for the roof, and AIDE shows that before anything is saved.',
-    scenes: ['See each change before it is made', 'Step in when the AI gets it wrong', 'Learn what a function is', 'Nothing changes without your OK', 'Fast-forward when you’re in a hurry'],
+    text: 'In this demo, the AI adds refunds to a shop, and writes a line that deletes the payment. AIDE shows that line before anything is saved.',
+    scenes: ['See each change before it is made', 'Step in when the AI gets it wrong', 'Learn what a transaction is', 'Nothing changes without your OK', 'Fast-forward when you’re in a hurry'],
   },
   control: {
     title: 'Vibe coding, under control',

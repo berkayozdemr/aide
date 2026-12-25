@@ -48,8 +48,8 @@ export default {
     label: 'AIDE videosu: müzikli, konuşmasız, 55 saniye',
     play: 'Videoyu oynat',
     title: '55 saniyede AIDE',
-    text: 'Biri Claude Code’dan bir “solar system”, yani güneş sistemi istiyor. Claude Code çatıya güneş paneli yapmaya başlıyor, AIDE de bunu daha hiçbir şey kaydedilmeden gösteriyor. Video İngilizce, altyazılar Türkçe.',
-    scenes: ['Her değişikliği yapılmadan önce gör', 'Yapay zekâ yanlış anlarsa araya gir', 'Fonksiyonun ne olduğunu öğren', 'Sen onaylamadan hiçbir şey değişmez', 'Acelen varsa hızlı geç'],
+    text: 'Bu demoda yapay zekâ bir mağazaya para iadesi ekliyor ve bu sırada ödemeyi silen bir satır yazıyor. AIDE bu satırı daha hiçbir şey kaydedilmeden gösteriyor. Video İngilizce, altyazılar Türkçe.',
+    scenes: ['Her değişikliği yapılmadan önce gör', 'Yapay zekâ hata yaparsa araya gir', 'Transaction’ın ne olduğunu öğren', 'Sen onaylamadan hiçbir şey değişmez', 'Acelen varsa hızlı geç'],
   },
   control: {
     title: 'Vibe coding, ama kontrol sende',
