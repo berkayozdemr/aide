@@ -73,14 +73,17 @@ const escaped = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').
 const noticeWords = notice && { name: escaped(notice.name), email: escaped(notice.email), address: notice.address.map(escaped).join('<br />') };
 
 /** Writes one page in one language. `sub` is the folder below that of the language. */
-function write(name, { words, path }, sub = '') {
+function write(name, { words, name: language, path }, sub = '') {
   const up = '../'.repeat(`${path}${sub}`.split('/').length - 1);
   const languages = PAGES.map(({ words: { lang }, name, path: other }) =>
     `<a href="${up}${other}${sub}" hreflang="${lang}" lang="${lang}" aria-label="${name}"${other === path ? ' aria-current="page"' : ''}>${lang.toUpperCase()}</a>`).join('').replaceAll('href=""', 'href="./"');
   // It stands in a script element, which a "<" could close.
   const demoWords = JSON.stringify(words.demo).replaceAll('<', '\\u003c');
+  const subtitles = existsSync(join(root, `site/video/${words.lang}.vtt`))
+    ? `\n          <track kind="subtitles" src="${up}video/${words.lang}.vtt" srclang="${words.lang}" label="${language}" default />`
+    : '';
   const detect = path ? '' : `\n    <script src="language.js" data-languages="${PAGES.map(({ words: { lang } }) => lang).join(' ')}"></script>`;
-  const all = { ...words, ...facts, code, notice: noticeWords, detect, root: up, home: `${up}${path}`, here: address(path), alternates, languages, demoWords };
+  const all = { ...words, ...facts, code, notice: noticeWords, detect, subtitles, root: up, home: `${up}${path}`, here: address(path), alternates, languages, demoWords };
   const fill = (text) =>
     text.replace(/{{([\w.]+)}}/g, (_, name) => {
       const value = name.split('.').reduce((from, part) => from?.[part], all);

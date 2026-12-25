@@ -40,10 +40,16 @@
         <div class="pitch">
           <h1>{{headline}}</h1>
           <p class="lead">{{lead}}</p>
-          <a class="get" href="{{root}}{{download}}" download>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14" /></svg>
-            {{get}}
-          </a>
+          <div class="ways">
+            <a class="get" href="{{root}}{{download}}" download>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14" /></svg>
+              {{get}}
+            </a>
+            <a class="watch" href="#video">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" /></svg>
+              {{film.watch}}
+            </a>
+          </div>
           <p class="fine">{{fine}}</p>
           <p class="elsewhere" hidden>{{elsewhere}} <button type="button" id="share-top">{{send}}</button></p>
         </div>
@@ -79,6 +85,29 @@
         </section>
       </main>
     </div>
+
+    <section class="film" id="video">
+      <div class="screen">
+        <video id="film" width="1080" height="1350" poster="{{root}}video/aide.webp" preload="none" controls playsinline aria-label="{{film.label}}">
+          <source src="{{root}}video/aide.mp4" type="video/mp4" />{{subtitles}}
+        </video>
+        <button type="button" class="play" id="play" aria-label="{{film.play}}" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" /></svg>
+        </button>
+      </div>
+      <div>
+        <h2>{{film.title}}</h2>
+        <p class="sub">{{film.text}}</p>
+        <!-- In seconds. They belong to this one video, and so do the subtitles next to it. -->
+        <ol class="scenes">
+          <li><a href="{{root}}video/aide.mp4#t=9" data-from="9"><time>0:09</time> {{film.scenes.0}}</a></li>
+          <li><a href="{{root}}video/aide.mp4#t=14.5" data-from="14.5"><time>0:14</time> {{film.scenes.1}}</a></li>
+          <li><a href="{{root}}video/aide.mp4#t=32" data-from="32"><time>0:32</time> {{film.scenes.2}}</a></li>
+          <li><a href="{{root}}video/aide.mp4#t=39.8" data-from="39.8"><time>0:39</time> {{film.scenes.3}}</a></li>
+          <li><a href="{{root}}video/aide.mp4#t=43.5" data-from="43.5"><time>0:43</time> {{film.scenes.4}}</a></li>
+        </ol>
+      </div>
+    </section>
 
     <section class="control" id="control">
       <h2>{{control.title}}</h2>
