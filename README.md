@@ -61,7 +61,7 @@ You need Node 22.12 or later.
 | `npm run typecheck` | Checks the types |
 | `npm run package:mac` | Makes `dist/AIDE-mac-arm64.zip` for Apple Silicon Macs |
 | `npm run package:win` | Makes `dist/AIDE-win-x64.zip` for Windows. It works on a Mac and on Linux too |
-| `npm run site` | Makes `dist/site`, the download page for ki-ide.com with the zip for the Mac in it. Its source is in `site`, and [how to put it online](site-server/README.md) is in `site-server` |
+| `npm run site` | Makes `dist/site`, the download page for ki-ide.com with both zips in it. Its source is in `site`, and [how to put it online](site-server/README.md) is in `site-server` |
 
 GitHub runs the tests on Windows for each pull request, and builds the app there (`.github/workflows/windows.yml`), so nobody needs a
 Windows computer to work on AIDE.

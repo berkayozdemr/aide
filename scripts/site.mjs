@@ -1,25 +1,32 @@
-// Puts together dist/site, which is all that the server at ki-ide.com needs. Run it after `npm run package:mac`.
-// With --preview it leaves out the download, for a look at the page.
+// Puts together dist/site, which is all that the server at ki-ide.com needs. Run it after `npm run package:mac` and `npm run package:win`.
+// With --preview it leaves out the downloads, for a look at the page.
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { extractFile } from '@electron/asar';
 import de from '../site/words/de.mjs';
 import en from '../site/words/en.mjs';
 import tr from '../site/words/tr.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const site = join(root, 'dist/site');
-const zip = join(root, 'dist/AIDE-mac-arm64.zip');
-const plist = join(root, 'dist/AIDE-darwin-arm64/AIDE.app/Contents/Info.plist');
-if (!existsSync(zip)) throw new Error('There is no Mac build yet. Run npm run package:mac first.');
-
-const info = readFileSync(plist, 'utf8');
-const inPlist = (key) => info.match(new RegExp(`<key>${key}</key>\\s*<string>([^<]+)</string>`))?.[1];
 const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-if (inPlist('CFBundleShortVersionString') !== version) throw new Error(`The Mac build is not version ${version}. Run npm run package:mac again.`);
 
+const app = join(root, 'dist/AIDE-darwin-arm64/AIDE.app/Contents');
+// What each build says about itself is in the folder that its zip was made from.
+const BUILDS = {
+  mac: { command: 'package:mac', zip: 'AIDE-mac-arm64.zip', asar: join(app, 'Resources/app.asar') },
+  windows: { command: 'package:win', zip: 'AIDE-win-x64.zip', asar: join(root, 'dist/windows/AIDE/resources/app.asar') },
+};
 // The version is in the name, so a download that goes on after a break never mixes two versions.
-const download = `download/AIDE-${version}-mac-arm64.zip`;
-const facts = { version, download, size: Math.round(statSync(zip).size / 1e6), macos: inPlist('LSMinimumSystemVersion').replace(/(\.0)+$/, '') };
+const file = {};
+for (const [system, { command, zip, asar }] of Object.entries(BUILDS)) {
+  const from = join(root, 'dist', zip);
+  if (!existsSync(from) || !existsSync(asar)) throw new Error(`There is no build for ${system} yet. Run npm run ${command} first.`);
+  if (JSON.parse(extractFile(asar, 'package.json')).version !== version) throw new Error(`The build for ${system} is not version ${version}. Run npm run ${command} again.`);
+  file[system] = { from, path: `download/${zip.replace('AIDE-', `AIDE-${version}-`)}`, size: Math.round(statSync(from).size / 1e6) };
+}
+const macos = /<key>LSMinimumSystemVersion<\/key>\s*<string>([^<]+)<\/string>/.exec(readFileSync(join(app, 'Info.plist'), 'utf8'))[1].replace(/(\.0)+$/, '');
+const facts = { version, file, macos };
 
 // Two parts of the page can be left out. In site/index.html, they stand between "if" and "end". --preview shows them all.
 const preview = process.argv.includes('--preview');
@@ -99,6 +106,6 @@ for (const page of PAGES) {
 }
 if (!preview) {
   mkdirSync(join(site, 'download'));
-  copyFileSync(zip, join(site, download));
+  for (const { from, path } of Object.values(file)) copyFileSync(from, join(site, path));
 }
-console.log(`Made ${site} with version ${version} (${facts.size} MB, macOS ${facts.macos} or later)`);
+console.log(`Made ${site} with version ${version} (${file.mac.size} MB for macOS ${macos} or later, ${file.windows.size} MB for Windows)`);

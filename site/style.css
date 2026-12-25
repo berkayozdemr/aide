@@ -117,8 +117,14 @@ h1 { font-size: clamp(36px, 4.3vw, 58px); }
 .watch { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: 18px; font-weight: 650; }
 .watch svg { width: 20px; fill: currentColor; }
 .fine { margin-top: 14px; font-size: 15px; }
+.other { margin-top: 6px; font-size: 15px; }
+.other a { display: inline-block; padding-block: 8px; font-weight: 650; }
 .elsewhere { margin-top: 10px; font-size: 16px; }
-.elsewhere button { min-height: 44px; padding: 0; border: 0; background: none; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.elsewhere button { display: block; min-height: 44px; padding: 0; border: 0; background: none; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
+/* What is for a Mac and what is for Windows. system.js picks one, and page.js changes it. Without them, both are there, and say which is which. */
+:root[data-system='mac'] [data-for='windows'], :root[data-system='windows'] [data-for='mac'] { display: none; }
+:root[data-system] .both, :root:not([data-system]) .other, :root:not([data-elsewhere]) .elsewhere { display: none; }
 
 /* The small copy of AIDE */
 .stage { position: relative; width: 100%; max-width: 760px; margin-inline: auto; }
@@ -292,6 +298,11 @@ figcaption { max-width: 44em; margin-top: 20px; color: var(--ink-2); }
 
 /* Set it up */
 .setup { display: grid; gap: 48px clamp(40px, 6vw, 96px); background: var(--side); }
+.systems { display: flex; gap: 4px; width: fit-content; margin-top: 24px; padding: 4px; border-radius: 14px; background: light-dark(rgb(28 32 36 / 0.08), rgb(255 255 255 / 0.1)); }
+.systems[hidden] { display: none; }
+.systems button { min-height: 44px; padding: 0 22px; border: 0; border-radius: 10px; background: none; font-weight: 650; cursor: pointer; }
+.systems button[aria-pressed='true'] { background: var(--ink); color: var(--paper); }
+:root:not([data-system]) .steps li > div + div { margin-top: 20px; }
 .steps ol { counter-reset: step; display: grid; gap: 30px; margin-top: 32px; }
 .steps li { counter-increment: step; position: relative; padding-left: 60px; }
 .steps li::before { content: counter(step); position: absolute; left: 0; top: -5px; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; background: var(--marker); color: var(--night); font: 800 18px var(--code); }

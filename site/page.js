@@ -1,4 +1,5 @@
-// AIDE's download page: the small copy of AIDE that people can try, Hex's moves, the video, and the link for people on another device.
+// AIDE's download page: the small copy of AIDE that people can try, Hex's moves, the video, the choice between Mac and Windows, and the
+// link for people on another device.
 {
   const at = (id) => document.getElementById(id);
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -247,9 +248,24 @@
       }
     });
 
+  /* Mac or Windows. system.js has picked one, and someone who wants the other one changes the whole page. */
+  const systems = at('systems');
+  const pick = (system) => {
+    document.documentElement.dataset.system = system;
+    for (const button of systems.children) button.setAttribute('aria-pressed', button.dataset.pick === system);
+  };
+  pick(document.documentElement.dataset.system ?? 'mac');
+  systems.hidden = false;
+  for (const one of document.querySelectorAll('[data-pick]'))
+    one.addEventListener('click', () => {
+      // First the download starts, if it is a link, because that goes away then.
+      setTimeout(() => {
+        pick(one.dataset.pick);
+        if (!one.offsetParent) document.querySelector(`.ways .get[data-for=${one.dataset.pick}]`).focus({ preventScroll: true });
+      });
+    });
+
   /* Someone who comes from a phone can't use the download there. */
-  const isMac = /Mac/.test(navigator.platform) && navigator.maxTouchPoints < 2;
-  if (!isMac) for (const note of document.querySelectorAll('.elsewhere')) note.hidden = false;
   for (const button of document.querySelectorAll('.elsewhere button'))
     button.addEventListener('click', async () => {
       const url = document.querySelector('link[rel=canonical]').href;

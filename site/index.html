@@ -3,6 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <title>{{title}}</title>{{detect}}
+    <script src="{{root}}system.js"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content="{{description}}" />
     <meta name="theme-color" content="#ffd23f" />
@@ -41,17 +42,24 @@
           <h1>{{headline}}</h1>
           <p class="lead">{{lead}}</p>
           <div class="ways">
-            <a class="get" href="{{root}}{{download}}" download>
+            <a class="get" data-for="mac" href="{{root}}{{file.mac.path}}" download>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14" /></svg>
-              {{get}}
+              {{mac.get}}
+            </a>
+            <a class="get" data-for="windows" href="{{root}}{{file.windows.path}}" download>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14" /></svg>
+              {{windows.get}}
             </a>
             <a class="watch" href="#video">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" /></svg>
               {{film.watch}}
             </a>
           </div>
-          <p class="fine">{{fine}}</p>
-          <p class="elsewhere" hidden>{{elsewhere}} <button type="button" id="share-top">{{send}}</button></p>
+          <p class="fine" data-for="mac">{{mac.fine}}</p>
+          <p class="fine" data-for="windows">{{windows.fine}}</p>
+          <p class="other" data-for="mac">{{mac.other}}</p>
+          <p class="other" data-for="windows">{{windows.other}}</p>
+          <p class="elsewhere">{{elsewhere}} <button type="button" id="share-top">{{send}}</button></p>
         </div>
 
         <section class="stage" id="demo" aria-label="{{demo.label}}">
@@ -192,14 +200,30 @@
     <section class="setup" id="setup">
       <div class="steps">
         <h2>{{setup.title}}</h2>
+        <div class="systems" id="systems" role="group" aria-label="{{setup.computer}}" hidden>
+          <button type="button" data-pick="mac">Mac</button>
+          <button type="button" data-pick="windows">Windows</button>
+        </div>
         <ol>
           <li>
-            <h3>{{setup.install.0}}</h3>
-            <p>{{setup.install.1}}</p>
+            <div data-for="mac">
+              <h3><span class="both">Mac: </span>{{mac.install.0}}</h3>
+              <p>{{mac.install.1}}</p>
+            </div>
+            <div data-for="windows">
+              <h3><span class="both">Windows: </span>{{windows.install.0}}</h3>
+              <p>{{windows.install.1}}</p>
+            </div>
           </li>
           <li>
-            <h3>{{setup.allow.0}}</h3>
-            <p>{{setup.allow.1}}</p>
+            <div data-for="mac">
+              <h3><span class="both">Mac: </span>{{mac.allow.0}}</h3>
+              <p>{{mac.allow.1}}</p>
+            </div>
+            <div data-for="windows">
+              <h3><span class="both">Windows: </span>{{windows.allow.0}}</h3>
+              <p>{{windows.allow.1}}</p>
+            </div>
           </li>
           <li>
             <h3>{{setup.connect.0}}</h3>
@@ -236,11 +260,17 @@
       <span class="hex" data-pose="cheer" aria-hidden="true"></span>
       <div>
         <h2>{{closing}}</h2>
-        <a class="get" href="{{root}}{{download}}" download>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14" /></svg>
-          {{get}}
-        </a>
-        <p class="elsewhere" hidden>{{elsewhere}} <button type="button" id="share-end">{{send}}</button></p>
+        <div class="ways">
+          <a class="get" data-for="mac" href="{{root}}{{file.mac.path}}" download>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14" /></svg>
+            {{mac.get}}
+          </a>
+          <a class="get" data-for="windows" href="{{root}}{{file.windows.path}}" download>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14" /></svg>
+            {{windows.get}}
+          </a>
+        </div>
+        <p class="elsewhere">{{elsewhere}} <button type="button" id="share-end">{{send}}</button></p>
       </div>
     </section>
 

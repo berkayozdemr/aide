@@ -2,19 +2,31 @@
 // AIDE's own words are the same as in the app.
 export default {
   lang: 'de',
-  title: 'AIDE für Mac',
-  description: 'Schau zu, wie deine KI codet, und versteh jeden Schritt. AIDE ist eine Mac-App, die neben Claude Code läuft, jede Änderung zeigt, bevor sie gemacht wird, und erklärt, was sie bewirkt und warum.',
+  title: 'AIDE für Mac und Windows',
+  description: 'Schau zu, wie deine KI codet, und versteh jeden Schritt. AIDE ist eine App für Mac und Windows, die neben Claude Code läuft, jede Änderung zeigt, bevor sie gemacht wird, und erklärt, was sie bewirkt und warum.',
   share: {
     title: 'AIDE: Schau zu, wie deine KI codet, und versteh, was sie tut',
-    description: 'Eine Mac-App, die neben Claude Code läuft, jede Änderung zeigt, bevor sie gemacht wird, und erklärt, was sie bewirkt und warum.',
+    description: 'Eine App für Mac und Windows, die neben Claude Code läuft, jede Änderung zeigt, bevor sie gemacht wird, und erklärt, was sie bewirkt und warum.',
     alt: 'Hex, ein kleiner Pixel-Zauberer, erklärt in AIDE eine Änderung am Code',
   },
   nav: { label: 'Auf dieser Seite', control: 'Was es kann', you: 'Für wen es ist', setup: 'Einrichten', code: 'Open Source', languages: 'Sprache' },
   headline: 'Schau zu, wie deine KI codet. Versteh jeden Schritt.',
-  lead: 'AIDE ist eine Mac-App, die neben Claude Code läuft, während es deinen Code schreibt. Sie zeigt dir jede Änderung, bevor sie gemacht wird. Hex, ein kleiner Zauberer, sagt dir, was die Änderung bewirkt und warum. Dann drückst du auf „Weiter“.',
-  get: 'Für Mac laden',
-  fine: 'Version {{version}}, noch ganz am Anfang. {{size}} MB. Für Macs mit Apple-Chip (M1 oder neuer). Dein Mac blockiert die App beim ersten Mal. <a href="#setup">So erlaubst du sie</a>.',
-  elsewhere: 'Du bist gerade nicht am Mac.',
+  lead: 'AIDE ist eine App für Mac und Windows. Sie läuft neben Claude Code, während es deinen Code schreibt, und zeigt dir jede Änderung, bevor sie gemacht wird. Hex, ein kleiner Zauberer, sagt dir, was die Änderung bewirkt und warum. Dann drückst du auf „Weiter“.',
+  mac: {
+    get: 'Für Mac laden',
+    fine: 'Version {{version}}, noch ganz am Anfang. {{file.mac.size}} MB. Für Macs mit Apple-Chip (M1 oder neuer). Dein Mac blockiert die App beim ersten Mal. <a href="#setup">So erlaubst du sie</a>.',
+    other: 'Du hast Windows? <a href="{{root}}{{file.windows.path}}" download data-pick="windows">AIDE für Windows laden</a>',
+    install: ['Leg AIDE in den Ordner „Programme“', '<a href="{{root}}{{file.mac.path}}" download>Lade die ZIP-Datei herunter</a> und öffne sie. Zieh AIDE dann in den Ordner „Programme“.'],
+    allow: ['Erlaub es einmal', 'Öffne AIDE. Dein Mac blockiert es beim ersten Mal, weil diese frühe Version noch nicht bei Apple registriert ist. Schließ die Meldung, aber leg AIDE nicht in den Papierkorb. Öffne dann die Systemeinstellungen, geh zu „Datenschutz &amp; Sicherheit“, scroll nach unten und klick auf „Dennoch öffnen“. Dein Mac fragt noch einmal nach und will auch dein Passwort. Der Knopf ist etwa eine Stunde lang da, nachdem du versucht hast, AIDE zu öffnen. <a href="https://support.apple.com/de-de/102445">Apple erklärt es hier</a>.'],
+  },
+  windows: {
+    get: 'Für Windows laden',
+    fine: 'Version {{version}}, noch ganz am Anfang. {{file.windows.size}} MB. Für Windows 10 und 11 (64 Bit). Windows warnt dich beim ersten Start. <a href="#setup">So startest du die App</a>.',
+    other: 'Du hast einen Mac? <a href="{{root}}{{file.mac.path}}" download data-pick="mac">AIDE für Mac laden</a>',
+    install: ['Entpack die ZIP-Datei', '<a href="{{root}}{{file.windows.path}}" download>Lade die ZIP-Datei herunter</a>. Wenn dein Browser nachfragt, behalte sie. Klick sie mit der rechten Maustaste an und wähl „Alle extrahieren“, denn in der ZIP-Datei startet AIDE nicht. Leg den Ordner „AIDE“ dann dorthin, wo er bleiben kann. Installieren musst du nichts.'],
+    allow: ['Starte AIDE und erlaub es einmal', 'Öffne den Ordner und starte „AIDE.exe“. Beim ersten Mal sagt ein blaues Fenster „Der Computer wurde durch Windows geschützt“, weil diese frühe Version noch nicht signiert ist. Klick auf „Weitere Informationen“ und dann auf „Trotzdem ausführen“. Auf manchen PCs mit Windows 11 blockiert Smart App Control AIDE ganz und hat keinen Knopf, um es zu erlauben. <a href="https://support.microsoft.com/de-de/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions">Microsoft erklärt es hier</a>.'],
+  },
+  elsewhere: 'AIDE läuft auf Macs und Windows-PCs, nicht auf diesem Gerät.',
   send: 'Schick dir den Link',
   demo: {
     label: 'Eine kleine Kopie von AIDE zum Ausprobieren',
@@ -84,25 +96,24 @@ export default {
   },
   real: {
     alt: 'AIDE mit einem kleinen Shop-Projekt. Zu sehen ist eine neue Seite, index.html. Daneben sagt eine Karte, wofür die Seite da ist, warum sie gebraucht wird und was HTML ist, mit dem Knopf „Weiter“.',
-    caption: 'AIDE selbst, mit einer ersten Webseite für jemanden, der gerade anfängt. Es öffnet Projekte jeder Größe und spricht Deutsch, Englisch und Türkisch. Es startet in der Sprache deines Macs und richtet sich nach dessen hellem oder dunklem Modus.',
+    caption: 'AIDE selbst, hier auf einem Mac, mit einer ersten Webseite für jemanden, der gerade anfängt. Es öffnet Projekte jeder Größe und spricht Deutsch, Englisch und Türkisch. Es startet in der Sprache deines Computers und richtet sich nach dessen hellem oder dunklem Modus.',
   },
   setup: {
     title: 'So richtest du AIDE ein',
-    install: ['Leg AIDE in den Ordner „Programme“', '<a href="{{root}}{{download}}" download>Lade die ZIP-Datei herunter</a> und öffne sie. Zieh AIDE dann in den Ordner „Programme“.'],
-    allow: ['Erlaub es einmal', 'Öffne AIDE. Dein Mac blockiert es beim ersten Mal, weil diese frühe Version noch nicht bei Apple registriert ist. Schließ die Meldung, aber leg AIDE nicht in den Papierkorb. Öffne dann die Systemeinstellungen, geh zu „Datenschutz &amp; Sicherheit“, scroll nach unten und klick auf „Dennoch öffnen“. Dein Mac fragt noch einmal nach und will auch dein Passwort. Der Knopf ist etwa eine Stunde lang da, nachdem du versucht hast, AIDE zu öffnen. <a href="https://support.apple.com/de-de/102445">Apple erklärt es hier</a>.'],
+    computer: 'Dein Computer',
     connect: ['Öffne dein Projekt und verbinde Claude Code', 'Öffne in AIDE einen Ordner, sag, für wen die Erklärungen sind, und klick auf „Claude Code verbinden“.'],
     prompt: ['Prompte wie immer', 'Starte Claude Code im selben Ordner und gib ihm eine Aufgabe. Der erste Schritt erscheint in AIDE.'],
   },
   needs: {
     title: 'Was du brauchst',
     list: [
-      'Einen Mac mit Apple-Chip und macOS {{macos}} oder neuer',
-      '<a href="https://code.claude.com/docs/de/overview">Claude Code</a>, den Coding-Agenten von Anthropic, eingerichtet und angemeldet. Er läuft im Terminal oder in der Claude-App für den Mac.',
+      'Einen Mac mit Apple-Chip und macOS {{macos}} oder neuer oder einen PC mit Windows 10 oder 11 (64 Bit, Intel oder AMD). Unter Windows 10 hat AIDE noch niemand ausprobiert.',
+      '<a href="https://code.claude.com/docs/de/overview">Claude Code</a>, den Coding-Agenten von Anthropic, eingerichtet und angemeldet. Er läuft im Terminal oder in der Claude-App für den Computer. Unter Windows kann AIDE ihm in WSL nicht folgen.',
       'Wenn du die Claude-App nutzt und in AIDE Fragen stellen willst, auch den Befehl <code>claude</code> im Terminal',
     ],
   },
   does: {
-    title: 'Was AIDE auf deinem Mac macht',
+    title: 'Was AIDE auf deinem Computer macht',
     list: [
       'AIDE liest dein Projekt nur. Die Änderungen macht Claude Code.',
       'Für Lektionen und „Prüf das“ schreibt Claude Code kurze Notizen in den Ordner <code>.aide</code> in deinem Benutzerordner. AIDE löscht sie gleich danach.',
